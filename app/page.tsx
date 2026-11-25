@@ -17,7 +17,7 @@ import { t } from "@/lib/i18n";
 import { keepAll } from "./actions";
 import { Card, Empty, KIND_ICON, Markdown, ProjectChip } from "@/components/ui";
 import { TaskList } from "@/components/TaskRow";
-import { AddTask } from "@/components/AddTask";
+import { QuickAdd } from "@/components/QuickAdd";
 
 export default function TodayPage() {
   const d = getToday();
@@ -33,7 +33,7 @@ export default function TodayPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1 pt-1">
         <p className="text-sm text-ink-3">{capitalize(longDate())}</p>
-        <h1 className="text-[28px] font-semibold tracking-tight">
+        <h1 className="text-[24px] font-semibold tracking-tight">
           {greeting()}, {getConfig().userName}
         </h1>
       </header>
@@ -82,7 +82,7 @@ export default function TodayPage() {
           <Card title={t("dueToday")} icon={Flag} count={d.dueToday.length}>
             {d.dueToday.length ? <TaskList tasks={d.dueToday} projectNames={names} /> : <Empty>{t("allClear")}</Empty>}
             <div className="mt-2 border-t border-line pt-3">
-              <AddTask projects={d.projects} defaultDue={d.date} compact />
+              <QuickAdd projects={d.projects.map((p) => ({ slug: p.slug, name: p.name }))} defaultDue={d.date} />
             </div>
           </Card>
 

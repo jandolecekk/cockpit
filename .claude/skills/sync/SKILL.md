@@ -68,6 +68,8 @@ No filler, no greetings beyond the first word, no emoji.
 
 ## Rules
 
+- Project names are short (1–3 words, e.g. "Atlas", "Website", "Pricing calculator"); the longer description goes in `summary`. Never rename a project the user already renamed.
+
 - Never invent. Every task and context item has a `source` / `source_ref`. No source → leave it out.
 - Personal topics (career, salary, health, private chats) never enter the cockpit, even if they appear in prompts.
 - Customer data stays as it is in the sources; this is the user's private local database.

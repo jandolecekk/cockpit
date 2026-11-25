@@ -48,6 +48,8 @@ Print one line: window, context items written (by kind), tasks created, people/t
 
 ## Rules
 
+- Project names are short (1–3 words, e.g. "Atlas", "Website", "Pricing calculator"); the longer description goes in `summary`. Never rename a project the user already renamed.
+
 - Never invent. No source → leave it out.
 - Personal topics (career, salary, health, private chats, personal projects) never enter the cockpit.
 - Re-running is safe: the same `source_ref` updates the existing item.

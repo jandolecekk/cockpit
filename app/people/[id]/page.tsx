@@ -32,7 +32,7 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
           )}
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-[28px] font-semibold tracking-tight">{e.name}</h1>
+              <h1 className="text-[24px] font-semibold tracking-tight">{e.name}</h1>
               <Pill>{t(e.kind)}</Pill>
             </div>
             {e.notes && <p className="text-sm text-ink-2">{e.notes}</p>}

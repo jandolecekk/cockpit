@@ -875,3 +875,68 @@ export function getToday(date: string = localDate()) {
     lastSync: getLastSync(),
   };
 }
+
+// ---------- task detail & search (UI) ----------
+
+/** A task with the context around it: its source item, the project's recent timeline and the people involved. */
+export function getTaskDetail(id: number) {
+  const task = getTask(id);
+  if (!task) return null;
+  const db = getDb();
+  const project = task.project ? getProject(task.project) : null;
+  let source: ContextItem | null = null;
+  if (task.source_ref) {
+    const ref = task.source_ref.split("#")[0];
+    const row = db
+      .prepare("SELECT * FROM context_items WHERE source_ref = ? OR source_ref LIKE ? ORDER BY ts DESC LIMIT 1")
+      .get(task.source_ref, `${ref}%`);
+    if (row) source = plain<ContextItem>(row);
+  }
+  const recent = task.project
+    ? listContext({ project: task.project, limit: 6 }).filter((c) => c.id !== source?.id).slice(0, 5)
+    : [];
+  const ids = [source?.id, ...recent.map((c) => c.id)].filter((x): x is number => typeof x === "number");
+  const tags = entitiesForContext(ids);
+  const people = new Map<number, Pick<Entity, "id" | "kind" | "name">>();
+  if (source) for (const e of tags[source.id] || []) people.set(e.id, e);
+  if (task.waiting_on) {
+    const e = findEntity("person", task.waiting_on);
+    if (e) people.set(e.id, { id: e.id, kind: e.kind, name: e.name });
+  }
+  return { task, project, source, recent, entities: [...people.values()], tags };
+}
+
+export type SearchHit = {
+  type: "task" | "project" | "person" | "topic";
+  id: string;
+  title: string;
+  subtitle?: string;
+  href: string;
+};
+
+export function searchAll(q: string, limit = 20): SearchHit[] {
+  const needle = q.trim().toLowerCase();
+  const match = (s: string | null | undefined) => !needle || (s || "").toLowerCase().includes(needle);
+  const hits: SearchHit[] = [];
+  const projects = listProjects({ includeDone: true });
+  const pname = Object.fromEntries(projects.map((p) => [p.slug, p.name]));
+  for (const t of listTasks({ limit: 300 })) {
+    if (match(t.title) || match(t.notes) || match(t.waiting_on))
+      hits.push({
+        type: "task",
+        id: `t${t.id}`,
+        title: t.title,
+        subtitle: [t.project ? pname[t.project] || t.project : null, t.due].filter(Boolean).join(" · "),
+        href: `?task=${t.id}`,
+      });
+  }
+  for (const p of projects)
+    if (match(p.name) || match(p.slug))
+      hits.push({ type: "project", id: `p${p.slug}`, title: p.name, subtitle: p.left_off || undefined, href: `/projects/${p.slug}` });
+  for (const e of listEntities())
+    if (match(e.name) || match(e.aliases))
+      hits.push({ type: e.kind, id: `e${e.id}`, title: e.name, subtitle: e.notes || undefined, href: `/people/${e.id}` });
+  const rank = { project: 0, person: 1, topic: 2, task: 3 };
+  if (needle) hits.sort((a, b) => Number(!a.title.toLowerCase().startsWith(needle)) - Number(!b.title.toLowerCase().startsWith(needle)) || rank[a.type] - rank[b.type]);
+  return hits.slice(0, limit);
+}

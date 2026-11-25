@@ -10,7 +10,7 @@ export default function ProjectsPage() {
   return (
     <div className="flex flex-col gap-5">
       <header className="pt-1">
-        <h1 className="text-[28px] font-semibold tracking-tight">{t("projects")}</h1>
+        <h1 className="text-[24px] font-semibold tracking-tight">{t("projects")}</h1>
         <p className="mt-1 text-sm text-ink-3">{t("projectsHint")}</p>
       </header>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

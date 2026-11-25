@@ -5,7 +5,7 @@ import { EntityChip } from "@/components/EntityBits";
 import { entitiesForContext, getProject, listContext, listEntities, listProjects, listTasks } from "@/lib/db";
 import { relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
-import { AddTask } from "@/components/AddTask";
+import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
 import { Card, Empty, Pill } from "@/components/ui";
 import { ContextFeed } from "@/components/ContextFeed";
@@ -30,7 +30,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <span className="size-3 rounded-full" style={{ background: `hsl(${hue} 65% 55%)` }} />
-          <h1 className="text-[28px] font-semibold tracking-tight">{p.name}</h1>
+          <h1 className="text-[24px] font-semibold tracking-tight">{p.name}</h1>
           {p.status !== "active" && <Pill>{p.status}</Pill>}
         </div>
         <p className="text-sm text-ink-3">
@@ -82,7 +82,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           <Card title={t("openTasksTitle")} icon={ListTodo} count={open.length}>
             {open.length ? <TaskList tasks={open} showProject={false} /> : <Empty>{t("allClear")}</Empty>}
             <div className="mt-2 border-t border-line pt-3">
-              <AddTask projects={[{ slug: p.slug, name: p.name }]} defaultProject={p.slug} compact />
+              <QuickAdd projects={[{ slug: p.slug, name: p.name }]} defaultProject={p.slug} />
             </div>
           </Card>
           {done.length > 0 && (

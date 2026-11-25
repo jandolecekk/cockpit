@@ -28,7 +28,7 @@ export default async function TimelinePage({
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-4 pt-1">
-        <h1 className="text-[28px] font-semibold tracking-tight">{t("timeline")}</h1>
+        <h1 className="text-[24px] font-semibold tracking-tight">{t("timeline")}</h1>
         <form className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3" />
           <input

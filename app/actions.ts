@@ -1,7 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createTask, getTask, listTasks, updateTask, type TaskStatus } from "@/lib/db";
+import {
+  createTask,
+  getTask,
+  getTaskDetail,
+  listProjects,
+  listTasks,
+  searchAll,
+  updateTask,
+  type Task,
+  type TaskStatus,
+} from "@/lib/db";
+import { parseQuickAdd } from "@/lib/parse";
+import { localDate } from "@/lib/config";
 
 const refresh = () => revalidatePath("/", "layout");
 const idOf = (fd: FormData) => Number(fd.get("id"));
@@ -34,12 +46,66 @@ export async function keepAll() {
   refresh();
 }
 
+/** Form-based add (title may carry #project, !priority, @waiting, due words). */
 export async function addTask(fd: FormData) {
-  const title = String(fd.get("title") || "").trim();
-  if (title.length < 2) return;
-  const project = String(fd.get("project") || "") || undefined;
-  const due = String(fd.get("due") || "") || undefined;
-  const priority = Number(fd.get("priority") || 2);
-  createTask({ title, project, due, priority, created_by: "me" });
+  const raw = String(fd.get("title") || "").trim();
+  if (raw.length < 2) return;
+  const parsed = parseQuickAdd(raw, listProjects({ includeDone: true }), localDate());
+  if (parsed.title.length < 2) return;
+  const project = parsed.project || String(fd.get("project") || "") || undefined;
+  const due = parsed.due || String(fd.get("due") || "") || undefined;
+  const priority = parsed.priority || Number(fd.get("priority") || 2);
+  createTask({ title: parsed.title, project, due, priority, waiting_on: parsed.waiting_on, created_by: "me" });
   refresh();
+}
+
+// ----- called from client components -----
+
+export async function loadTaskDetail(id: number) {
+  const d = getTaskDetail(id);
+  if (!d) return null;
+  // Opening a task counts as having seen it.
+  if (d.task.reviewed === 0) {
+    updateTask(id, { reviewed: 1 });
+    refresh();
+  }
+  return { ...d, projects: listProjects({ includeDone: true }).map((p) => ({ slug: p.slug, name: p.name })) };
+}
+
+export async function saveTask(
+  id: number,
+  patch: Partial<Pick<Task, "title" | "notes" | "project" | "status" | "priority" | "due" | "waiting_on">>,
+) {
+  const clean = { ...patch };
+  if (clean.title !== undefined) clean.title = clean.title.trim() || getTask(id)?.title || "";
+  for (const k of ["notes", "project", "due", "waiting_on"] as const) {
+    if (clean[k] === "") clean[k] = null;
+  }
+  const t = updateTask(id, { ...clean, reviewed: 1 });
+  refresh();
+  return t;
+}
+
+export async function moveTask(id: number, status: TaskStatus) {
+  updateTask(id, { status, reviewed: 1 });
+  refresh();
+}
+
+export async function quickAdd(raw: string, defaults: { project?: string; due?: string } = {}) {
+  const parsed = parseQuickAdd(raw, listProjects({ includeDone: true }), localDate());
+  if (parsed.title.length < 2) return null;
+  const { task } = createTask({
+    title: parsed.title,
+    project: parsed.project || defaults.project,
+    due: parsed.due || defaults.due,
+    priority: parsed.priority,
+    waiting_on: parsed.waiting_on,
+    created_by: "me",
+  });
+  refresh();
+  return task;
+}
+
+export async function search(q: string) {
+  return searchAll(q, 24);
 }

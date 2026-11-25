@@ -1,0 +1,102 @@
+"use client";
+
+import { useMemo, useRef, useState, useTransition } from "react";
+import clsx from "clsx";
+import { CalendarDays, Flag, Hourglass, Plus } from "lucide-react";
+import { quickAdd } from "@/app/actions";
+import { parseQuickAdd, type ParsedTask } from "@/lib/parse";
+import { dueInfo, hueOf } from "@/lib/ui-format";
+import { useI18n } from "./I18n";
+
+export function ParsedChips({
+  parsed,
+  projects,
+  className,
+}: {
+  parsed: ParsedTask;
+  projects: { slug: string; name: string }[];
+  className?: string;
+}) {
+  const { t, locale, today } = useI18n();
+  const project = projects.find((p) => p.slug === parsed.project);
+  const due = dueInfo(parsed.due || null, today, locale, {
+    overdue: t("overdue"),
+    today: t("dueTodayShort"),
+    tomorrow: t("tomorrow"),
+  });
+  if (!project && !due && !parsed.priority && !parsed.waiting_on) return null;
+  const chip = "inline-flex items-center gap-1 rounded-md bg-panel-2 px-1.5 py-0.5 text-[11px] text-ink-2";
+  return (
+    <span className={clsx("flex flex-wrap gap-1.5", className)}>
+      {project && (
+        <span className={chip}>
+          <span className="size-1.5 rounded-full" style={{ background: `hsl(${hueOf(project.slug)} 65% 55%)` }} />
+          {project.name}
+        </span>
+      )}
+      {due && (
+        <span className={chip}>
+          <CalendarDays className="size-3" />
+          {due.text}
+        </span>
+      )}
+      {parsed.priority && (
+        <span className={clsx(chip, parsed.priority === 1 && "text-danger")}>
+          <Flag className="size-3" />
+          {t(parsed.priority === 1 ? "priorityHigh" : parsed.priority === 2 ? "priorityNormal" : "priorityLow")}
+        </span>
+      )}
+      {parsed.waiting_on && (
+        <span className={chip}>
+          <Hourglass className="size-3" />
+          {parsed.waiting_on}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** One input: "Napsat Anně #website zítra !1 @Anna". Parsed parts show as chips while typing. */
+export function QuickAdd({
+  projects,
+  defaultProject,
+  defaultDue,
+}: {
+  projects: { slug: string; name: string }[];
+  defaultProject?: string;
+  defaultDue?: string;
+}) {
+  const { t, today } = useI18n();
+  const [value, setValue] = useState("");
+  const [pending, start] = useTransition();
+  const ref = useRef<HTMLInputElement>(null);
+  const parsed = useMemo(() => parseQuickAdd(value, projects, today), [value, projects, today]);
+
+  const submit = () => {
+    if (parsed.title.trim().length < 2) return;
+    const raw = value;
+    setValue("");
+    start(async () => {
+      await quickAdd(raw, { project: defaultProject, due: defaultDue });
+      ref.current?.focus();
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="relative">
+        <Plus className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
+        <input
+          ref={ref}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && submit()}
+          placeholder={`${t("addTask")}   ${t("quickAddHint")}`}
+          disabled={pending}
+          className="h-9 w-full rounded-lg border border-line bg-panel-2/50 pr-3 pl-9 text-[13.5px] text-ink outline-none transition placeholder:text-ink-3 focus:border-accent/60 focus:bg-panel"
+        />
+      </div>
+      {value && <ParsedChips parsed={parsed} projects={projects} className="pl-1" />}
+    </div>
+  );
+}

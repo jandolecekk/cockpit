@@ -15,7 +15,7 @@ export default function PeoplePage() {
   return (
     <div className="flex flex-col gap-6">
       <header className="pt-1">
-        <h1 className="text-[28px] font-semibold tracking-tight">{t("peopleAndTopics")}</h1>
+        <h1 className="text-[24px] font-semibold tracking-tight">{t("peopleAndTopics")}</h1>
       </header>
 
       {!people.length && !topics.length && <Empty>{t("noPeople")}</Empty>}

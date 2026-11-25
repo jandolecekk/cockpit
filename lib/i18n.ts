@@ -71,6 +71,38 @@ const dict = {
     person: "Person",
     topic: "Topic",
     project: "Project",
+    dropped: "Dropped",
+    due: "Due",
+    priority: "Priority",
+    waitingOn: "Waiting on",
+    notes: "Notes",
+    addNotes: "Add notes…",
+    whyHere: "Why it's here",
+    createdByClaude: "Created by Claude",
+    createdByMe: "Added by you",
+    relatedContext: "Related context",
+    openProject: "Open project",
+    close: "Close",
+    loading: "Loading…",
+    taskNotFound: "Task not found.",
+    board: "Board",
+    list: "List",
+    groupStatus: "By status",
+    groupProject: "By project",
+    palettePlaceholder: "Search tasks, projects, people… or type a new task",
+    createTask: "Create task",
+    quickAddHint: "#project  tomorrow  !1  @who",
+    shortcutsHint: "⌘K search · C new task · G then D/T/P/L/F/H to navigate · Esc close",
+    showDone: "Show done",
+    hideDone: "Hide done",
+    noResults: "No results.",
+    goTo: "Go to",
+    source: "Source",
+    created: "Created",
+    updated: "Updated",
+    newBadge: "New",
+    wherePeople: "People & topics",
+    searchAndAdd: "Search & add",
   },
   cs: {
     today: "Dnes",
@@ -142,6 +174,38 @@ const dict = {
     person: "Člověk",
     topic: "Téma",
     project: "Projekt",
+    dropped: "Zahozené",
+    due: "Termín",
+    priority: "Priorita",
+    waitingOn: "Čekám na",
+    notes: "Poznámky",
+    addNotes: "Přidat poznámku…",
+    whyHere: "Proč to tu je",
+    createdByClaude: "Založil Claude",
+    createdByMe: "Přidal jsi ty",
+    relatedContext: "Související kontext",
+    openProject: "Otevřít projekt",
+    close: "Zavřít",
+    loading: "Načítám…",
+    taskNotFound: "Task nenalezen.",
+    board: "Board",
+    list: "Seznam",
+    groupStatus: "Podle stavu",
+    groupProject: "Podle projektu",
+    palettePlaceholder: "Hledej tasky, projekty, lidi… nebo napiš nový task",
+    createTask: "Vytvořit task",
+    quickAddHint: "#projekt  zítra  !1  @kdo",
+    shortcutsHint: "⌘K hledat · C nový task · G a pak D/T/P/L/F/H navigace · Esc zavřít",
+    showDone: "Ukázat hotové",
+    hideDone: "Skrýt hotové",
+    noResults: "Nic nenalezeno.",
+    goTo: "Přejít",
+    source: "Zdroj",
+    created: "Vytvořeno",
+    updated: "Upraveno",
+    newBadge: "Nové",
+    wherePeople: "Lidé a témata",
+    searchAndAdd: "Hledat a přidat",
   },
 } as const;
 
@@ -153,6 +217,13 @@ export function lang(): "en" | "cs" {
 
 export function t(key: Key): string {
   return dict[lang()][key];
+}
+
+export type Dict = { [K in Key]: string };
+
+/** The whole dictionary for the configured language, for client components. */
+export function dictionary(): Dict {
+  return dict[lang()] as Dict;
 }
 
 export function locale(): string {
