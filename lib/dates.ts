@@ -1,0 +1,28 @@
+// Date arithmetic on plain YYYY-MM-DD strings (timezone-free). Safe in client components.
+const DAY = 86400000;
+
+export function addDays(date: string, n: number): string {
+  return new Date(Date.parse(date + "T00:00:00Z") + n * DAY).toISOString().slice(0, 10);
+}
+
+/** Monday of the week the date falls in. */
+export function mondayOf(date: string): string {
+  const dow = (new Date(date + "T00:00:00Z").getUTCDay() + 6) % 7; // 0 = Monday
+  return addDays(date, -dow);
+}
+
+/** ISO 8601 week number and its year. */
+export function isoWeek(date: string): { year: number; week: number } {
+  const thursday = addDays(mondayOf(date), 3);
+  const year = Number(thursday.slice(0, 4));
+  const jan1 = Date.parse(`${year}-01-01T00:00:00Z`);
+  return { year, week: Math.floor((Date.parse(thursday + "T00:00:00Z") - jan1) / DAY / 7) + 1 };
+}
+
+export const isDate = (s: unknown): s is string =>
+  typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z"));
+
+/** Format a YYYY-MM-DD date without the runtime timezone shifting it. */
+export function fmtDate(date: string, locale: string, opts: Intl.DateTimeFormatOptions): string {
+  return new Date(date + "T12:00:00Z").toLocaleDateString(locale, { ...opts, timeZone: "UTC" });
+}

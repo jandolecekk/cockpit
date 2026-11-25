@@ -41,3 +41,20 @@ export function relativeTime(iso: string | null, locale: string): string {
   if (abs < 86400 * 7) return rtf.format(Math.round(diff / 86400), "day");
   return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short" });
 }
+
+/** Eleven OKLCH hues spread around the wheel, so neighbouring projects don't land on the same colour. */
+const CHART_HUES = [25, 55, 85, 125, 150, 185, 215, 245, 275, 305, 335];
+
+/** Map a raw slug hash (0–359, see hueOf) to a chart colour with theme lightness/chroma (--proj-l in globals.css). */
+export function chartColor(rawHue: number): string {
+  return `oklch(var(--proj-l) var(--proj-c) ${CHART_HUES[rawHue % CHART_HUES.length]})`;
+}
+
+export function projectColor(slug: string): string {
+  return chartColor(hueOf(slug));
+}
+
+/** Avatar background for people: muted, white text stays ≥ 4.5:1. */
+export function avatarColor(name: string): string {
+  return `oklch(var(--avatar-l) var(--avatar-c) ${hueOf(name)})`;
+}

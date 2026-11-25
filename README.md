@@ -2,7 +2,7 @@
 
 A local work manager that Claude fills with your context every morning and that Claude can control.
 
-- **App** (Next.js, `localhost:3333`): Today (brief, calendar, tasks, waiting-on, where you left off on each project), Tasks (kanban), Projects, People & topics, Graph (projects, people and topics linked through shared context), Timeline.
+- **App** (Next.js, `localhost:3333`): Today (brief, calendar, tasks, waiting-on, where you left off on each project), Tasks (kanban), Projects (with a GitHub-style activity heatmap, overall and per project), Week (weekly review per project), People & topics, Graph (projects, people and topics linked through shared context), Timeline.
 - **MCP server** (`mcp/server.ts`): any Claude Code session can read and change tasks, projects and context.
 - **`/sync`** (`.claude/skills/sync`): reads your Claude Code sessions, git commits, calendar, meetings and Slack since the last sync, writes context, creates tasks, updates "where I left off", closes finished tasks and writes the morning brief.
 

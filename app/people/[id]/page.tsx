@@ -26,13 +26,13 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
           {e.kind === "person" ? (
             <Avatar name={e.name} size="lg" />
           ) : (
-            <span className="grid size-14 place-items-center rounded-2xl bg-accent-soft text-accent">
+            <span className="grid size-14 place-items-center rounded-panel border border-line bg-panel text-ink-2">
               <Hash className="size-6" />
             </span>
           )}
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-[24px] font-semibold tracking-tight">{e.name}</h1>
+              <h1 className="text-[24px] leading-tight font-semibold">{e.name}</h1>
               <Pill>{t(e.kind)}</Pill>
             </div>
             {e.notes && <p className="text-sm text-ink-2">{e.notes}</p>}

@@ -7,7 +7,6 @@ import {
   Hourglass,
   ListTodo,
   Sparkles,
-  Sun,
   Activity,
 } from "lucide-react";
 import { getToday, listProjects } from "@/lib/db";
@@ -15,53 +14,58 @@ import { getConfig, localTime } from "@/lib/config";
 import { capitalize, greeting, longDate, relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { keepAll } from "./actions";
-import { Card, Empty, KIND_ICON, Markdown, ProjectChip } from "@/components/ui";
+import { Card, Empty, KIND_ICON, Markdown, PageTitle, ProjectChip, ProjectDot, SectionTitle } from "@/components/ui";
+import { DayStrip } from "@/components/DayStrip";
 import { TaskList } from "@/components/TaskRow";
 import { QuickAdd } from "@/components/QuickAdd";
 
 export default function TodayPage() {
   const d = getToday();
   const names = Object.fromEntries(listProjects({ includeDone: true }).map((p) => [p.slug, p.name]));
+  const overdue = d.dueToday.some((x) => x.due! < d.date);
   const stats = [
-    { label: t("dueToday"), value: d.dueToday.length, icon: Flag, tone: d.dueToday.some((x) => x.due! < d.date) ? "text-danger" : "text-ink" },
-    { label: t("doing"), value: d.doing.length, icon: CircleDot, tone: "text-ink" },
-    { label: t("fresh"), value: d.fresh.length, icon: Sparkles, tone: d.fresh.length ? "text-accent" : "text-ink" },
-    { label: t("waiting"), value: d.waiting.length, icon: Hourglass, tone: "text-ink" },
+    { label: t("dueToday"), value: d.dueToday.length, tone: overdue ? "text-danger" : "text-ink" },
+    { label: t("doing"), value: d.doing.length, tone: "text-ink" },
+    { label: t("fresh"), value: d.fresh.length, tone: d.fresh.length ? "text-accent" : "text-ink" },
+    { label: t("waiting"), value: d.waiting.length, tone: "text-ink" },
   ];
+  const now = localTime(new Date()).split(":").map(Number);
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1 pt-1">
-        <p className="text-sm text-ink-3">{capitalize(longDate())}</p>
-        <h1 className="text-[24px] font-semibold tracking-tight">
-          {greeting()}, {getConfig().userName}
-        </h1>
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="text-[13px] text-ink-3">{capitalize(longDate())}</p>
+          <PageTitle className="mt-1">
+            {greeting()}, {getConfig().userName}
+          </PageTitle>
+        </div>
+        <dl className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] lg:justify-end lg:pb-1">
+          {stats.map(({ label, value, tone }) => (
+            <div key={label} className="flex items-baseline gap-1.5">
+              <dt className="text-ink-3">{label}</dt>
+              <dd className={`font-semibold ${tone}`}>{value}</dd>
+            </div>
+          ))}
+        </dl>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map(({ label, value, icon: Icon, tone }) => (
-          <div key={label} className="rounded-2xl border border-line bg-panel px-4 py-3 shadow-card">
-            <div className="flex items-center gap-1.5 text-xs text-ink-3">
-              <Icon className="size-3.5" />
-              {label}
-            </div>
-            <div className={`mt-1 text-2xl font-semibold tabular-nums ${tone}`}>{value}</div>
-          </div>
-        ))}
-      </div>
+      <DayStrip events={d.events} now={now[0] * 60 + now[1]} timezone={getConfig().timezone} />
 
-      <section className="relative overflow-hidden rounded-2xl border border-line bg-panel p-5 shadow-card">
-        <div className="absolute inset-y-0 left-0 w-1 bg-accent" />
-        <div className="mb-2 flex items-center gap-2">
-          <Sun className="size-4 text-accent" />
-          <h2 className="text-[13px] font-semibold tracking-wide text-ink-2 uppercase">{t("brief")}</h2>
-          {d.brief && <span className="ml-auto text-xs text-ink-3">{relTime(d.brief.created_at)}</span>}
-        </div>
-        {d.brief ? <Markdown className="text-[15px] text-ink">{d.brief.markdown}</Markdown> : <Empty>{t("noBrief")}</Empty>}
-      </section>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="flex flex-col gap-5 lg:col-span-2">
+          <section className="overflow-hidden rounded-panel border border-line bg-panel">
+            <header className="flex min-h-11 items-center gap-2 border-b border-line bg-panel-2 px-4 py-2">
+              <SectionTitle>{t("brief")}</SectionTitle>
+              {d.brief && <span className="ml-auto text-xs text-ink-3">{relTime(d.brief.created_at)}</span>}
+            </header>
+            {d.brief ? (
+              <Markdown className="max-w-[72ch] px-4 py-3 text-[14px] text-ink">{d.brief.markdown}</Markdown>
+            ) : (
+              <div className="px-4"><Empty>{t("noBrief")}</Empty></div>
+            )}
+          </section>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="flex flex-col gap-6 lg:col-span-2">
           {d.fresh.length > 0 && (
             <Card
               title={t("fresh")}
@@ -69,7 +73,7 @@ export default function TodayPage() {
               count={d.fresh.length}
               action={
                 <form action={keepAll}>
-                  <button className="rounded-lg px-2 py-1 text-xs font-medium text-accent hover:bg-accent-soft">
+                  <button className="inline-flex h-7 items-center rounded-md border border-line bg-panel-2 px-2.5 text-[12px] font-medium text-ink shadow-btn transition-colors hover:bg-panel-3">
                     {t("keepAll")}
                   </button>
                 </form>
@@ -98,8 +102,8 @@ export default function TodayPage() {
               icon={ListTodo}
               count={d.todoCount - d.dueToday.filter((x) => x.status === "todo").length}
               action={
-                <Link href="/tasks" className="inline-flex items-center gap-1 text-xs text-ink-3 hover:text-ink">
-                  {t("allTasks")} <ArrowRight className="size-3" />
+                <Link href="/tasks" className="text-[13px] text-accent hover:underline">
+                  {t("allTasks")}
                 </Link>
               }
             >
@@ -108,14 +112,13 @@ export default function TodayPage() {
           )}
         </div>
 
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-5">
           <Card title={t("calendar")} icon={CalendarDays} count={d.events.length}>
             {d.events.length ? (
-              <ol className="relative flex flex-col gap-3 border-l border-line pl-4">
+              <ol className="flex flex-col divide-y divide-line">
                 {d.events.map((e) => (
-                  <li key={e.id} className="relative">
-                    <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-panel bg-accent" />
-                    <div className="text-xs font-medium text-ink-3 tabular-nums">
+                  <li key={e.id} className="py-2 first:pt-1 last:pb-0">
+                    <div className="clock text-[11.5px] text-ink-3">
                       {e.start}
                       {e.end ? `–${e.end}` : ""}
                     </div>
@@ -135,11 +138,11 @@ export default function TodayPage() {
         </div>
       </div>
 
-      <section className="flex flex-col gap-3">
-        <div className="flex items-baseline justify-between px-1">
-          <h2 className="text-[13px] font-semibold tracking-wide text-ink-2 uppercase">{t("leftOff")}</h2>
-          <Link href="/projects" className="inline-flex items-center gap-1 text-xs text-ink-3 hover:text-ink">
-            {t("projects")} <ArrowRight className="size-3" />
+      <section className="flex flex-col gap-3 pt-1"> 
+        <div className="flex items-baseline justify-between">
+          <SectionTitle>{t("leftOff")}</SectionTitle>
+          <Link href="/projects" className="text-[13px] text-accent hover:underline">
+            {t("projects")}
           </Link>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -150,18 +153,19 @@ export default function TodayPage() {
               <Link
                 key={p.slug}
                 href={`/projects/${p.slug}`}
-                className="group flex flex-col gap-2 rounded-2xl border border-line bg-panel p-4 shadow-card transition hover:-translate-y-0.5 hover:border-accent/40"
+                className="group flex flex-col gap-2 rounded-panel border border-line bg-panel p-4"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">
-                    <ProjectChip slug={p.slug} name={p.name} link={false} />
+                  <span className="flex min-w-0 items-center gap-2 text-[16px] font-semibold text-accent group-hover:underline">
+                    <ProjectDot slug={p.slug} className="size-2.5" />
+                    <span className="truncate">{p.name}</span>
                   </span>
                   <span className="text-xs text-ink-3">{relTime(p.last_activity)}</span>
                 </div>
                 <p className="line-clamp-3 text-[13px] leading-relaxed text-ink-2">{p.left_off || t("noLeftOff")}</p>
                 {p.next_step && (
-                  <p className="mt-auto flex items-start gap-1.5 text-[13px] text-ink">
-                    <ArrowRight className="mt-0.5 size-3.5 shrink-0 text-accent" />
+                  <p className="mt-auto flex items-start gap-1.5 text-[13px] font-medium text-ink">
+                    <ArrowRight className="mt-0.5 size-3.5 shrink-0 text-ink-3" aria-hidden />
                     <span className="line-clamp-2">{p.next_step}</span>
                   </p>
                 )}
@@ -183,7 +187,7 @@ export default function TodayPage() {
                   <Icon className="size-4 shrink-0 text-ink-3" />
                   <span className="min-w-0 flex-1 truncate text-[14px]">{c.title}</span>
                   {c.project && <ProjectChip slug={c.project} name={names[c.project]} />}
-                  <span className="w-12 shrink-0 text-right text-xs text-ink-3 tabular-nums">{localTime(c.ts)}</span>
+                  <span className="clock w-11 shrink-0 text-right text-[11.5px] text-ink-3">{localTime(c.ts)}</span>
                 </li>
               );
             })}

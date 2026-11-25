@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { CheckCircle2, CircleDot, Hourglass, ListTodo, StickyNote, type LucideIcon } from "lucide-react";
 import { moveTask } from "@/app/actions";
 import type { Task, TaskStatus } from "@/lib/db";
-import { dueInfo, hueOf } from "@/lib/ui-format";
+import { dueInfo, projectColor } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import { useOpenTask } from "./TaskOpen";
 import type { Key } from "@/lib/i18n";
@@ -14,7 +14,7 @@ const COLUMNS: { status: TaskStatus; label: Key; icon: LucideIcon; tone: string 
   { status: "todo", label: "todo", icon: ListTodo, tone: "text-ink-3" },
   { status: "doing", label: "doing", icon: CircleDot, tone: "text-accent" },
   { status: "waiting", label: "waiting", icon: Hourglass, tone: "text-warn" },
-  { status: "done", label: "done", icon: CheckCircle2, tone: "text-ok" },
+  { status: "done", label: "done", icon: CheckCircle2, tone: "text-done" },
 ];
 
 function Card({
@@ -45,7 +45,7 @@ function Card({
       onClick={() => open(task.id)}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open(task.id))}
       className={clsx(
-        "relative cursor-pointer rounded-lg border border-line bg-panel px-3 py-2.5 shadow-card transition outline-none hover:border-ink-3/40 focus-visible:ring-2 focus-visible:ring-accent/60",
+        "relative cursor-pointer rounded-lg border border-line bg-panel px-3 py-2.5 transition outline-none hover:border-ink-3/40 focus-visible:ring-2 focus-visible:ring-accent/60",
         dragging && "opacity-40",
       )}
     >
@@ -70,7 +70,7 @@ function Card({
         ) : (
           projectName && (
             <span className="flex min-w-0 items-center gap-1.5" title={projectName}>
-              <span className="size-1.5 shrink-0 rounded-full" style={{ background: `hsl(${hueOf(task.project!)} 65% 55%)` }} />
+              <span className="size-1.5 shrink-0 rounded-full" style={{ background: projectColor(task.project!) }} />
               <span className="truncate">{projectName}</span>
             </span>
           )
@@ -131,14 +131,14 @@ export function Board({ tasks: initial, projectNames }: { tasks: Task[]; project
               setOver(null);
             }}
             className={clsx(
-              "flex min-h-40 flex-col rounded-xl border bg-panel-2/40 transition",
-              over === status ? "border-accent/60 bg-accent-soft/40" : "border-line",
+              "flex min-h-40 flex-col rounded-panel border transition-colors",
+              over === status ? "border-accent border-dashed bg-accent-soft/50" : "border-line bg-panel-2",
             )}
           >
             <header className="flex items-center gap-2 px-3 pt-3 pb-2">
               <Icon className={clsx("size-3.5", tone)} />
-              <h2 className="text-[11px] font-semibold tracking-wide text-ink-2 uppercase">{t(label)}</h2>
-              <span className="ml-auto text-[11px] text-ink-3 tabular-nums">{col.length}</span>
+              <h2 className="text-[14px] font-semibold text-ink">{t(label)}</h2>
+              <span className="ml-auto inline-block min-w-5 rounded-full bg-panel-3 px-1.5 text-center text-[12px] leading-5 font-medium text-ink tabular-nums">{col.length}</span>
             </header>
             <div className="flex flex-col gap-1.5 px-2 pb-2">
               {col.map((task) => (
