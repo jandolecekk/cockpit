@@ -34,6 +34,14 @@ claude mcp add --scope user cockpit -- node --no-warnings /absolute/path/to/cock
 
 Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
 
+## Context in every session (SessionStart hook)
+
+`scripts/hooks/session-start.sh` gives every Claude Code session the cockpit's context: inside a project folder its status, open tasks, recent timeline and mentions in other projects; elsewhere the brief and where all projects stand. Read-only, silent on errors. Add it to `~/.claude/settings.json`:
+
+```json
+"hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": "/absolute/path/to/cockpit/scripts/hooks/session-start.sh", "timeout": 10 }] }] }
+```
+
 ## Layout
 
 ```
