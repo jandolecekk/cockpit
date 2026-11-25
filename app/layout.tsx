@@ -47,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 { href: "/", label: t("today"), badge: fresh },
                 { href: "/tasks", label: t("tasks") },
                 { href: "/projects", label: t("projects") },
+                { href: "/review", label: t("week") },
                 { href: "/people", label: t("people") },
                 { href: "/graph", label: t("graph") },
                 { href: "/timeline", label: t("timeline") },

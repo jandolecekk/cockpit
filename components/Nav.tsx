@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { CheckSquare, FolderKanban, History, Network, Sun, Users } from "lucide-react";
+import { CalendarRange, CheckSquare, FolderKanban, History, Network, Sun, Users } from "lucide-react";
 
 const ICONS = {
   "/": Sun,
   "/tasks": CheckSquare,
   "/projects": FolderKanban,
+  "/review": CalendarRange,
   "/people": Users,
   "/graph": Network,
   "/timeline": History,
@@ -53,7 +54,7 @@ export function Nav({ items }: { items: Item[] }) {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <ul className="mx-auto grid max-w-xl grid-cols-6">
+        <ul className="mx-auto grid max-w-xl grid-cols-7">
           {items.map(({ href, label, badge }) => {
             const Icon = ICONS[href];
             const active = isActive(href);

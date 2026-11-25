@@ -30,6 +30,11 @@ All text tokens are ≥ 4.5:1 on every surface in both themes.
 - **Repo-card** for projects: blue semibold name, grey description, meta row.
 - Task checkbox turns purple when done; new items carry a blue dot.
 
+## Activity heatmap and weekly review (2026-11-25)
+
+- **Heatmap** (`components/Heatmap.tsx`, on Projects and each project page): GitHub's contribution graph — 26 weeks as columns, Monday first, 11px squares 3px apart, month and weekday labels, "Less ■■■■■ More" legend. Count per day = context items + completed tasks (`done_at`); for a project only items whose primary project it is (same as its timeline). Five levels relative to the busiest day, colours from Primer `contribution-default-bgColor-0…4` (`--heat-0…4`). Tooltip is the Primer dark tooltip (`--tip`). Click (touch: second tap) or Enter opens that week in the review; arrow keys move between days.
+- **Weekly review** (`/review?w=YYYY-MM-DD`, nav "Week"): Primer BtnGroup for previous / this / next week, a stats row with a 7-day strip in the same greens, then one Box per project (context items, tasks done, tasks added, current "where I left off"). "Where I left off" is only stored as the latest value, so past weeks say so. Quiet active projects are listed at the end.
+
 ## Kept from the first pass
 
 - The day strip on Today (meetings on a time ruler, elapsed time hatched, now-needle — now blue).

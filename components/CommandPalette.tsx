@@ -11,7 +11,7 @@ import { useI18n } from "./I18n";
 import { ParsedChips } from "./QuickAdd";
 
 const ICON = { task: CheckSquare, project: FolderKanban, person: User, topic: Hash };
-const GO: Record<string, string> = { d: "/", t: "/tasks", p: "/projects", l: "/people", f: "/graph", h: "/timeline" };
+const GO: Record<string, string> = { d: "/", t: "/tasks", p: "/projects", w: "/review", l: "/people", f: "/graph", h: "/timeline" };
 
 type Item = { kind: "create"; label: string } | { kind: "hit"; hit: SearchHit };
 

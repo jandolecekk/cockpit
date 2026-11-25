@@ -9,6 +9,7 @@ import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
 import { Card, Empty, Pill, ProjectDot } from "@/components/ui";
 import { ContextFeed } from "@/components/ContextFeed";
+import { ActivityCard } from "@/components/ActivityCard";
 
 export default async function ProjectPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -46,6 +47,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           <p className="text-[14px] leading-relaxed text-ink">{p.next_step || "–"}</p>
         </Card>
       </div>
+
+      <ActivityCard project={slug} />
 
       {around.length > 0 && (
         <Card title={t("peopleAndTopics")} icon={Users}>

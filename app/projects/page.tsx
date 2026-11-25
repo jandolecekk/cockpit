@@ -4,6 +4,7 @@ import { listProjects } from "@/lib/db";
 import { relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { PageTitle, Pill, ProjectDot } from "@/components/ui";
+import { ActivityCard } from "@/components/ActivityCard";
 
 export default function ProjectsPage() {
   const projects = listProjects({ includeDone: true });
@@ -13,6 +14,7 @@ export default function ProjectsPage() {
         <PageTitle>{t("projects")}</PageTitle>
         <p className="mt-1.5 text-sm text-ink-3">{t("projectsHint")}</p>
       </header>
+      <ActivityCard />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {projects.map((p) => (
           <Link
