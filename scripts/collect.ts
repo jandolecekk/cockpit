@@ -1,5 +1,6 @@
 // Read-only digest of the user's local work since the last sync, for the /sync skill.
-//   node scripts/collect.ts [--since ISO] [--json]
+//   node scripts/collect.ts [--since ISO] [--until ISO] [--json]
+// --until is for backfills: CLAUDE.md status sections are skipped then (they only show the current state).
 // Sources: Claude Code transcripts (~/.claude/projects/*/*.jsonl), git commits and
 // CLAUDE.md status sections in the projects root. Nothing is written anywhere.
 import fs from "node:fs";
@@ -29,7 +30,8 @@ const asJson = args.includes("--json");
 const since = new Date(
   argVal("--since") || getLastSync()?.window_end || new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
 );
-const until = new Date();
+const untilArg = argVal("--until");
+const until = untilArg ? new Date(untilArg) : new Date();
 
 type Session = {
   id: string;
@@ -141,7 +143,7 @@ function commits(dir: string): string[] {
   try {
     const out = execFileSync(
       "git",
-      ["-C", dir, "log", "--all", `--since=${since.toISOString()}`, "--pretty=%ad  %s", "--date=format:%a %H:%M"],
+      ["-C", dir, "log", "--all", `--since=${since.toISOString()}`, `--until=${until.toISOString()}`, "--pretty=%ad  %s", "--date=format:%a %d.%m. %H:%M"],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
     ).trim();
     return out ? out.split("\n") : [];
@@ -152,7 +154,7 @@ function commits(dir: string): string[] {
 
 function claudeMdStatus(dir: string): string | null {
   const file = path.join(dir, "CLAUDE.md");
-  if (!fs.existsSync(file) || fs.statSync(file).mtime < since) return null;
+  if (untilArg || !fs.existsSync(file) || fs.statSync(file).mtime < since) return null;
   const text = fs.readFileSync(file, "utf8");
   const m = text.match(/\n## Status[^\n]*\n([\s\S]*?)(\n## |\s*$)/);
   const body = m ? m[1] : text.split("\n").slice(-20).join("\n");
@@ -181,6 +183,7 @@ if (asJson) {
   console.log(JSON.stringify({ window: { since: since.toISOString(), until: until.toISOString() }, projects: Object.fromEntries(byProject) }, null, 2));
 } else {
   const lines: string[] = [];
+  const multiDay = until.getTime() - since.getTime() > 26 * 3600 * 1000;
   lines.push(`WINDOW: ${since.toISOString()} -> ${until.toISOString()}`);
   lines.push(`PROJECTS WITH ACTIVITY: ${[...byProject.keys()].join(", ") || "none"}`);
   for (const [slug, b] of byProject) {
@@ -188,10 +191,10 @@ if (asJson) {
     for (const s of b.sessions) {
       lines.push(
         "",
-        `### Session ${s.title ? `"${s.title}" ` : ""}[${s.id}] ${localTime(s.start)}–${localTime(s.end)}, ${s.prompts.length} prompts${s.project === "scratch" || s.project === "home" ? `, cwd ${s.cwd.replace(HOME, "~")}` : ""}`,
+        `### Session ${s.title ? `"${s.title}" ` : ""}[${s.id}] ${multiDay ? s.start.slice(0, 10) + " " : ""}${localTime(s.start)}–${localTime(s.end)}, ${s.prompts.length} prompts${s.project === "scratch" || s.project === "home" ? `, cwd ${s.cwd.replace(HOME, "~")}` : ""}`,
       );
       lines.push("Prompts:");
-      for (const p of s.prompts) lines.push(`- ${localTime(p.ts)} ${p.text}`);
+      for (const p of s.prompts) lines.push(`- ${multiDay ? p.ts.slice(5, 10) + " " : ""}${localTime(p.ts)} ${p.text}`);
       if (s.replies.length) {
         lines.push("Last replies from Claude:");
         for (const r of s.replies) lines.push(`> ${r}`);

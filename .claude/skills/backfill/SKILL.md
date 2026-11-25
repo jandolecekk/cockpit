@@ -1,0 +1,54 @@
+---
+name: backfill
+description: Fill the cockpit with history for a past window (args "<since ISO> <until ISO>") - Claude Code sessions, git commits and meetings - as tagged context items (people, topics, related projects), decisions and project status. No brief, calendar or sync record. Use when the user asks to backfill or import history into the cockpit.
+---
+
+# /backfill <since> <until>
+
+Import one past window into the cockpit, so the context graph has history. Run from the cockpit repo root. Work in silence and do not ask questions: this runs headless, one week at a time.
+
+Read `cockpit.config.json` first: `userName`, `language` (write titles and bodies in it; names and technical terms stay as they are), `exclude`.
+
+## 0. Tools
+
+Load with ToolSearch in one call: the cockpit tools (`list_projects`, `list_tasks`, `create_task`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `search_context`) and the meeting tools (Fyxer `search_meetings` / `get_meeting`, Claude Meetings `list_meetings` / `get_meeting`). A missing connector: skip it and say so at the end.
+
+## 1. Read what exists
+
+`list_projects`, `list_tasks` (open) and `list_entities`, so names stay consistent and nothing is created twice.
+
+## 2. Sessions and commits
+
+Run `node --no-warnings scripts/collect.ts --since <since> --until <until>`.
+
+For each project (skip `exclude`; skip sessions that are personal, throwaway or only small talk):
+- One `push_context` kind `session` per session that did real work: title = the session title (or a short one), body = 3–6 bullets of what was done, decided or found, `source_ref` = the session id, `ts` = session end, plus `people`, `topics`, `related_projects` as in the tagging rules of the `/sync` skill (`.claude/skills/sync/SKILL.md`, section "Tagging"). Several short sessions on the same thing on the same day may become one item (use the longest session's id).
+- A decision that changes something for someone (scope, approach, vendor, dates) also gets its own `push_context` kind `decision` with `source_ref` = `<session id>#decision-<n>`.
+- Commits go into the session body, or one `push_context` kind `commit` per project per day if there was no session.
+
+## 3. Meetings
+
+Meetings that started inside the window and that the user attended (Fyxer and Claude Meetings; keep one per meeting). Summary and action items only. `push_context` kind `meeting` with people, topics, `source_ref` = meeting id or link, `ts` = start, `project` when it clearly belongs to one.
+
+## 4. Projects
+
+For each project with activity in the window: `upsert_project` with `last_activity` (the latest session/commit/meeting time). Set `summary` only if empty. Set `left_off` / `next_step` only if the project's current `last_activity` is older than this window's activity (otherwise newer information is already there). Give `name` a readable form if it still equals the slug.
+
+## 5. Tasks
+
+History is mostly context, not tasks. Create a task (`created_by: "claude"`, with `source` / `source_ref`) only when all hold: the commitment was made in the last 7 days before today, nothing later in the sources shows it done, and no open task already covers it. Everything older goes in as context or a decision.
+
+## 6. People
+
+When a source says who someone is (role, team, what they own) and the entity has no notes yet, `upsert_entity` with short work-only notes.
+
+## Finish
+
+Print one line: window, context items written (by kind), tasks created, people/topics added, sources that failed.
+
+## Rules
+
+- Never invent. No source → leave it out.
+- Personal topics (career, salary, health, private chats, personal projects) never enter the cockpit.
+- Re-running is safe: the same `source_ref` updates the existing item.
+- Do not write a brief, calendar events or a sync record.
