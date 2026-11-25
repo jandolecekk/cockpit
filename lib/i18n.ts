@@ -3,6 +3,8 @@ import { getConfig } from "./config.ts";
 const dict = {
   en: {
     today: "Today",
+    now: "now",
+    dayPlan: "Today's meetings on a timeline",
     tasks: "Tasks",
     projects: "Projects",
     timeline: "Timeline",
@@ -104,8 +106,11 @@ const dict = {
     wherePeople: "People & topics",
     undo: "Mark as not done",
     searchAndAdd: "Search & add",
+    fitGraph: "Fit to view",
   },
   cs: {
+    now: "teď",
+    dayPlan: "Dnešní meetingy na časové ose",
     today: "Dnes",
     tasks: "Tasky",
     projects: "Projekty",
@@ -208,6 +213,7 @@ const dict = {
     wherePeople: "Lidé a témata",
     undo: "Vrátit mezi otevřené",
     searchAndAdd: "Hledat a přidat",
+    fitGraph: "Přizpůsobit zobrazení",
   },
 } as const;
 

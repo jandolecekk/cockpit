@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Maximize2 } from "lucide-react";
+import { chartColor } from "@/lib/ui-format";
+import { useI18n } from "./I18n";
 import {
   forceCenter,
   forceCollide,
@@ -45,6 +48,7 @@ export function Graph({
   labels: Record<Kind, string>;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const wrap = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 900, h: 640 });
   const [show, setShow] = useState<Record<Kind, boolean>>({ project: true, person: true, topic: true });
@@ -202,7 +206,7 @@ export function Graph({
     }
   };
 
-  const projectFill = (n: SimNode) => `hsl(${n.hue ?? 250} 65% 55%)`;
+  const projectFill = (n: SimNode) => chartColor(n.hue ?? 7);
 
   return (
     <div className="flex flex-col gap-3">
@@ -212,35 +216,37 @@ export function Graph({
             key={k}
             aria-pressed={show[k]}
             onClick={() => setShow((s) => ({ ...s, [k]: !s[k] }))}
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition ${
-              show[k] ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-3 hover:bg-panel"
+            className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs transition-colors ${
+              show[k] ? "border-line-strong bg-panel text-ink" : "border-dashed border-line text-ink-3 hover:text-ink-2"
             }`}
           >
             <span
-              className={`inline-block ${k === "topic" ? "size-2 rounded-full border border-accent" : "size-2.5 rounded-full"}`}
+              className={`inline-block rounded-full ${k === "topic" ? "size-2 border-[1.5px] border-ink-3" : "size-2.5"}`}
               style={{
-                background: k === "project" ? "hsl(250 65% 55%)" : k === "person" ? "hsl(30 35% 48%)" : "var(--accent-soft)",
+                background: k === "project" ? chartColor(7) : k === "person" ? "oklch(var(--avatar-l) var(--avatar-c) 60)" : "var(--panel)",
+                opacity: show[k] ? 1 : 0.4,
               }}
             />
-            {labels[k]} · {nodes.filter((n) => n.kind === k).length}
+            {labels[k]}
+            <span className="text-ink-3 tabular-nums">{nodes.filter((n) => n.kind === k).length}</span>
           </button>
         ))}
         <button
-          aria-label="Fit"
-          title="Fit"
+          aria-label={t("fitGraph")}
+          title={t("fitGraph")}
           onClick={() => {
             fitted.current = false;
             simRef.current?.alpha(0.3).restart();
           }}
-          className="ml-auto rounded-full border border-line px-3 py-1 text-xs text-ink-2 hover:bg-panel"
+          className="ml-auto grid size-8 place-items-center rounded-md border border-line text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
         >
-          ⟲
+          <Maximize2 className="size-3.5" />
         </button>
       </div>
 
       <div
         ref={wrap}
-        className="relative h-[calc(100vh-230px)] min-h-[480px] touch-none overflow-hidden rounded-2xl border border-line bg-panel shadow-card select-none"
+        className="relative h-[calc(100vh-230px)] min-h-[480px] touch-none overflow-hidden rounded-panel border border-line bg-panel select-none"
         onPointerDown={(e) => onPointerDown(e)}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -267,8 +273,8 @@ export function Graph({
                   x2={t.x}
                   y2={t.y}
                   style={{
-                    stroke: pp ? "var(--accent)" : "var(--ink-3)",
-                    strokeOpacity: on ? (pp ? 0.55 : 0.35) : 0.06,
+                    stroke: hover && on ? "var(--accent)" : pp ? "var(--ink)" : "var(--ink-3)",
+                    strokeOpacity: hover ? (on ? 0.8 : 0.05) : pp ? 0.45 : 0.28,
                     strokeWidth: Math.min(6, 0.8 + l.weight * 0.8) / Math.sqrt(view.k),
                     strokeDasharray: pp ? "5 4" : undefined,
                   }}
@@ -296,13 +302,13 @@ export function Graph({
                 >
                   {n.kind === "project" && (
                     <>
-                      <circle r={n.r + 5} style={{ fill: projectFill(n), opacity: 0.16 }} />
+                      <circle r={n.r + 4} style={{ fill: "none", stroke: projectFill(n), strokeOpacity: 0.45, strokeWidth: 1.5 }} />
                       <circle r={n.r} style={{ fill: projectFill(n), stroke: "var(--panel)", strokeWidth: 2 }} />
                     </>
                   )}
                   {n.kind === "person" && (
                     <>
-                      <circle r={n.r} style={{ fill: `hsl(${nameHue(n.label)} 35% 48%)`, stroke: "var(--panel)", strokeWidth: 2 }} />
+                      <circle r={n.r} style={{ fill: `oklch(var(--avatar-l) var(--avatar-c) ${nameHue(n.label)})`, stroke: "var(--panel)", strokeWidth: 2 }} />
                       <text
                         textAnchor="middle"
                         dy="0.35em"
@@ -313,16 +319,17 @@ export function Graph({
                     </>
                   )}
                   {n.kind === "topic" && (
-                    <circle r={n.r} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1.5 }} />
+                    <circle r={n.r} style={{ fill: "var(--panel)", stroke: "var(--ink-3)", strokeWidth: 1.5 }} />
                   )}
                   {showLabel && (
                     <text
                       y={n.r + (n.kind === "project" ? 16 : 13)}
                       textAnchor="middle"
                       style={{
-                        fill: n.kind === "topic" ? "var(--accent)" : "var(--ink)",
-                        fontSize: n.kind === "project" ? 13 : 11,
-                        fontWeight: n.kind === "project" ? 600 : 500,
+                        fill: n.kind === "topic" ? "var(--ink-2)" : "var(--ink)",
+                        fontSize: n.kind === "project" ? 14 : 11,
+                        fontWeight: n.kind === "project" ? 600 : n.kind === "person" ? 500 : 400,
+                        fontStretch: n.kind === "project" ? "78%" : undefined,
                         paintOrder: "stroke",
                         stroke: "var(--panel)",
                         strokeWidth: 4,

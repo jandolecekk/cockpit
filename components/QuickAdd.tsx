@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { CalendarDays, Flag, Hourglass, Plus } from "lucide-react";
 import { quickAdd } from "@/app/actions";
 import { parseQuickAdd, type ParsedTask } from "@/lib/parse";
-import { dueInfo, hueOf } from "@/lib/ui-format";
+import { dueInfo, projectColor } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 
 export function ParsedChips({
@@ -25,12 +25,12 @@ export function ParsedChips({
     tomorrow: t("tomorrow"),
   });
   if (!project && !due && !parsed.priority && !parsed.waiting_on) return null;
-  const chip = "inline-flex items-center gap-1 rounded-md bg-panel-2 px-1.5 py-0.5 text-[11px] text-ink-2";
+  const chip = "inline-flex items-center gap-1 rounded bg-panel-2 px-1.5 py-0.5 text-[11px] text-ink-2";
   return (
     <span className={clsx("flex flex-wrap gap-1.5", className)}>
       {project && (
         <span className={chip}>
-          <span className="size-1.5 rounded-full" style={{ background: `hsl(${hueOf(project.slug)} 65% 55%)` }} />
+          <span className="size-1.5 rounded-full" style={{ background: projectColor(project.slug) }} />
           {project.name}
         </span>
       )}
@@ -94,7 +94,7 @@ export function QuickAdd({
           placeholder={`${t("addTask")}   ${t("quickAddHint")}`}
           aria-label={t("addTask")}
           aria-busy={pending}
-          className="h-9 w-full rounded-lg border border-line bg-panel-2/50 pr-3 pl-9 text-[13.5px] text-ink outline-none transition placeholder:text-ink-3 focus:border-accent/60 focus:bg-panel"
+          className="h-9 w-full rounded-md border border-dashed border-line-strong bg-transparent pr-3 pl-9 text-[13.5px] text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-solid focus:bg-panel"
         />
       </div>
       {value && <ParsedChips parsed={parsed} projects={projects} className="pl-1" />}

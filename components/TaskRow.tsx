@@ -1,7 +1,8 @@
 import clsx from "clsx";
 import { Check, Hourglass, StickyNote, X } from "lucide-react";
 import type { Task } from "@/lib/db";
-import { dueLabel, projectHue } from "@/lib/format";
+import { dueLabel } from "@/lib/format";
+import { projectColor } from "@/lib/ui-format";
 import { t } from "@/lib/i18n";
 import { dropTask, keepTask, toggleDone } from "@/app/actions";
 import { TaskOpen } from "./TaskOpen";
@@ -22,14 +23,14 @@ export function TaskRow({
   const done = task.status === "done" || task.status === "dropped";
   const projectName = task.project ? projectNames?.[task.project] || task.project : null;
   return (
-    <li className="group @container -mx-2 flex min-h-9 items-center gap-2.5 rounded-lg px-2 transition hover:bg-panel-2/70">
+    <li className="group @container -mx-2 flex min-h-9 items-center gap-2.5 rounded-md px-2 transition-colors hover:bg-panel-2/70 pointer-coarse:min-h-11">
       <form action={toggleDone} className="flex">
         <input type="hidden" name="id" value={task.id} />
         <button
           title={done ? t("undo") : t("done")}
           aria-label={`${done ? t("undo") : t("done")}: ${task.title}`}
           className={clsx(
-            "grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] transition",
+            "relative grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] transition before:absolute before:-inset-2.5 before:content-[''] pointer-coarse:before:-inset-3.5",
             done
               ? "border-ok bg-ok text-white"
               : task.priority === 1
@@ -41,7 +42,7 @@ export function TaskRow({
         </button>
       </form>
 
-      <TaskOpen id={task.id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent/60 rounded">
+      <TaskOpen id={task.id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded py-2">
         <span
           title={task.title}
           className={clsx("min-w-0 truncate text-[13.5px]", done ? "text-ink-3 line-through" : "text-ink")}
@@ -64,7 +65,7 @@ export function TaskRow({
             <span className="hidden max-w-32 items-center gap-1.5 @md:inline-flex" title={projectName}>
               <span
                 className="size-1.5 shrink-0 rounded-full"
-                style={{ background: `hsl(${projectHue(task.project!)} 65% 55%)` }}
+                style={{ background: projectColor(task.project!) }}
               />
               <span className="truncate">{projectName}</span>
             </span>
@@ -87,7 +88,7 @@ export function TaskRow({
         <div className="flex shrink-0 items-center gap-1">
           <form action={keepTask}>
             <input type="hidden" name="id" value={task.id} />
-            <button className="rounded-md bg-accent-soft px-2 py-0.5 text-[11.5px] font-medium text-accent transition hover:brightness-95">
+            <button className="rounded bg-accent px-2 py-0.5 text-[11.5px] font-semibold text-accent-ink transition hover:brightness-110 pointer-coarse:px-3 pointer-coarse:py-2">
               {t("keep")}
             </button>
           </form>
@@ -96,7 +97,7 @@ export function TaskRow({
             <button
               title={t("drop")}
               aria-label={`${t("drop")}: ${task.title}`}
-              className="grid size-6 place-items-center rounded-md text-ink-3 transition hover:bg-panel-2 hover:text-ink"
+              className="grid size-6 place-items-center rounded text-ink-3 transition-colors hover:bg-panel-2 hover:text-ink pointer-coarse:size-9"
             >
               <X className="size-3.5" />
             </button>

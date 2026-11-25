@@ -2,7 +2,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { ChevronRight, CheckCircle2, CircleDot, Hourglass, KanbanSquare, List, ListTodo } from "lucide-react";
 import { listProjects, listTasks, type Task } from "@/lib/db";
-import { projectHue } from "@/lib/format";
+import { projectColor } from "@/lib/ui-format";
 import { t, type Key } from "@/lib/i18n";
 import { Board } from "@/components/Board";
 import { QuickAdd } from "@/components/QuickAdd";
@@ -39,7 +39,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     group === "status"
       ? (
           [
-            ["doing", "doing", CircleDot, "text-accent"],
+            ["doing", "doing", CircleDot, "text-ink"],
             ["todo", "todo", ListTodo, "text-ink-3"],
             ["waiting", "waiting", Hourglass, "text-warn"],
           ] as const
@@ -62,16 +62,16 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           }));
 
   const seg = (active: boolean) =>
-    clsx("inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] transition", active ? "bg-panel-2 font-medium text-ink" : "text-ink-3 hover:text-ink");
+    clsx("inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[12px] whitespace-nowrap transition-colors", active ? "bg-ink font-medium text-bg" : "text-ink-2 hover:text-ink");
 
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-4 pt-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-[24px] font-semibold tracking-tight">{t("tasks")}</h1>
+          <h1 className="display text-[28px] leading-[1.1] sm:text-[32px]">{t("tasks")}</h1>
           <div className="flex items-center gap-2">
             {view === "list" && (
-              <div className="flex rounded-lg border border-line bg-panel p-0.5">
+              <div className="flex rounded-md border border-line bg-panel p-0.5">
                 <Link href={href({ group: undefined })} className={seg(group === "status")}>
                   {t("groupStatus")}
                 </Link>
@@ -80,7 +80,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                 </Link>
               </div>
             )}
-            <div className="flex rounded-lg border border-line bg-panel p-0.5">
+            <div className="flex rounded-md border border-line bg-panel p-0.5">
               <Link href={href({ view: undefined })} className={seg(view === "list")}>
                 <List className="size-3.5" /> {t("list")}
               </Link>
@@ -95,8 +95,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           <Link
             href={href({ project: undefined })}
             className={clsx(
-              "rounded-full border px-2.5 py-0.5 text-[12px] transition",
-              !project ? "border-accent/60 bg-accent-soft text-accent" : "border-line text-ink-2 hover:bg-panel",
+              "rounded-md border px-2.5 py-0.5 text-[12px] transition-colors",
+              !project ? "border-ink bg-ink text-bg" : "border-line text-ink-2 hover:border-line-strong hover:text-ink",
             )}
           >
             {t("all")}
@@ -106,11 +106,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               key={p.slug}
               href={href({ project: p.slug })}
               className={clsx(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition",
-                project === p.slug ? "border-accent/60 bg-accent-soft" : "border-line hover:bg-panel",
+                "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 transition-colors",
+                project === p.slug ? "border-ink bg-panel" : "border-line hover:border-line-strong",
               )}
             >
-              <span className="size-1.5 rounded-full" style={{ background: `hsl(${projectHue(p.slug)} 65% 55%)` }} />
+              <span className="size-2 rounded-full" style={{ background: projectColor(p.slug) }} />
               <span className="max-w-40 truncate text-[12px] text-ink-2">{p.name}</span>
               <span className="text-[11px] text-ink-3 tabular-nums">{p.open_tasks}</span>
             </Link>
@@ -123,11 +123,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       ) : (
         <div className="flex flex-col gap-3">
           {groups.filter((g) => g.tasks.length || groups.every((x) => !x.tasks.length)).map((g) => (
-            <details key={g.key} open className="group rounded-xl border border-line bg-panel">
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-[12px] font-semibold tracking-wide text-ink-2 uppercase [&::-webkit-details-marker]:hidden">
+            <details key={g.key} open className="group rounded-panel border border-line bg-panel">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 display text-[15px] text-ink [&::-webkit-details-marker]:hidden">
                 <ChevronRight className="size-3.5 text-ink-3 transition group-open:rotate-90" />
                 {g.title}
-                <span className="ml-auto font-normal text-ink-3 tabular-nums">{g.tasks.length}</span>
+                <span className="ml-auto font-sans text-[13px] font-normal text-ink-3 tabular-nums [font-stretch:100%]">{g.tasks.length}</span>
               </summary>
               <div className="px-4 pb-2">
                 {g.tasks.length ? (
@@ -139,14 +139,14 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             </details>
           ))}
           {done.length > 0 && (
-            <div className="rounded-xl border border-line bg-panel">
+            <div className="rounded-panel border border-line bg-panel">
               <Link
                 href={href({ done: showDone ? undefined : "1" })}
-                className="flex items-center gap-2 px-4 py-2.5 text-[12px] font-semibold tracking-wide text-ink-2 uppercase"
+                className="flex items-center gap-2 px-4 py-2.5 display text-[15px] text-ink"
               >
                 <CheckCircle2 className="size-3.5 text-ok" />
                 {t("recentlyDone")}
-                <span className="ml-auto font-normal normal-case text-ink-3">
+                <span className="ml-auto font-sans text-[12.5px] font-normal text-ink-3 [font-stretch:100%]">
                   {done.length} · {showDone ? t("hideDone") : t("showDone")}
                 </span>
               </Link>

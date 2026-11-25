@@ -1,6 +1,7 @@
 import Link from "next/link";
 import clsx from "clsx";
 import { Hash } from "lucide-react";
+import { avatarColor } from "@/lib/ui-format";
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -8,8 +9,6 @@ export function initials(name: string): string {
 }
 
 export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
     <span
       className={clsx(
@@ -18,7 +17,7 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md"
         size === "md" && "size-9 text-xs",
         size === "lg" && "size-14 text-lg",
       )}
-      style={{ background: `hsl(${h} 35% 48%)` }}
+      style={{ background: avatarColor(name) }}
     >
       {initials(name)}
     </span>
@@ -30,11 +29,11 @@ export function EntityChip({ id, kind, name }: { id: number; kind: string; name:
     <Link
       href={`/people/${id}`}
       className={clsx(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition",
-        kind === "topic" ? "bg-accent-soft text-accent hover:brightness-95" : "bg-panel-2 text-ink-2 hover:text-ink",
+        "inline-flex items-center gap-1 rounded-full bg-panel-2 py-0.5 pr-2 text-[11px] font-medium text-ink-2 transition hover:text-ink",
+        kind === "topic" ? "pl-1.5" : "pl-0.5",
       )}
     >
-      {kind === "topic" ? <Hash className="size-3" /> : <Avatar name={name} size="sm" />}
+      {kind === "topic" ? <Hash className="size-3 text-ink-3" /> : <Avatar name={name} size="sm" />}
       {name}
     </Link>
   );

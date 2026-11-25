@@ -90,12 +90,12 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh]" onClick={() => setOpen(false)}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--scrim)] px-4 pt-[12vh]" onClick={() => setOpen(false)}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t("searchAndAdd")}
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-panel border border-line bg-panel shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-line px-4">
@@ -122,7 +122,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
               }
             }}
           />
-          <kbd className="rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-3">esc</kbd>
+          <kbd className="rounded border border-line-strong px-1.5 py-0.5 text-[10px] text-ink-2">esc</kbd>
         </div>
 
         <ul className="max-h-[50vh] overflow-y-auto p-1.5">
@@ -136,12 +136,12 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                     onMouseEnter={() => setSel(i)}
                     onClick={() => run(item)}
                     className={clsx(
-                      "flex w-full flex-col gap-1 rounded-lg px-3 py-2 text-left",
-                      active ? "bg-accent-soft" : "hover:bg-panel-2",
+                      "relative flex w-full flex-col gap-1 rounded-md px-3 py-2 text-left",
+                      active ? "bg-panel-2 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent" : "hover:bg-panel-2/60",
                     )}
                   >
                     <span className="flex items-center gap-2 text-[13.5px]">
-                      <Plus className="size-4 text-accent" />
+                      <Plus className="size-4 text-ink" />
                       <span className="text-ink-3">{t("createTask")}:</span>
                       <span className="truncate font-medium">{parsed.title || item.label}</span>
                       {active && <CornerDownLeft className="ml-auto size-3.5 text-ink-3" />}
@@ -158,11 +158,11 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                   onMouseEnter={() => setSel(i)}
                   onClick={() => run(item)}
                   className={clsx(
-                    "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left",
-                    active ? "bg-panel-2" : "hover:bg-panel-2/60",
+                    "relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-left",
+                    active ? "bg-panel-2 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent" : "hover:bg-panel-2/60",
                   )}
                 >
-                  <Icon className={clsx("size-4 shrink-0", item.hit.type === "topic" ? "text-accent" : "text-ink-3")} />
+                  <Icon className={clsx("size-4 shrink-0", "text-ink-3")} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px]">{item.hit.title}</span>
                     {item.hit.subtitle && <span className="block truncate text-[11.5px] text-ink-3">{item.hit.subtitle}</span>}

@@ -20,17 +20,17 @@ export default async function GraphPage({ searchParams }: { searchParams: Promis
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-end justify-between gap-3 pt-1">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-tight">{t("graph")}</h1>
+          <h1 className="display text-[28px] leading-[1.1] sm:text-[32px]">{t("graph")}</h1>
           <p className="mt-1 max-w-2xl text-sm text-ink-3">{t("graphHint")}</p>
         </div>
-        <div className="flex gap-1 rounded-full border border-line bg-panel p-1 shadow-card">
+        <div className="flex gap-0.5 rounded-md border border-line bg-panel p-0.5">
           {RANGES.map((x) => (
             <Link
               key={x.key}
               href={`/graph?range=${x.key}`}
               className={clsx(
-                "rounded-full px-3 py-1 text-xs transition",
-                x.key === r.key ? "bg-accent text-accent-ink" : "text-ink-2 hover:text-ink",
+                "rounded px-2.5 py-1 text-xs transition-colors",
+                x.key === r.key ? "bg-ink font-medium text-bg" : "text-ink-2 hover:text-ink",
               )}
             >
               {t(x.label)}

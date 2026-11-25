@@ -7,9 +7,8 @@ import { relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
-import { Card, Empty, Pill } from "@/components/ui";
+import { Card, Empty, Pill, ProjectDot } from "@/components/ui";
 import { ContextFeed } from "@/components/ContextFeed";
-import { projectHue } from "@/lib/format";
 
 export default async function ProjectPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -18,7 +17,6 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   const open = listTasks({ project: slug });
   const done = listTasks({ project: slug, status: ["done"], limit: 10, order: "done" });
   const context = listContext({ project: slug, limit: 40 });
-  const hue = projectHue(slug);
   const around = listEntities({ project: slug });
   const names = Object.fromEntries(listProjects({ includeDone: true }).map((x) => [x.slug, x.name]));
 
@@ -29,8 +27,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           <ArrowLeft className="size-3" /> {t("projects")}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="size-3 rounded-full" style={{ background: `hsl(${hue} 65% 55%)` }} />
-          <h1 className="text-[24px] font-semibold tracking-tight">{p.name}</h1>
+          <ProjectDot slug={slug} className="size-3" />
+          <h1 className="display text-[28px] leading-[1.1] sm:text-[32px]">{p.name}</h1>
           {p.status !== "active" && <Pill>{p.status}</Pill>}
         </div>
         <p className="text-sm text-ink-3">
