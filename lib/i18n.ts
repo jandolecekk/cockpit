@@ -53,6 +53,8 @@ const dict = {
     priorityLow: "Low",
     noLeftOff: "No status yet. /sync fills it from your sessions.",
     projectsHint: "Sorted by last activity",
+    upNext: "Up next",
+    allTasks: "All tasks",
   },
   cs: {
     today: "Dnes",
@@ -106,6 +108,8 @@ const dict = {
     priorityLow: "Nízká",
     noLeftOff: "Zatím bez stavu. /sync ho doplní z tvých sessions.",
     projectsHint: "Seřazeno podle poslední aktivity",
+    upNext: "Další na řadě",
+    allTasks: "Všechny tasky",
   },
 } as const;
 

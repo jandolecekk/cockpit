@@ -500,6 +500,7 @@ export function getToday(date: string = localDate()) {
   const doing = open.filter((t) => t.status === "doing" && !(t.due && t.due <= date));
   const fresh = open.filter((t) => t.reviewed === 0);
   const waiting = open.filter((t) => t.status === "waiting");
+  const upNext = open.filter((t) => t.status === "todo" && !(t.due && t.due <= date)).slice(0, 8);
   const since = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
   return {
     date,
@@ -509,6 +510,7 @@ export function getToday(date: string = localDate()) {
     doing,
     fresh,
     waiting,
+    upNext,
     todoCount: open.filter((t) => t.status === "todo").length,
     projects: listProjects().slice(0, 12),
     recent: listContext({ since, limit: 30 }),

@@ -5,6 +5,7 @@ import {
   CircleDot,
   Flag,
   Hourglass,
+  ListTodo,
   Sparkles,
   Sun,
   Activity,
@@ -88,6 +89,21 @@ export default function TodayPage() {
           {d.doing.length > 0 && (
             <Card title={t("doing")} icon={CircleDot} count={d.doing.length}>
               <TaskList tasks={d.doing} projectNames={names} />
+            </Card>
+          )}
+
+          {d.upNext.length > 0 && (
+            <Card
+              title={t("upNext")}
+              icon={ListTodo}
+              count={d.todoCount - d.dueToday.filter((x) => x.status === "todo").length}
+              action={
+                <Link href="/tasks" className="inline-flex items-center gap-1 text-xs text-ink-3 hover:text-ink">
+                  {t("allTasks")} <ArrowRight className="size-3" />
+                </Link>
+              }
+            >
+              <TaskList tasks={d.upNext} projectNames={names} />
             </Card>
           )}
         </div>
