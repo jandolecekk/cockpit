@@ -23,18 +23,18 @@ export default function PeoplePage() {
 
       {people.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="display text-[16px] text-ink">{t("people")}</h2>
+          <h2 className="text-[16px] font-semibold text-ink">{t("people")}</h2>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {people.map((p) => (
               <Link
                 key={p.id}
                 href={`/people/${p.id}`}
-                className="flex gap-3 rounded-panel border border-line bg-panel p-4 transition-colors hover:border-line-strong hover:bg-panel-2/40"
+                className="group flex gap-3 rounded-panel border border-line bg-panel p-4"
               >
                 <Avatar name={p.name} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="display truncate text-[17px]">{p.name}</span>
+                    <span className="truncate text-[15px] font-semibold text-accent group-hover:underline">{p.name}</span>
                     <span className="shrink-0 text-xs text-ink-3">{relTime(p.last_seen)}</span>
                   </div>
                   {p.notes && <p className="mt-0.5 line-clamp-2 text-[13px] text-ink-2">{p.notes}</p>}
@@ -55,17 +55,17 @@ export default function PeoplePage() {
 
       {topics.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="display text-[16px] text-ink">{t("topics")}</h2>
+          <h2 className="text-[16px] font-semibold text-ink">{t("topics")}</h2>
           <div className="flex flex-wrap gap-2">
             {topics.map((tp) => (
               <Link
                 key={tp.id}
                 href={`/people/${tp.id}`}
-                className="group inline-flex items-center gap-2 rounded-md border border-line bg-panel px-2.5 py-1.5 transition-colors hover:border-line-strong"
+                className="group inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-accent transition-colors hover:bg-accent hover:text-accent-ink"
               >
-                <Hash className="size-3.5 text-ink-3" />
-                <span className="text-sm font-medium">{tp.name}</span>
-                <span className="text-xs text-ink-3 tabular-nums">{tp.items}</span>
+                <Hash className="size-3.5" />
+                <span className="text-[12.5px] font-medium">{tp.name}</span>
+                <span className="text-[12px] opacity-80 tabular-nums">{tp.items}</span>
                 <span className="hidden gap-1 sm:flex">
                   {projectsOf(tp.projects)
                     .slice(0, 4)

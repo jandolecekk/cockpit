@@ -1,67 +1,37 @@
-# Cockpit visual design — "Night chart"
+# Cockpit visual design — GitHub style
 
-The cockpit is a morning instrument: the user opens it once a day to see where he is and what needs him.
-The visual language borrows from aeronautical charts and flight-deck displays, not from SaaS dashboards:
-chart paper, navy ink, one magenta route line.
+Design call (2026-11-25): the app should look like GitHub — clean, familiar, no decorative accent.
+The colours are GitHub's Primer functional palette (primer/primitives, MIT); the typeface is Mona Sans (OFL, Google Fonts).
+An earlier "Night chart" direction (chart paper + magenta) was dropped: the magenta read as odd.
 
-## Palette
+## Tokens (`app/globals.css`)
 
-| Name | Light | Dark | Role |
+| Token | Light | Dark | Primer equivalent |
 |---|---|---|---|
-| Chart paper | `#EDF0EB` | `#0C1422` | page background (cool grey-green by day, deep navy by night) |
-| Sheet | `#FAFBF8` | `#121C2E` | panels |
-| Navy ink | `#14223A` | `#E7ECF3` | text |
-| Slate | `#435064` / `#5A6679` | `#ADB8CA` / `#8C98AE` | secondary / tertiary text (≥ 4.5:1 on every surface) |
-| Route magenta | `#AD1D68` | `#F27AB6` | the only accent |
-| Hairline | `#D3DAD1` | `#24314A` | borders, rules |
+| `--bg`, `--panel` | `#ffffff` | `#0d1117` | bgColor-default |
+| `--panel-2` | `#f6f8fa` | `#151b23` | bgColor-muted (header bar, Box headers, inputs) |
+| `--panel-3` | `#eff2f5` | `#212830` | neutral-muted (Counter, active nav item, segmented track) |
+| `--line` | `#d1d9e0` | `#3d444d` | borderColor-default |
+| `--ink` / `--ink-2` / `--ink-3` | `#1f2328` / `#424a53` / `#59636e` | `#f0f6fc` / `#c9d1d9` / `#9198a1` | fgColor-default / – / fgColor-muted |
+| `--accent` | `#0969da` | `#4493f8` | accent (links, focus, active nav bar, now-needle, topics) |
+| `--primary` | `#1f883d` | `#238636` | primary button ("Keep") |
+| `--done` | `#8250df` | `#ab7df8` | done (closed/completed, like a closed issue) |
+| ok / warn / danger | Primer success / attention / danger | | |
 
-Semantic colours (ok / warn / danger) stay separate from the accent. Project colours are computed in
-OKLCH with fixed lightness and chroma per theme, so every project dot reads at the same weight
-(no more invisible yellows).
+All text tokens are ≥ 4.5:1 on every surface in both themes.
 
-## Type
+## Components (Primer patterns, in Tailwind)
 
-- **Instrument Sans** (variable, `wdth` 75–100): everything. Reading text at normal width;
-  page titles and section headings at condensed width (`wdth` 78), semibold. One family, two voices.
-- **B612 Mono** (designed by Airbus for cockpit displays): clock times only — the day strip ruler,
-  calendar times, timeline time column. Nowhere else.
-- Sentence case everywhere. No all-caps eyebrows, no icons in section headings.
+- **Header**: grey bar with the logo, a search field that opens the ⌘K palette, and the last sync.
+- **NavList** (sidebar, ≥ lg): active item on a neutral background with a 4px blue bar on the left; bottom tab bar below lg.
+- **Box** (`Card`): bordered, 6px radius, grey header with a 14px semibold title and a `Counter`.
+- **Label** (`Pill`): rounded-full outline label. **Topic tags**: blue pills, as GitHub topics.
+- **SegmentedControl**: grey track, the selected option white with a border.
+- **Repo-card** for projects: blue semibold name, grey description, meta row.
+- Task checkbox turns purple when done; new items carry a blue dot.
 
-## Layout
+## Kept from the first pass
 
-```
-┌──────────┬───────────────────────────────────────────────┐
-│ ◉ cockpit│ Středa 25. listopadu                          │
-│          │ Dobré odpoledne, the user        4 čekám  0 nových │
-│ ▍Dnes    │ ┌───────────────────────────────────────────┐ │
-│  Tasky   │ │ 08   10   12   14 │  16   18              │ │  ← day strip: events on a
-│  Projekty│ │          [website]│ [Team sync][AI]       │ │    time ruler, magenta "now"
-│  Lidé    │ └───────────────────┴───────────────────────┘ │    needle
-│  Graf    │ Ranní brief (prose, ≤ 72ch)                   │
-│  Timeline│ ┌ tasks ───────────────┐ ┌ calendar ──────┐   │
-│          │ └──────────────────────┘ └ waiting ───────┘   │
-└──────────┴───────────────────────────────────────────────┘
-```
-
-- Left-aligned throughout. Sidebar has no card for the active item: a 2px magenta tick and heavier ink.
-- Phone: the sidebar becomes a fixed bottom tab bar (six items, icon over label).
-- Radius by hierarchy: panels 10px, rows and inputs 6px, labels 4px. Hairline borders, no shadows
-  except floating layers (drawer, palette).
-
-## Principles
-
-1. **Magenta means "now / needs you".** The now-needle, new tasks from Claude, the active page, focus rings,
-   the primary action. Nothing decorative is magenta; topics and links are ink.
-2. **Paper and ink.** Hairlines and spacing carry structure; no drop shadows, gradients or hover lifts.
-3. **One memorable element**: the day strip on Today. Everything else stays quiet and dense.
-4. **Motion only answers an action** (drawer, palette, checkbox). All of it respects `prefers-reduced-motion`.
-
-## Review against generic defaults
-
-- First idea was amber phosphor on near-black (a flight-deck cliché, and the "dark + one bright accent"
-  default) → replaced by chart navy + magenta, taken from VFR sectional charts.
-- First idea used B612 Mono for all metadata (the "mono for small labels" tell) → limited to clock times,
-  where an instrument face is meaningful.
-- The old Today opened with four big-number stat tiles (the default hero) → replaced by the day strip;
-  counts moved into one line next to the greeting.
-- Removed the all-caps icon headers on every card and the identical shadowed cards.
+- The day strip on Today (meetings on a time ruler, elapsed time hatched, now-needle — now blue).
+- Project colours from a fixed OKLCH hue set (`chartColor` in `lib/ui-format.ts`).
+- One focus-visible style, reduced motion respected, larger touch targets on coarse pointers.

@@ -25,7 +25,7 @@ export function ParsedChips({
     tomorrow: t("tomorrow"),
   });
   if (!project && !due && !parsed.priority && !parsed.waiting_on) return null;
-  const chip = "inline-flex items-center gap-1 rounded bg-panel-2 px-1.5 py-0.5 text-[11px] text-ink-2";
+  const chip = "inline-flex items-center gap-1 rounded-full border border-line px-2 py-px text-[12px] text-ink-2";
   return (
     <span className={clsx("flex flex-wrap gap-1.5", className)}>
       {project && (
@@ -94,7 +94,7 @@ export function QuickAdd({
           placeholder={`${t("addTask")}   ${t("quickAddHint")}`}
           aria-label={t("addTask")}
           aria-busy={pending}
-          className="h-9 w-full rounded-md border border-dashed border-line-strong bg-transparent pr-3 pl-9 text-[13.5px] text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-solid focus:bg-panel"
+          className="h-8 w-full rounded-md border border-line bg-panel-2 pr-3 pl-9 text-[14px] text-ink transition-colors placeholder:text-ink-3 focus:bg-panel"
         />
       </div>
       {value && <ParsedChips parsed={parsed} projects={projects} className="pl-1" />}

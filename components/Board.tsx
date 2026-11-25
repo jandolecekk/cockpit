@@ -12,9 +12,9 @@ import type { Key } from "@/lib/i18n";
 
 const COLUMNS: { status: TaskStatus; label: Key; icon: LucideIcon; tone: string }[] = [
   { status: "todo", label: "todo", icon: ListTodo, tone: "text-ink-3" },
-  { status: "doing", label: "doing", icon: CircleDot, tone: "text-ink" },
+  { status: "doing", label: "doing", icon: CircleDot, tone: "text-accent" },
   { status: "waiting", label: "waiting", icon: Hourglass, tone: "text-warn" },
-  { status: "done", label: "done", icon: CheckCircle2, tone: "text-ok" },
+  { status: "done", label: "done", icon: CheckCircle2, tone: "text-done" },
 ];
 
 function Card({
@@ -132,13 +132,13 @@ export function Board({ tasks: initial, projectNames }: { tasks: Task[]; project
             }}
             className={clsx(
               "flex min-h-40 flex-col rounded-panel border transition-colors",
-              over === status ? "border-accent border-dashed bg-accent-soft/50" : "border-line bg-panel-2/50",
+              over === status ? "border-accent border-dashed bg-accent-soft/50" : "border-line bg-panel-2",
             )}
           >
             <header className="flex items-center gap-2 px-3 pt-3 pb-2">
               <Icon className={clsx("size-3.5", tone)} />
-              <h2 className="display text-[15px] text-ink">{t(label)}</h2>
-              <span className="ml-auto text-[12px] text-ink-3 tabular-nums">{col.length}</span>
+              <h2 className="text-[14px] font-semibold text-ink">{t(label)}</h2>
+              <span className="ml-auto inline-block min-w-5 rounded-full bg-panel-3 px-1.5 text-center text-[12px] leading-5 font-medium text-ink tabular-nums">{col.length}</span>
             </header>
             <div className="flex flex-col gap-1.5 px-2 pb-2">
               {col.map((task) => (

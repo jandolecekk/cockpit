@@ -28,7 +28,7 @@ export function ContextFeed({
     <div className="flex flex-col gap-5">
       {[...groups].map(([day, list]) => (
         <div key={day}>
-          <h3 className="display mb-1 text-[14px] text-ink-2">{dayHeading(day)}</h3>
+          <h3 className="mb-1 text-[14px] font-semibold text-ink">{dayHeading(day)}</h3>
           <ul className="flex flex-col">
             {list.map((c) => {
               const Icon = KIND_ICON[c.kind] || Activity;
@@ -41,7 +41,7 @@ export function ContextFeed({
                       <Icon className="size-4 shrink-0 text-ink-3" />
                       <span className="min-w-0 flex-1 truncate text-[14px]">{c.title}</span>
                       {topics.length > 0 && (
-                        <span className="hidden shrink-0 text-[11px] text-ink-3 xl:inline">
+                        <span className="hidden shrink-0 text-[12px] text-accent xl:inline">
                           {topics
                             .slice(0, 2)
                             .map((tp) => `#${tp.name}`)

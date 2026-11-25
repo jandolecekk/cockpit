@@ -1,27 +1,32 @@
 @import "tailwindcss";
 
-/* "Night chart" — see docs/design.md. Chart paper + navy ink + one magenta route line. */
+/* GitHub-style (Primer palette) — see docs/design.md. */
 :root {
-  --bg: #edf0eb;
-  --panel: #fafbf8;
-  --panel-2: #e4e9e2;
-  --line: #d3dad1;
-  --line-strong: #b9c2b8;
-  --ink: #14223a;
-  --ink-2: #435064;
-  --ink-3: #5a6679;
-  --accent: #ad1d68;
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --panel-2: #f6f8fa;
+  --panel-3: #eff2f5;
+  --line: #d1d9e0;
+  --line-strong: #b7c0c9;
+  --ink: #1f2328;
+  --ink-2: #424a53;
+  --ink-3: #59636e;
+  --accent: #0969da;
   --accent-ink: #ffffff;
-  --accent-soft: #f6e3ec;
-  --ok: #17734c;
-  --ok-soft: #dcefe4;
-  --warn: #975700;
-  --warn-soft: #f6ead3;
-  --danger: #b5361a;
-  --danger-soft: #f8e2dc;
-  --hatch: rgb(20 34 58 / 0.07);
-  --scrim: rgb(20 34 58 / 0.28);
-  --float: 0 1px 0 rgb(20 34 58 / 0.04), 0 18px 48px -12px rgb(20 34 58 / 0.28);
+  --accent-soft: #ddf4ff;
+  --primary: #1f883d;
+  --primary-ink: #ffffff;
+  --ok: #1a7f37;
+  --ok-soft: #dafbe1;
+  --done: #8250df;
+  --warn: #9a6700;
+  --warn-soft: #fff8c5;
+  --danger: #d1242f;
+  --danger-soft: #ffebe9;
+  --hatch: rgb(31 35 40 / 0.06);
+  --scrim: rgb(31 35 40 / 0.4);
+  --float: 0 0 0 1px #d1d9e0, 0 8px 24px rgb(66 74 83 / 0.12);
+  --btn-shadow: 0 1px 0 rgb(31 35 40 / 0.04);
   /* project + avatar colours: hue comes from the slug, lightness/chroma from the theme */
   --proj-l: 0.6;
   --proj-c: 0.15;
@@ -32,26 +37,31 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0c1422;
-    --panel: #121c2e;
-    --panel-2: #1a2539;
-    --line: #24314a;
-    --line-strong: #34445f;
-    --ink: #e7ecf3;
-    --ink-2: #adb8ca;
-    --ink-3: #8c98ae;
-    --accent: #f27ab6;
-    --accent-ink: #0c1422;
-    --accent-soft: #3a1d33;
-    --ok: #5bc796;
-    --ok-soft: #14312a;
-    --warn: #e5a84f;
-    --warn-soft: #33280f;
-    --danger: #ff8a6b;
-    --danger-soft: #3b1d19;
-    --hatch: rgb(231 236 243 / 0.06);
-    --scrim: rgb(4 8 16 / 0.6);
-    --float: 0 0 0 1px rgb(255 255 255 / 0.04), 0 24px 60px -12px rgb(0 0 0 / 0.7);
+    --bg: #0d1117;
+    --panel: #0d1117;
+    --panel-2: #151b23;
+    --panel-3: #212830;
+    --line: #3d444d;
+    --line-strong: #59636e;
+    --ink: #f0f6fc;
+    --ink-2: #c9d1d9;
+    --ink-3: #9198a1;
+    --accent: #4493f8;
+    --accent-ink: #0d1117;
+    --accent-soft: #121d2f;
+    --primary: #238636;
+    --primary-ink: #ffffff;
+    --ok: #3fb950;
+    --ok-soft: #12261e;
+    --done: #ab7df8;
+    --warn: #d29922;
+    --warn-soft: #272115;
+    --danger: #f85149;
+    --danger-soft: #25171c;
+    --hatch: rgb(240 246 252 / 0.05);
+    --scrim: rgb(1 4 9 / 0.75);
+    --float: 0 0 0 1px #3d444d, 0 8px 24px rgb(1 4 9 / 0.75);
+    --btn-shadow: none;
     --proj-l: 0.74;
     --proj-c: 0.13;
     --avatar-l: 0.5;
@@ -64,6 +74,7 @@
   --color-bg: var(--bg);
   --color-panel: var(--panel);
   --color-panel-2: var(--panel-2);
+  --color-panel-3: var(--panel-3);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-ink: var(--ink);
@@ -72,30 +83,30 @@
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
+  --color-done: var(--done);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
-  --font-clock: var(--font-b612), ui-monospace, monospace;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-mona), -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   --shadow-float: var(--float);
-  --radius-panel: 10px;
+  --shadow-btn: var(--btn-shadow);
+  --radius-panel: 6px;
 }
 
-/* Condensed voice of Instrument Sans for titles and section headings */
+/* Headings: Mona Sans semibold, as on GitHub */
 @utility display {
-  font-stretch: 78%;
   font-weight: 600;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
 }
 
-/* Clock readouts (B612 Mono, designed for cockpit displays): times only */
+/* Times and other numbers that line up in columns */
 @utility clock {
-  font-family: var(--font-clock);
-  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -108,7 +119,6 @@ html {
 
 body {
   background: var(--bg);
-  font-feature-settings: "ss01", "cv11";
 }
 
 ::selection {
@@ -120,7 +130,8 @@ body {
 @layer base {
   :where(a, button, input, select, textarea, summary, [role="button"], [role="link"], [tabindex]):focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: -2px;
+    border-radius: 6px;
   }
 }
 
@@ -135,7 +146,7 @@ body {
   }
 }
 
-/* Day strip: the elapsed part of the day is hatched like flown track on a chart */
+/* Day strip: the elapsed part of the day is hatched */
 .flown {
   background-image: repeating-linear-gradient(-45deg, var(--hatch) 0 1px, transparent 1px 6px);
   transform-origin: left center;
@@ -178,10 +189,10 @@ body {
   color: var(--ink);
 }
 .md a {
-  color: var(--ink);
+  color: var(--accent);
+}
+.md a:hover {
   text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-underline-offset: 2px;
 }
 .md code {
   font-family: var(--font-mono);
@@ -194,6 +205,5 @@ body {
 .md h2,
 .md h3 {
   font-weight: 600;
-  font-stretch: 78%;
   margin-top: 0.8em;
 }

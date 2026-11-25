@@ -29,11 +29,11 @@ export function EntityChip({ id, kind, name }: { id: number; kind: string; name:
     <Link
       href={`/people/${id}`}
       className={clsx(
-        "inline-flex items-center gap-1 rounded-full bg-panel-2 py-0.5 pr-2 text-[11px] font-medium text-ink-2 transition hover:text-ink",
-        kind === "topic" ? "pl-1.5" : "pl-0.5",
+        "inline-flex items-center gap-1 rounded-full py-0.5 pr-2.5 text-[12px] font-medium transition-colors",
+        kind === "topic" ? "bg-accent-soft pl-2 text-accent hover:bg-accent hover:text-accent-ink" : "bg-panel-3 pl-0.5 text-ink hover:text-accent",
       )}
     >
-      {kind === "topic" ? <Hash className="size-3 text-ink-3" /> : <Avatar name={name} size="sm" />}
+      {kind === "topic" ? <Hash className="size-3" /> : <Avatar name={name} size="sm" />}
       {name}
     </Link>
   );

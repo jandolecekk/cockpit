@@ -23,7 +23,7 @@ export function TaskRow({
   const done = task.status === "done" || task.status === "dropped";
   const projectName = task.project ? projectNames?.[task.project] || task.project : null;
   return (
-    <li className="group @container -mx-2 flex min-h-9 items-center gap-2.5 rounded-md px-2 transition-colors hover:bg-panel-2/70 pointer-coarse:min-h-11">
+    <li className="group @container -mx-2 flex min-h-9 items-center gap-2.5 rounded-md px-2 transition-colors hover:bg-panel-2 pointer-coarse:min-h-11">
       <form action={toggleDone} className="flex">
         <input type="hidden" name="id" value={task.id} />
         <button
@@ -32,7 +32,7 @@ export function TaskRow({
           className={clsx(
             "relative grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] transition before:absolute before:-inset-2.5 before:content-[''] pointer-coarse:before:-inset-3.5",
             done
-              ? "border-ok bg-ok text-white"
+              ? "border-done bg-done text-white"
               : task.priority === 1
                 ? "border-danger hover:bg-danger-soft"
                 : "border-ink-3/70 hover:border-ok hover:bg-ok-soft",
@@ -88,7 +88,7 @@ export function TaskRow({
         <div className="flex shrink-0 items-center gap-1">
           <form action={keepTask}>
             <input type="hidden" name="id" value={task.id} />
-            <button className="rounded bg-accent px-2 py-0.5 text-[11.5px] font-semibold text-accent-ink transition hover:brightness-110 pointer-coarse:px-3 pointer-coarse:py-2">
+            <button className="inline-flex h-6 items-center rounded-md bg-primary px-2 text-[12px] font-medium text-primary-ink transition hover:brightness-110 pointer-coarse:h-9 pointer-coarse:px-3">
               {t("keep")}
             </button>
           </form>
@@ -97,7 +97,7 @@ export function TaskRow({
             <button
               title={t("drop")}
               aria-label={`${t("drop")}: ${task.title}`}
-              className="grid size-6 place-items-center rounded text-ink-3 transition-colors hover:bg-panel-2 hover:text-ink pointer-coarse:size-9"
+              className="grid size-6 place-items-center rounded-md text-ink-3 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:size-9"
             >
               <X className="size-3.5" />
             </button>

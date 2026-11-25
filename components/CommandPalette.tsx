@@ -50,8 +50,13 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
         router.push(GO[e.key]);
       }
     };
+    const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("cockpit:palette", onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("cockpit:palette", onOpen);
+    };
   }, [router]);
 
   useEffect(() => {
@@ -122,7 +127,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
               }
             }}
           />
-          <kbd className="rounded border border-line-strong px-1.5 py-0.5 text-[10px] text-ink-2">esc</kbd>
+          <kbd className="rounded-md border border-line px-1.5 py-0.5 font-sans text-[11px] text-ink-3">esc</kbd>
         </div>
 
         <ul className="max-h-[50vh] overflow-y-auto p-1.5">
@@ -137,7 +142,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                     onClick={() => run(item)}
                     className={clsx(
                       "relative flex w-full flex-col gap-1 rounded-md px-3 py-2 text-left",
-                      active ? "bg-panel-2 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent" : "hover:bg-panel-2/60",
+                      active ? "bg-panel-3 before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-full before:bg-accent" : "hover:bg-panel-2",
                     )}
                   >
                     <span className="flex items-center gap-2 text-[13.5px]">
@@ -159,7 +164,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                   onClick={() => run(item)}
                   className={clsx(
                     "relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-left",
-                    active ? "bg-panel-2 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent" : "hover:bg-panel-2/60",
+                    active ? "bg-panel-3 before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-full before:bg-accent" : "hover:bg-panel-2",
                   )}
                 >
                   <Icon className={clsx("size-4 shrink-0", "text-ink-3")} />

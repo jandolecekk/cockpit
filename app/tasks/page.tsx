@@ -39,7 +39,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     group === "status"
       ? (
           [
-            ["doing", "doing", CircleDot, "text-ink"],
+            ["doing", "doing", CircleDot, "text-accent"],
             ["todo", "todo", ListTodo, "text-ink-3"],
             ["waiting", "waiting", Hourglass, "text-warn"],
           ] as const
@@ -62,16 +62,16 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           }));
 
   const seg = (active: boolean) =>
-    clsx("inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[12px] whitespace-nowrap transition-colors", active ? "bg-ink font-medium text-bg" : "text-ink-2 hover:text-ink");
+    clsx("inline-flex h-7 items-center gap-1.5 rounded-md border px-3 text-[13px] whitespace-nowrap transition-colors", active ? "border-line-strong bg-panel font-semibold text-ink shadow-btn" : "border-transparent text-ink-2 hover:bg-panel-2 hover:text-ink");
 
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-4 pt-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="display text-[28px] leading-[1.1] sm:text-[32px]">{t("tasks")}</h1>
+          <h1 className="text-[24px] leading-tight font-semibold">{t("tasks")}</h1>
           <div className="flex items-center gap-2">
             {view === "list" && (
-              <div className="flex rounded-md border border-line bg-panel p-0.5">
+              <div className="flex rounded-md bg-panel-3 p-0.5">
                 <Link href={href({ group: undefined })} className={seg(group === "status")}>
                   {t("groupStatus")}
                 </Link>
@@ -80,7 +80,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                 </Link>
               </div>
             )}
-            <div className="flex rounded-md border border-line bg-panel p-0.5">
+            <div className="flex rounded-md bg-panel-3 p-0.5">
               <Link href={href({ view: undefined })} className={seg(view === "list")}>
                 <List className="size-3.5" /> {t("list")}
               </Link>
@@ -95,8 +95,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           <Link
             href={href({ project: undefined })}
             className={clsx(
-              "rounded-md border px-2.5 py-0.5 text-[12px] transition-colors",
-              !project ? "border-ink bg-ink text-bg" : "border-line text-ink-2 hover:border-line-strong hover:text-ink",
+              "rounded-full border px-2.5 py-0.5 text-[12px] font-medium transition-colors",
+              !project ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-2 hover:border-line-strong hover:text-ink",
             )}
           >
             {t("all")}
@@ -106,8 +106,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               key={p.slug}
               href={href({ project: p.slug })}
               className={clsx(
-                "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 transition-colors",
-                project === p.slug ? "border-ink bg-panel" : "border-line hover:border-line-strong",
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition-colors",
+                project === p.slug ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong",
               )}
             >
               <span className="size-2 rounded-full" style={{ background: projectColor(p.slug) }} />
@@ -123,13 +123,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       ) : (
         <div className="flex flex-col gap-3">
           {groups.filter((g) => g.tasks.length || groups.every((x) => !x.tasks.length)).map((g) => (
-            <details key={g.key} open className="group rounded-panel border border-line bg-panel">
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 display text-[15px] text-ink [&::-webkit-details-marker]:hidden">
+            <details key={g.key} open className="group overflow-hidden rounded-panel border border-line bg-panel">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 bg-panel-2 px-4 py-2 text-[14px] font-semibold text-ink group-open:border-b group-open:border-line [&::-webkit-details-marker]:hidden">
                 <ChevronRight className="size-3.5 text-ink-3 transition group-open:rotate-90" />
                 {g.title}
-                <span className="ml-auto font-sans text-[13px] font-normal text-ink-3 tabular-nums [font-stretch:100%]">{g.tasks.length}</span>
+                <span className="ml-auto inline-block min-w-5 rounded-full bg-panel-3 px-1.5 text-center text-[12px] leading-5 font-medium text-ink tabular-nums">{g.tasks.length}</span>
               </summary>
-              <div className="px-4 pb-2">
+              <div className="px-4 py-1.5">
                 {g.tasks.length ? (
                   <TaskList tasks={g.tasks} projectNames={names} showProject={group === "status" && !project} />
                 ) : (
@@ -139,14 +139,14 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             </details>
           ))}
           {done.length > 0 && (
-            <div className="rounded-panel border border-line bg-panel">
+            <div className="overflow-hidden rounded-panel border border-line bg-panel">
               <Link
                 href={href({ done: showDone ? undefined : "1" })}
-                className="flex items-center gap-2 px-4 py-2.5 display text-[15px] text-ink"
+                className="flex min-h-11 items-center gap-2 bg-panel-2 px-4 py-2 text-[14px] font-semibold text-ink"
               >
-                <CheckCircle2 className="size-3.5 text-ok" />
+                <CheckCircle2 className="size-3.5 text-done" />
                 {t("recentlyDone")}
-                <span className="ml-auto font-sans text-[12.5px] font-normal text-ink-3 [font-stretch:100%]">
+                <span className="ml-auto font-sans text-[12.5px] font-normal text-ink-3">
                   {done.length} · {showDone ? t("hideDone") : t("showDone")}
                 </span>
               </Link>

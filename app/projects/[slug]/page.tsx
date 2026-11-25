@@ -28,7 +28,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <ProjectDot slug={slug} className="size-3" />
-          <h1 className="display text-[28px] leading-[1.1] sm:text-[32px]">{p.name}</h1>
+          <h1 className="text-[24px] leading-tight font-semibold">{p.name}</h1>
           {p.status !== "active" && <Pill>{p.status}</Pill>}
         </div>
         <p className="text-sm text-ink-3">

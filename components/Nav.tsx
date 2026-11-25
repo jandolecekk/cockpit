@@ -22,7 +22,7 @@ export function Nav({ items }: { items: Item[] }) {
   const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   return (
     <>
-      <nav aria-label="Main" className="hidden flex-col lg:flex">
+      <nav aria-label="Main" className="hidden flex-col gap-0.5 pl-2 lg:flex">
         {items.map(({ href, label, badge }) => {
           const Icon = ICONS[href];
           const active = isActive(href);
@@ -32,15 +32,15 @@ export function Nav({ items }: { items: Item[] }) {
               href={href}
               aria-current={active ? "page" : undefined}
               className={clsx(
-                "relative flex h-9 items-center gap-3 rounded-md pr-2 pl-4 text-[14px] transition-colors",
-                active ? "font-semibold text-ink" : "text-ink-2 hover:bg-panel-2/70 hover:text-ink",
+                "relative flex h-8 items-center gap-2 rounded-md px-2 text-[14px] text-ink transition-colors",
+                active ? "bg-panel-3 font-semibold" : "hover:bg-panel-2",
               )}
             >
-              {active && <span aria-hidden className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-accent" />}
-              <Icon className={clsx("size-4", active ? "text-ink" : "text-ink-3")} strokeWidth={active ? 2.2 : 1.8} />
+              {active && <span aria-hidden className="absolute inset-y-1 -left-2 w-1 rounded-full bg-accent" />}
+              <Icon className="size-4 text-ink-3" strokeWidth={2} />
               <span>{label}</span>
               {!!badge && (
-                <span className="ml-auto rounded bg-accent px-1.5 text-[11px] leading-[18px] font-semibold text-accent-ink tabular-nums">
+                <span className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-[12px] leading-5 font-medium text-accent-ink tabular-nums">
                   {badge}
                 </span>
               )}
@@ -51,7 +51,7 @@ export function Nav({ items }: { items: Item[] }) {
 
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <ul className="mx-auto grid max-w-xl grid-cols-6">
           {items.map(({ href, label, badge }) => {
@@ -67,11 +67,11 @@ export function Nav({ items }: { items: Item[] }) {
                     active ? "font-semibold text-ink" : "text-ink-3",
                   )}
                 >
-                  {active && <span aria-hidden className="absolute top-0 h-0.5 w-8 rounded-b bg-accent" />}
+                  {active && <span aria-hidden className="absolute top-0 h-0.5 w-10 rounded-b bg-accent" />}
                   <span className="relative">
-                    <Icon className="size-5" strokeWidth={active ? 2.2 : 1.8} />
+                    <Icon className="size-5" strokeWidth={2} />
                     {!!badge && (
-                      <span className="absolute -top-1.5 -right-2.5 min-w-4 rounded bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-accent-ink tabular-nums">
+                      <span className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-accent-ink tabular-nums">
                         {badge}
                       </span>
                     )}

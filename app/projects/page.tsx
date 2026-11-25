@@ -18,10 +18,10 @@ export default function ProjectsPage() {
           <Link
             key={p.slug}
             href={`/projects/${p.slug}`}
-            className="flex flex-col gap-2.5 rounded-panel border border-line bg-panel p-4 transition-colors hover:border-line-strong hover:bg-panel-2/40"
+            className="group flex flex-col gap-2.5 rounded-panel border border-line bg-panel p-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="display flex min-w-0 items-center gap-2 text-[17px]">
+              <span className="flex min-w-0 items-center gap-2 text-[16px] font-semibold text-accent group-hover:underline">
                 <ProjectDot slug={p.slug} className="size-2.5" />
                 <span className="truncate">{p.name}</span>
               </span>

@@ -44,7 +44,7 @@ export default function TodayPage() {
           {stats.map(({ label, value, tone }) => (
             <div key={label} className="flex items-baseline gap-1.5">
               <dt className="text-ink-3">{label}</dt>
-              <dd className={`font-semibold tabular-nums ${tone}`}>{value}</dd>
+              <dd className={`font-semibold ${tone}`}>{value}</dd>
             </div>
           ))}
         </dl>
@@ -54,15 +54,15 @@ export default function TodayPage() {
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="flex flex-col gap-5 lg:col-span-2">
-          <section className="rounded-panel border border-line bg-panel px-4 pt-3.5 pb-4 sm:px-5">
-            <header className="mb-2 flex items-baseline gap-2">
+          <section className="overflow-hidden rounded-panel border border-line bg-panel">
+            <header className="flex min-h-11 items-center gap-2 border-b border-line bg-panel-2 px-4 py-2">
               <SectionTitle>{t("brief")}</SectionTitle>
               {d.brief && <span className="ml-auto text-xs text-ink-3">{relTime(d.brief.created_at)}</span>}
             </header>
             {d.brief ? (
-              <Markdown className="max-w-[72ch] text-[15px] text-ink">{d.brief.markdown}</Markdown>
+              <Markdown className="max-w-[72ch] px-4 py-3 text-[14px] text-ink">{d.brief.markdown}</Markdown>
             ) : (
-              <Empty>{t("noBrief")}</Empty>
+              <div className="px-4"><Empty>{t("noBrief")}</Empty></div>
             )}
           </section>
 
@@ -73,7 +73,7 @@ export default function TodayPage() {
               count={d.fresh.length}
               action={
                 <form action={keepAll}>
-                  <button className="rounded-md px-2 py-1 text-xs font-semibold text-accent hover:bg-accent-soft">
+                  <button className="inline-flex h-7 items-center rounded-md border border-line bg-panel-2 px-2.5 text-[12px] font-medium text-ink shadow-btn transition-colors hover:bg-panel-3">
                     {t("keepAll")}
                   </button>
                 </form>
@@ -102,7 +102,7 @@ export default function TodayPage() {
               icon={ListTodo}
               count={d.todoCount - d.dueToday.filter((x) => x.status === "todo").length}
               action={
-                <Link href="/tasks" className="text-xs text-ink-2 underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink">
+                <Link href="/tasks" className="text-[13px] text-accent hover:underline">
                   {t("allTasks")}
                 </Link>
               }
@@ -138,10 +138,10 @@ export default function TodayPage() {
         </div>
       </div>
 
-      <section className="flex flex-col gap-3 pt-2">
+      <section className="flex flex-col gap-3 pt-1"> 
         <div className="flex items-baseline justify-between">
           <SectionTitle>{t("leftOff")}</SectionTitle>
-          <Link href="/projects" className="text-xs text-ink-2 underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink">
+          <Link href="/projects" className="text-[13px] text-accent hover:underline">
             {t("projects")}
           </Link>
         </div>
@@ -153,10 +153,10 @@ export default function TodayPage() {
               <Link
                 key={p.slug}
                 href={`/projects/${p.slug}`}
-                className="group flex flex-col gap-2 rounded-panel border border-line bg-panel p-4 transition-colors hover:border-line-strong hover:bg-panel-2/40"
+                className="group flex flex-col gap-2 rounded-panel border border-line bg-panel p-4"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="display flex min-w-0 items-center gap-2 text-[17px]">
+                  <span className="flex min-w-0 items-center gap-2 text-[16px] font-semibold text-accent group-hover:underline">
                     <ProjectDot slug={p.slug} className="size-2.5" />
                     <span className="truncate">{p.name}</span>
                   </span>
