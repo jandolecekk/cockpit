@@ -2,7 +2,7 @@
 
 A local work manager that Claude fills with your context every morning and that Claude can control.
 
-- **App** (Next.js, `localhost:3333`): Today (brief, calendar, tasks, waiting-on, where you left off on each project), Tasks (kanban), Projects, Timeline.
+- **App** (Next.js, `localhost:3333`): Today (brief, calendar, tasks, waiting-on, where you left off on each project), Tasks (kanban), Projects, People & topics, Graph (projects, people and topics linked through shared context), Timeline.
 - **MCP server** (`mcp/server.ts`): any Claude Code session can read and change tasks, projects and context.
 - **`/sync`** (`.claude/skills/sync`): reads your Claude Code sessions, git commits, calendar, meetings and Slack since the last sync, writes context, creates tasks, updates "where I left off", closes finished tasks and writes the morning brief.
 
@@ -32,7 +32,7 @@ Inside this folder `.mcp.json` registers the `cockpit` MCP server. To use it eve
 claude mcp add --scope user cockpit -- node --no-warnings /absolute/path/to/cockpit/mcp/server.ts
 ```
 
-Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
 
 ## Context in every session (SessionStart hook)
 

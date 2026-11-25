@@ -99,7 +99,7 @@ server.registerTool(
 server.registerTool(
   "get_project",
   {
-    description: "One project with its open tasks and recent context (timeline).",
+    description: "One project with its open tasks, the people and topics around it (and which other projects they appear in), and recent context (timeline).",
     inputSchema: { slug: z.string(), context_limit: z.number().int().optional() },
   },
   async ({ slug, context_limit }) => {
@@ -108,6 +108,10 @@ server.registerTool(
     return ok({
       ...p,
       tasks: db.listTasks({ project: slug, status: ["todo", "doing", "waiting"] }),
+      people_and_topics: db
+        .listEntities({ project: slug })
+        .slice(0, 20)
+        .map((e) => ({ kind: e.kind, name: e.name, items: e.items, also_in: e.projects })),
       context: db.listContext({ project: slug, limit: context_limit ?? 20 }),
     });
   },
@@ -143,11 +147,88 @@ server.registerTool(
       body: z.string().optional(),
       project: z.string().optional(),
       ts: z.string().optional().describe("ISO timestamp of when it happened"),
-      people: z.array(z.string()).optional(),
+      people: z
+        .array(z.string())
+        .optional()
+        .describe("People involved, as named in existing entities (list_entities) - full name the first time, then the same name"),
+      topics: z
+        .array(z.string())
+        .optional()
+        .describe("1-4 short topic tags that recur across projects (e.g. 'Supabase', 'pilot feedback', 'pricing benchmarks'); reuse existing topic names"),
+      related_projects: z
+        .array(z.string())
+        .optional()
+        .describe("Other project slugs this item touches (mentions of project names in the body are detected automatically)"),
       source_ref: z.string().optional(),
     },
   },
   async (a) => ok(db.pushContext(a)),
+);
+
+server.registerTool(
+  "tag_context",
+  {
+    description:
+      "Set the people, topics and related projects of an existing context item (each list you pass replaces that kind of link). Use to fix or enrich tags.",
+    inputSchema: {
+      id: z.number().int(),
+      people: z.array(z.string()).optional(),
+      topics: z.array(z.string()).optional(),
+      related_projects: z.array(z.string()).optional(),
+    },
+  },
+  async ({ id, ...t }) => ok(db.tagContext(id, t)),
+);
+
+server.registerTool(
+  "list_entities",
+  {
+    description:
+      "People and topics in the context graph with how often they appear, when last, and in which projects. Call before tagging so names stay consistent.",
+    inputSchema: { kind: z.enum(["person", "topic"]).optional(), project: z.string().optional() },
+  },
+  async (a) => ok(db.listEntities(a)),
+);
+
+server.registerTool(
+  "get_entity",
+  {
+    description:
+      "Everything about one person or topic across projects: notes, projects, related people/topics, open tasks that mention them, and their timeline. Use for 'what's going on with Anna', 'where does Supabase come up'.",
+    inputSchema: { kind: z.enum(["person", "topic"]), name: z.string().describe("Name, first name or alias") },
+  },
+  async ({ kind, name }) => {
+    const e = db.findEntity(kind, name);
+    if (!e) return fail(`No ${kind} '${name}'. Use list_entities.`);
+    return ok(db.entityDetail(e.id));
+  },
+);
+
+server.registerTool(
+  "upsert_entity",
+  {
+    description:
+      "Create or update a person or topic: notes = who they are / role / what to remember (work facts only, nothing personal), aliases = other spellings.",
+    inputSchema: {
+      kind: z.enum(["person", "topic"]),
+      name: z.string(),
+      notes: z.string().optional(),
+      aliases: z.array(z.string()).optional(),
+    },
+  },
+  async (a) => ok(db.upsertEntity(a)),
+);
+
+server.registerTool(
+  "merge_entities",
+  {
+    description: "Merge a duplicate person or topic into another (links and aliases move over, the duplicate is removed).",
+    inputSchema: { from_id: z.number().int(), into_id: z.number().int() },
+  },
+  async ({ from_id, into_id }) => {
+    const e = db.mergeEntities(from_id, into_id);
+    return e ? ok(e) : fail("Merge failed: both ids must exist, differ and be the same kind.");
+  },
 );
 
 server.registerTool(

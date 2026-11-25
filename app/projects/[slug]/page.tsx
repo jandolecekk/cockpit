@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CheckCircle2, ListTodo, MapPin, History } from "lucide-react";
-import { getProject, listContext, listTasks } from "@/lib/db";
+import { ArrowLeft, ArrowRight, CheckCircle2, ListTodo, MapPin, History, Users } from "lucide-react";
+import { EntityChip } from "@/components/EntityBits";
+import { entitiesForContext, getProject, listContext, listEntities, listProjects, listTasks } from "@/lib/db";
 import { relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { AddTask } from "@/components/AddTask";
@@ -18,6 +19,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   const done = listTasks({ project: slug, status: ["done"], limit: 10 });
   const context = listContext({ project: slug, limit: 40 });
   const hue = projectHue(slug);
+  const around = listEntities({ project: slug });
+  const names = Object.fromEntries(listProjects({ includeDone: true }).map((x) => [x.slug, x.name]));
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,6 +49,34 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
         </Card>
       </div>
 
+      {around.length > 0 && (
+        <Card title={t("peopleAndTopics")} icon={Users}>
+          <div className="flex flex-col gap-3">
+            {(["person", "topic"] as const).map((kind) => {
+              const list = around.filter((e) => e.kind === kind);
+              if (!list.length) return null;
+              return (
+                <div key={kind} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {list.map((e) => {
+                    const elsewhere = (e.projects || "").split(",").filter((x) => x && x !== slug);
+                    return (
+                      <span key={e.id} className="inline-flex items-center gap-1.5">
+                        <EntityChip id={e.id} kind={e.kind} name={e.name} />
+                        {elsewhere.length > 0 && (
+                          <span className="text-[11px] text-ink-3">
+                            + {elsewhere.map((x) => names[x] || x).join(", ")}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="flex flex-col gap-6 lg:col-span-2">
           <Card title={t("openTasksTitle")} icon={ListTodo} count={open.length}>
@@ -61,7 +92,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           )}
         </div>
         <Card title={t("timeline")} icon={History} className="lg:col-span-3">
-          {context.length ? <ContextFeed items={context} showProject={false} /> : <Empty>{t("nothing")}</Empty>}
+          {context.length ? <ContextFeed items={context} showProject={false} entities={entitiesForContext(context.map((c) => c.id))} /> : <Empty>{t("nothing")}</Empty>}
         </Card>
       </div>
     </div>

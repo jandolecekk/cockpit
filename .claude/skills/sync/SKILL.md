@@ -11,13 +11,21 @@ Read `cockpit.config.json` first: `userName`, `language` (write task titles, con
 
 ## 0. Tools
 
-Load with ToolSearch in one call: the cockpit tools (`get_last_sync`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `upsert_project`, `push_context`, `set_events`, `write_brief`, `record_sync`), the calendar `list_events`, the meeting tools (Fyxer `search_meetings` / `get_meeting`, Claude Meetings `list_meetings` / `get_meeting`), and Slack search. If a connector is missing or fails, skip it, carry on, and name it in the sync summary.
+Load with ToolSearch in one call: the cockpit tools (`get_last_sync`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `set_events`, `write_brief`, `record_sync`), the calendar `list_events`, the meeting tools (Fyxer `search_meetings` / `get_meeting`, Claude Meetings `list_meetings` / `get_meeting`), and Slack search. If a connector is missing or fails, skip it, carry on, and name it in the sync summary.
 
 ## 1. Window and local work
 
 1. `get_last_sync` → the window starts at its `window_end` (none → 24 hours ago). The window ends now.
 2. Run `node --no-warnings scripts/collect.ts`. It uses the same window and prints, per project: Claude Code sessions (title, time, the user's prompts, Claude's last replies), git commits, and CLAUDE.md status sections that changed.
-3. `list_projects` and `list_tasks` (open tasks) so you know what already exists.
+3. `list_projects`, `list_tasks` (open tasks) and `list_entities` (people and topics) so you know what already exists and reuse the same names.
+
+## Tagging: the context graph
+
+Every `push_context` call also carries the graph links:
+- `people`: everyone involved, by the name already used in `list_entities` (full name the first time you see someone, e.g. "Anna Novak"; later "Anna" also resolves to her). Colleagues only by name; never tag the user themself.
+- `topics`: 1–4 short tags for things that recur across projects: systems ("Supabase", "HubSpot", "Salesforce"), workstreams ("pilot feedback", "AI fields", "pricing benchmarks"), recurring problems. Reuse existing topic names exactly; create a new one only when nothing fits. No generic tags ("meeting", "work", "update").
+- `related_projects`: other project slugs the item touches (e.g. a Atlas session that decides something for `pricing-calc`). Plain mentions of project names are detected automatically.
+- When a source says who someone is (role, team, what they own) and the entity has no notes yet, call `upsert_entity` with short work-only notes ("Sales ops, owns the pricing page, leaving soon").
 
 ## 2. Calendar
 

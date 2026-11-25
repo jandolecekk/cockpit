@@ -1,7 +1,7 @@
 import Link from "next/link";
 import clsx from "clsx";
 import { Search } from "lucide-react";
-import { listContext, listProjects } from "@/lib/db";
+import { entitiesForContext, listContext, listProjects } from "@/lib/db";
 import { t } from "@/lib/i18n";
 import { ContextFeed } from "@/components/ContextFeed";
 import { Card, Empty, KIND_ICON } from "@/components/ui";
@@ -69,7 +69,7 @@ export default async function TimelinePage({
         </div>
       </header>
       <Card>
-        {items.length ? <ContextFeed items={items} projectNames={names} /> : <Empty>{t("nothing")}</Empty>}
+        {items.length ? <ContextFeed items={items} projectNames={names} entities={entitiesForContext(items.map((i) => i.id))} /> : <Empty>{t("nothing")}</Empty>}
       </Card>
     </div>
   );

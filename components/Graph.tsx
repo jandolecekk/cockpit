@@ -1,0 +1,324 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  forceCenter,
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  forceX,
+  forceY,
+  type SimulationLinkDatum,
+  type SimulationNodeDatum,
+} from "d3-force";
+
+type Kind = "project" | "person" | "topic";
+export type GNode = { id: string; kind: Kind; label: string; weight: number; href: string; hue?: number };
+export type GEdge = { source: string; target: string; weight: number };
+
+type SimNode = GNode & SimulationNodeDatum & { r: number };
+type SimLink = SimulationLinkDatum<SimNode> & { weight: number };
+
+const radius = (n: GNode) =>
+  n.kind === "project" ? 14 + Math.sqrt(n.weight) * 3.2 : n.kind === "person" ? 9 + Math.sqrt(n.weight) * 2.2 : 6 + Math.sqrt(n.weight) * 1.8;
+
+function initials(name: string) {
+  const p = name.trim().split(/\s+/);
+  return ((p[0]?.[0] || "") + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
+}
+
+function nameHue(name: string) {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+}
+
+export function Graph({
+  nodes,
+  edges,
+  labels,
+}: {
+  nodes: GNode[];
+  edges: GEdge[];
+  labels: Record<Kind, string>;
+}) {
+  const router = useRouter();
+  const wrap = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 900, h: 640 });
+  const [show, setShow] = useState<Record<Kind, boolean>>({ project: true, person: true, topic: true });
+  const [hover, setHover] = useState<string | null>(null);
+  const [view, setView] = useState({ x: 0, y: 0, k: 1 });
+  const [, setTick] = useState(0);
+  const simRef = useRef<ReturnType<typeof forceSimulation<SimNode>> | null>(null);
+  const fitted = useRef(false);
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  const drag = useRef<{ mode: "pan" | "node"; id?: string; sx: number; sy: number; moved: boolean; vx: number; vy: number } | null>(null);
+
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: Math.max(480, e.contentRect.height) }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const { simNodes, simLinks } = useMemo(() => {
+    const visible = nodes.filter((n) => show[n.kind]);
+    const ids = new Set(visible.map((n) => n.id));
+    const simNodes: SimNode[] = visible.map((n) => ({ ...n, r: radius(n) }));
+    const simLinks: SimLink[] = edges
+      .filter((e) => ids.has(e.source) && ids.has(e.target))
+      .map((e) => ({ source: e.source, target: e.target, weight: e.weight }));
+    return { simNodes, simLinks };
+  }, [nodes, edges, show]);
+
+  useEffect(() => {
+    const sim = forceSimulation<SimNode>(simNodes)
+      .alphaDecay(0.045)
+      .force(
+        "link",
+        forceLink<SimNode, SimLink>(simLinks)
+          .id((d) => d.id)
+          .distance((l) => {
+            const s = l.source as SimNode;
+            const t = l.target as SimNode;
+            if (s.kind === "project" && t.kind === "project") return 220 + s.r + t.r;
+            if (s.kind === "project" || t.kind === "project") return 95 + s.r + t.r;
+            return 120 + s.r + t.r;
+          })
+          .strength((l) => {
+            const s = l.source as SimNode;
+            const t = l.target as SimNode;
+            const base = s.kind === "project" || t.kind === "project" ? 0.25 : 0.04;
+            return Math.min(0.8, base + l.weight * 0.08);
+          }),
+      )
+      .force("charge", forceManyBody<SimNode>().strength((d) => (d.kind === "project" ? -1100 : -320)).distanceMax(420))
+      .force("collide", forceCollide<SimNode>().radius((d) => d.r + (d.kind === "topic" ? 22 : 16)).strength(0.9))
+      .force("center", forceCenter(0, 0))
+      // Gravity keeps small, unconnected clusters (one project, one person) near the middle.
+      .force("x", forceX(0).strength(0.045))
+      .force("y", forceY(0).strength(0.065))
+      .on("tick", () => setTick((t) => t + 1))
+      .on("end", () => {
+        if (fitted.current || !simNodes.length) return;
+        fitted.current = true;
+        const xs = simNodes.map((n) => n.x || 0);
+        const ys = simNodes.map((n) => n.y || 0);
+        const minX = Math.min(...xs) - 60;
+        const maxX = Math.max(...xs) + 60;
+        const minY = Math.min(...ys) - 50;
+        const maxY = Math.max(...ys) + 70;
+        const { w, h } = sizeRef.current;
+        const k = Math.max(0.35, Math.min(1.6, w / (maxX - minX), h / (maxY - minY)));
+        setView({ k, x: -((minX + maxX) / 2) * k, y: -((minY + maxY) / 2) * k });
+      });
+    fitted.current = false;
+    simRef.current = sim;
+    return () => {
+      sim.stop();
+    };
+  }, [simNodes, simLinks]);
+
+  const neighbors = useMemo(() => {
+    const m = new Map<string, Set<string>>();
+    for (const l of simLinks) {
+      const s = typeof l.source === "object" ? (l.source as SimNode).id : String(l.source);
+      const t = typeof l.target === "object" ? (l.target as SimNode).id : String(l.target);
+      (m.get(s) || m.set(s, new Set()).get(s)!).add(t);
+      (m.get(t) || m.set(t, new Set()).get(t)!).add(s);
+    }
+    return m;
+  }, [simLinks]);
+
+  const lit = (id: string) => !hover || hover === id || neighbors.get(hover)?.has(id);
+  const toWorld = (cx: number, cy: number) => {
+    const rect = wrap.current!.getBoundingClientRect();
+    return { x: (cx - rect.left - size.w / 2 - view.x) / view.k, y: (cy - rect.top - size.h / 2 - view.y) / view.k };
+  };
+
+  const onWheel = (e: React.WheelEvent) => {
+    const rect = wrap.current!.getBoundingClientRect();
+    const px = e.clientX - rect.left - size.w / 2;
+    const py = e.clientY - rect.top - size.h / 2;
+    const k = Math.min(3, Math.max(0.3, view.k * Math.exp(-e.deltaY * 0.0015)));
+    setView({ k, x: px - ((px - view.x) / view.k) * k, y: py - ((py - view.y) / view.k) * k });
+  };
+
+  const onPointerDown = (e: React.PointerEvent, id?: string) => {
+    e.stopPropagation();
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    drag.current = { mode: id ? "node" : "pan", id, sx: e.clientX, sy: e.clientY, moved: false, vx: view.x, vy: view.y };
+    if (id) {
+      const n = simNodes.find((x) => x.id === id);
+      if (n) {
+        n.fx = n.x;
+        n.fy = n.y;
+      }
+      simRef.current?.alphaTarget(0.2).restart();
+    }
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 4) d.moved = true;
+    if (d.mode === "pan") setView((v) => ({ ...v, x: d.vx + e.clientX - d.sx, y: d.vy + e.clientY - d.sy }));
+    else {
+      const n = simNodes.find((x) => x.id === d.id);
+      if (n) {
+        const w = toWorld(e.clientX, e.clientY);
+        n.fx = w.x;
+        n.fy = w.y;
+      }
+    }
+  };
+
+  const onPointerUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    simRef.current?.alphaTarget(0);
+    if (!d || d.mode !== "node") return;
+    const n = simNodes.find((x) => x.id === d.id);
+    if (!d.moved && n) router.push(n.href);
+    if (n) {
+      n.fx = null;
+      n.fy = null;
+    }
+  };
+
+  const projectFill = (n: SimNode) => `hsl(${n.hue ?? 250} 65% 55%)`;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {(["project", "person", "topic"] as Kind[]).map((k) => (
+          <button
+            key={k}
+            onClick={() => setShow((s) => ({ ...s, [k]: !s[k] }))}
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition ${
+              show[k] ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-3 hover:bg-panel"
+            }`}
+          >
+            <span
+              className={`inline-block ${k === "topic" ? "size-2 rounded-full border border-accent" : "size-2.5 rounded-full"}`}
+              style={{
+                background: k === "project" ? "hsl(250 65% 55%)" : k === "person" ? "hsl(30 35% 48%)" : "var(--accent-soft)",
+              }}
+            />
+            {labels[k]} · {nodes.filter((n) => n.kind === k).length}
+          </button>
+        ))}
+        <button
+          onClick={() => {
+            fitted.current = false;
+            simRef.current?.alpha(0.3).restart();
+          }}
+          className="ml-auto rounded-full border border-line px-3 py-1 text-xs text-ink-2 hover:bg-panel"
+        >
+          ⟲
+        </button>
+      </div>
+
+      <div
+        ref={wrap}
+        className="relative h-[calc(100vh-230px)] min-h-[480px] touch-none overflow-hidden rounded-2xl border border-line bg-panel shadow-card select-none"
+        onWheel={onWheel}
+        onPointerDown={(e) => onPointerDown(e)}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerLeave={onPointerUp}
+        style={{
+          backgroundImage: "radial-gradient(var(--line) 1px, transparent 1px)",
+          backgroundSize: `${22 * view.k}px ${22 * view.k}px`,
+          backgroundPosition: `${view.x + size.w / 2}px ${view.y + size.h / 2}px`,
+        }}
+      >
+        <svg width={size.w} height={size.h} className="block">
+          <g transform={`translate(${size.w / 2 + view.x},${size.h / 2 + view.y}) scale(${view.k})`}>
+            {simLinks.map((l, i) => {
+              const s = l.source as SimNode;
+              const t = l.target as SimNode;
+              if (s.x == null || t.x == null) return null;
+              const on = !hover || hover === s.id || hover === t.id;
+              const pp = s.kind === "project" && t.kind === "project";
+              return (
+                <line
+                  key={i}
+                  x1={s.x}
+                  y1={s.y}
+                  x2={t.x}
+                  y2={t.y}
+                  style={{
+                    stroke: pp ? "var(--accent)" : "var(--ink-3)",
+                    strokeOpacity: on ? (pp ? 0.55 : 0.35) : 0.06,
+                    strokeWidth: Math.min(6, 0.8 + l.weight * 0.8) / Math.sqrt(view.k),
+                    strokeDasharray: pp ? "5 4" : undefined,
+                  }}
+                />
+              );
+            })}
+            {simNodes.map((n) => {
+              if (n.x == null) return null;
+              const on = lit(n.id);
+              const showLabel = n.kind !== "topic" || view.k > 0.55 || hover === n.id || (hover && on);
+              return (
+                <g
+                  key={n.id}
+                  transform={`translate(${n.x},${n.y})`}
+                  onPointerDown={(e) => onPointerDown(e, n.id)}
+                  onPointerEnter={() => setHover(n.id)}
+                  onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}
+                  style={{ cursor: "pointer", opacity: on ? 1 : 0.18, transition: "opacity 150ms" }}
+                >
+                  {n.kind === "project" && (
+                    <>
+                      <circle r={n.r + 5} style={{ fill: projectFill(n), opacity: 0.16 }} />
+                      <circle r={n.r} style={{ fill: projectFill(n), stroke: "var(--panel)", strokeWidth: 2 }} />
+                    </>
+                  )}
+                  {n.kind === "person" && (
+                    <>
+                      <circle r={n.r} style={{ fill: `hsl(${nameHue(n.label)} 35% 48%)`, stroke: "var(--panel)", strokeWidth: 2 }} />
+                      <text
+                        textAnchor="middle"
+                        dy="0.35em"
+                        style={{ fill: "#fff", fontSize: Math.max(8, n.r * 0.75), fontWeight: 600, pointerEvents: "none" }}
+                      >
+                        {initials(n.label)}
+                      </text>
+                    </>
+                  )}
+                  {n.kind === "topic" && (
+                    <circle r={n.r} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1.5 }} />
+                  )}
+                  {showLabel && (
+                    <text
+                      y={n.r + (n.kind === "project" ? 16 : 13)}
+                      textAnchor="middle"
+                      style={{
+                        fill: n.kind === "topic" ? "var(--accent)" : "var(--ink)",
+                        fontSize: n.kind === "project" ? 13 : 11,
+                        fontWeight: n.kind === "project" ? 600 : 500,
+                        paintOrder: "stroke",
+                        stroke: "var(--panel)",
+                        strokeWidth: 4,
+                        strokeLinejoin: "round",
+                        pointerEvents: "none",
+                      }}
+                    >
+                      {n.kind === "topic" ? `#${n.label}` : n.label.length > 28 ? n.label.slice(0, 27) + "…" : n.label}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+        </svg>
+      </div>
+    </div>
+  );
+}

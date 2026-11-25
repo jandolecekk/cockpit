@@ -30,7 +30,9 @@ async function main() {
     // not JSON: run with defaults
   }
   const { getConfig, expandHome, localDate } = await import("../lib/config.ts");
-  const { dbPath, getProject, listTasks, listContext, listProjects, getBrief, getLastSync } = await import("../lib/db.ts");
+  const { dbPath, getProject, listTasks, listContext, listProjects, listEntities, getBrief, getLastSync } = await import(
+    "../lib/db.ts"
+  );
   if (!fs.existsSync(dbPath())) return;
 
   const cfg = getConfig();
@@ -65,10 +67,20 @@ async function main() {
       for (const t of tasks.slice(0, 12)) out.push(taskLine(t));
     }
 
-    const recent = listContext({ project: p.slug, since: since14, limit: 8 });
+    const around = listEntities({ project: p.slug });
+    const fmt = (e: (typeof around)[number]) => {
+      const elsewhere = (e.projects || "").split(",").filter((x) => x && x !== p.slug);
+      return `${e.kind === "topic" ? "#" : ""}${e.name}${elsewhere.length ? ` (also in ${elsewhere.join(", ")})` : ""}`;
+    };
+    const people = around.filter((e) => e.kind === "person").slice(0, 8);
+    const topics = around.filter((e) => e.kind === "topic").slice(0, 8);
+    if (people.length) out.push("", `People: ${people.map(fmt).join("; ")}`);
+    if (topics.length) out.push(`Topics: ${topics.map(fmt).join("; ")}`);
+
+    const recent = listContext({ project: p.slug, since: since14, limit: 6 });
     if (recent.length) {
       out.push("", "Recent on this project:");
-      for (const c of recent) out.push(`- ${c.ts.slice(0, 10)} ${c.kind}: ${c.title}${c.body ? ` — ${clip(c.body, 160)}` : ""}`);
+      for (const c of recent) out.push(`- ${c.ts.slice(0, 10)} ${c.kind}: ${c.title}${c.body ? ` — ${clip(c.body, 110)}` : ""}`);
     }
 
     // Cross-project: where other projects mention this one (slug or name).

@@ -3,14 +3,21 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { CheckSquare, FolderKanban, History, Sun } from "lucide-react";
+import { CheckSquare, FolderKanban, History, Network, Sun, Users } from "lucide-react";
 
-const ICONS = { "/": Sun, "/tasks": CheckSquare, "/projects": FolderKanban, "/timeline": History };
+const ICONS = {
+  "/": Sun,
+  "/tasks": CheckSquare,
+  "/projects": FolderKanban,
+  "/people": Users,
+  "/graph": Network,
+  "/timeline": History,
+};
 
 export function Nav({ items }: { items: { href: keyof typeof ICONS; label: string; badge?: number }[] }) {
   const path = usePathname();
   return (
-    <nav className="flex gap-1 md:flex-col">
+    <nav className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
       {items.map(({ href, label, badge }) => {
         const Icon = ICONS[href];
         const active = href === "/" ? path === "/" : path.startsWith(href);

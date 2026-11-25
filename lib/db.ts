@@ -62,6 +62,31 @@ export type CalEvent = {
   source_ref: string | null;
 };
 
+export type EntityKind = "person" | "topic";
+
+export type Entity = {
+  id: number;
+  kind: EntityKind;
+  slug: string;
+  name: string;
+  aliases: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EntitySummary = Entity & { items: number; last_seen: string | null; projects: string | null };
+
+export type GraphNode = {
+  id: string; // "p:<slug>" | "e:<id>"
+  kind: "project" | EntityKind;
+  label: string;
+  weight: number;
+  href: string;
+  hue?: number;
+};
+export type GraphEdge = { source: string; target: string; weight: number };
+
 export type Brief = { date: string; markdown: string; created_at: string };
 export type SyncRun = { id: number; started_at: string; window_start: string | null; window_end: string; summary: string | null };
 
@@ -125,6 +150,28 @@ CREATE TABLE IF NOT EXISTS briefs (
   markdown TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS entities (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  aliases TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(kind, slug)
+);
+CREATE TABLE IF NOT EXISTS context_entities (
+  context_id INTEGER NOT NULL,
+  entity_id INTEGER NOT NULL,
+  PRIMARY KEY (context_id, entity_id)
+);
+CREATE INDEX IF NOT EXISTS ce_entity ON context_entities(entity_id);
+CREATE TABLE IF NOT EXISTS context_projects (
+  context_id INTEGER NOT NULL,
+  project TEXT NOT NULL,
+  PRIMARY KEY (context_id, project)
+);
 CREATE TABLE IF NOT EXISTS sync_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   started_at TEXT NOT NULL,
@@ -134,20 +181,28 @@ CREATE TABLE IF NOT EXISTS sync_runs (
 );
 `;
 
-const g = globalThis as unknown as { __cockpitDb?: DatabaseSync };
+const g = globalThis as unknown as { __cockpitDb?: DatabaseSync; __cockpitSchema?: string };
 
 export function dbPath(): string {
   return process.env.COCKPIT_DB || path.join(cockpitHome(), "data", "cockpit.db");
 }
 
 export function getDb(): DatabaseSync {
-  if (g.__cockpitDb) return g.__cockpitDb;
+  if (g.__cockpitDb) {
+    // A reused connection (dev hot reload) still gets tables added since it was opened.
+    if (g.__cockpitSchema !== SCHEMA) {
+      g.__cockpitDb.exec(SCHEMA);
+      g.__cockpitSchema = SCHEMA;
+    }
+    return g.__cockpitDb;
+  }
   const file = dbPath();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   db.exec(SCHEMA);
   g.__cockpitDb = db;
+  g.__cockpitSchema = SCHEMA;
   return db;
 }
 
@@ -373,12 +428,19 @@ export function pushContext(c: {
   title: string;
   body?: string;
   people?: string[] | string;
+  topics?: string[];
+  related_projects?: string[];
   source_ref?: string;
-}): { item: ContextItem; updated: boolean } {
+}): { item: ContextItem; updated: boolean; links: ReturnType<typeof tagContext> } {
   const db = getDb();
   ensureProject(c.project);
-  const people = Array.isArray(c.people) ? c.people.join(", ") : n(c.people);
+  const peopleList = Array.isArray(c.people)
+    ? c.people
+    : (c.people || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const people = peopleList.length ? peopleList.join(", ") : null;
   const ts = c.ts || now();
+  let id: number | null = null;
+  let updated = false;
   if (c.source_ref) {
     const existing = db
       .prepare("SELECT id FROM context_items WHERE kind = ? AND source_ref = ?")
@@ -387,19 +449,315 @@ export function pushContext(c: {
       db.prepare(
         "UPDATE context_items SET ts = ?, project = ?, title = ?, body = ?, people = ? WHERE id = ?",
       ).run(ts, n(c.project), c.title, n(c.body), people, existing.id);
-      if (c.project) upsertProject({ slug: c.project, last_activity: ts });
-      return { item: plain<ContextItem>(db.prepare("SELECT * FROM context_items WHERE id = ?").get(existing.id)), updated: true };
+      id = existing.id;
+      updated = true;
     }
   }
-  const res = db
-    .prepare(
-      `INSERT INTO context_items (ts, project, kind, title, body, people, source_ref, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(ts, n(c.project), c.kind, c.title, n(c.body), people, n(c.source_ref), now());
+  if (id === null) {
+    const res = db
+      .prepare(
+        `INSERT INTO context_items (ts, project, kind, title, body, people, source_ref, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(ts, n(c.project), c.kind, c.title, n(c.body), people, n(c.source_ref), now());
+    id = Number(res.lastInsertRowid);
+  }
   if (c.project) upsertProject({ slug: c.project, last_activity: ts });
-  const item = plain<ContextItem>(db.prepare("SELECT * FROM context_items WHERE id = ?").get(Number(res.lastInsertRowid)));
-  return { item, updated: false };
+  const links = tagContext(id, { people: peopleList, topics: c.topics, related_projects: c.related_projects });
+  const item = plain<ContextItem>(db.prepare("SELECT * FROM context_items WHERE id = ?").get(id));
+  return { item, updated, links };
+}
+
+// ---------- entities (people, topics) and the graph ----------
+
+export function getEntity(id: number): Entity | null {
+  const row = getDb().prepare("SELECT * FROM entities WHERE id = ?").get(id);
+  return row ? plain<Entity>(row) : null;
+}
+
+const firstToken = (s: string) => slugify(s).split("-")[0];
+
+/** Find an entity by name: exact slug, then alias, then (people) a unique first-name match. */
+export function findEntity(kind: EntityKind, name: string): Entity | null {
+  const db = getDb();
+  const slug = slugify(name);
+  if (!slug) return null;
+  const exact = db.prepare("SELECT * FROM entities WHERE kind = ? AND slug = ?").get(kind, slug);
+  if (exact) return plain<Entity>(exact);
+  const all = plainAll<Entity>(db.prepare("SELECT * FROM entities WHERE kind = ?").all(kind));
+  const byAlias = all.find((e) => (e.aliases || "").split(",").map((a) => slugify(a)).includes(slug));
+  if (byAlias) return byAlias;
+  if (kind === "person") {
+    const first = firstToken(name);
+    const same = all.filter((e) => firstToken(e.name) === first);
+    if (same.length === 1) return same[0];
+  }
+  return null;
+}
+
+export function upsertEntity(e: { kind: EntityKind; name: string; notes?: string; aliases?: string[] }): Entity {
+  const db = getDb();
+  const name = e.name.trim();
+  const found = findEntity(e.kind, name);
+  if (!found) {
+    const res = db
+      .prepare(
+        "INSERT INTO entities (kind, slug, name, aliases, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(e.kind, slugify(name), name, e.aliases?.length ? e.aliases.join(", ") : null, n(e.notes), now(), now());
+    return getEntity(Number(res.lastInsertRowid))!;
+  }
+  // A fuller name for the same person ("Anna" → "Anna Novak") becomes the display name.
+  let displayName = found.name;
+  const aliases = new Set((found.aliases || "").split(",").map((a) => a.trim()).filter(Boolean));
+  if (slugify(name) !== found.slug) {
+    if (name.split(/\s+/).length > found.name.split(/\s+/).length) {
+      aliases.add(found.name);
+      displayName = name;
+    } else aliases.add(name);
+  }
+  for (const a of e.aliases || []) aliases.add(a);
+  aliases.delete(displayName);
+  db.prepare("UPDATE entities SET name = ?, aliases = ?, notes = COALESCE(?, notes), updated_at = ? WHERE id = ?").run(
+    displayName,
+    aliases.size ? [...aliases].join(", ") : null,
+    n(e.notes),
+    now(),
+    found.id,
+  );
+  return getEntity(found.id)!;
+}
+
+function mentionedProjects(text: string, exclude: string | null): string[] {
+  const out: string[] = [];
+  for (const p of listProjects({ includeDone: true })) {
+    if (p.slug === exclude) continue;
+    const words = [p.slug, p.name].filter((w) => w && w.length > 3);
+    const hit = words.some((w) =>
+      new RegExp(`(^|[^\\p{L}\\p{N}-])\\[{0,2}${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]{0,2}($|[^\\p{L}\\p{N}-])`, "iu").test(text),
+    );
+    if (hit) out.push(p.slug);
+  }
+  return out;
+}
+
+/** Link a context item to people, topics and other projects. Passing a list replaces that kind of link. */
+export function tagContext(
+  contextId: number,
+  t: { people?: string[]; topics?: string[]; related_projects?: string[] },
+): { people: string[]; topics: string[]; related_projects: string[] } {
+  const db = getDb();
+  const item = db.prepare("SELECT * FROM context_items WHERE id = ?").get(contextId) as ContextItem | undefined;
+  if (!item) return { people: [], topics: [], related_projects: [] };
+  const setKind = (kind: EntityKind, names: string[] | undefined) => {
+    if (!names) {
+      return plainAll<{ name: string }>(
+        db
+          .prepare(
+            "SELECT e.name FROM entities e JOIN context_entities ce ON ce.entity_id = e.id WHERE ce.context_id = ? AND e.kind = ?",
+          )
+          .all(contextId, kind),
+      ).map((r) => r.name);
+    }
+    db.prepare(
+      "DELETE FROM context_entities WHERE context_id = ? AND entity_id IN (SELECT id FROM entities WHERE kind = ?)",
+    ).run(contextId, kind);
+    const ins = db.prepare("INSERT OR IGNORE INTO context_entities (context_id, entity_id) VALUES (?, ?)");
+    const result: string[] = [];
+    for (const raw of names) {
+      const name = raw.trim();
+      if (!name) continue;
+      const e = upsertEntity({ kind, name });
+      ins.run(contextId, e.id);
+      result.push(e.name);
+    }
+    return result;
+  };
+  const people = setKind("person", t.people);
+  const topics = setKind("topic", t.topics);
+  const explicit = (t.related_projects || []).filter((p) => p && p !== item.project);
+  const auto = mentionedProjects(`${item.title}\n${item.body || ""}`, item.project);
+  const related = [...new Set([...explicit, ...auto])];
+  db.prepare("DELETE FROM context_projects WHERE context_id = ?").run(contextId);
+  const insP = db.prepare("INSERT OR IGNORE INTO context_projects (context_id, project) VALUES (?, ?)");
+  for (const p of related) {
+    ensureProject(p);
+    insP.run(contextId, p);
+  }
+  return { people, topics, related_projects: related };
+}
+
+export function mergeEntities(fromId: number, intoId: number): Entity | null {
+  const db = getDb();
+  const from = getEntity(fromId);
+  const into = getEntity(intoId);
+  if (!from || !into || from.kind !== into.kind || from.id === into.id) return null;
+  db.prepare("INSERT OR IGNORE INTO context_entities (context_id, entity_id) SELECT context_id, ? FROM context_entities WHERE entity_id = ?").run(
+    intoId,
+    fromId,
+  );
+  db.prepare("DELETE FROM context_entities WHERE entity_id = ?").run(fromId);
+  db.prepare("DELETE FROM entities WHERE id = ?").run(fromId);
+  const aliases = new Set(
+    [...(into.aliases || "").split(","), from.name, ...(from.aliases || "").split(",")].map((a) => a.trim()).filter(Boolean),
+  );
+  aliases.delete(into.name);
+  db.prepare("UPDATE entities SET aliases = ?, notes = COALESCE(notes, ?), updated_at = ? WHERE id = ?").run(
+    aliases.size ? [...aliases].join(", ") : null,
+    n(from.notes),
+    now(),
+    intoId,
+  );
+  return getEntity(intoId);
+}
+
+const ITEM_PROJECTS = `
+  SELECT id AS context_id, project FROM context_items WHERE project IS NOT NULL
+  UNION
+  SELECT context_id, project FROM context_projects`;
+
+export function listEntities(opts: { kind?: EntityKind; project?: string } = {}): EntitySummary[] {
+  const where: string[] = ["1 = 1"];
+  const params: string[] = [];
+  if (opts.kind) {
+    where.push("e.kind = ?");
+    params.push(opts.kind);
+  }
+  if (opts.project) {
+    where.push(`e.id IN (SELECT ce.entity_id FROM context_entities ce JOIN (${ITEM_PROJECTS}) ip ON ip.context_id = ce.context_id WHERE ip.project = ?)`);
+    params.push(opts.project);
+  }
+  return plainAll(
+    getDb()
+      .prepare(
+        `SELECT e.*,
+           (SELECT COUNT(*) FROM context_entities ce WHERE ce.entity_id = e.id) AS items,
+           (SELECT MAX(c.ts) FROM context_entities ce JOIN context_items c ON c.id = ce.context_id WHERE ce.entity_id = e.id) AS last_seen,
+           (SELECT GROUP_CONCAT(DISTINCT ip.project) FROM context_entities ce JOIN (${ITEM_PROJECTS}) ip ON ip.context_id = ce.context_id WHERE ce.entity_id = e.id) AS projects
+         FROM entities e WHERE ${where.join(" AND ")}
+         ORDER BY items DESC, last_seen DESC`,
+      )
+      .all(...params),
+  );
+}
+
+export function entityDetail(id: number) {
+  const db = getDb();
+  const entity = getEntity(id);
+  if (!entity) return null;
+  const items = plainAll<ContextItem>(
+    db
+      .prepare(
+        "SELECT c.* FROM context_items c JOIN context_entities ce ON ce.context_id = c.id WHERE ce.entity_id = ? ORDER BY c.ts DESC LIMIT 100",
+      )
+      .all(id),
+  );
+  const projects = plainAll<{ project: string; n: number }>(
+    db
+      .prepare(
+        `SELECT ip.project, COUNT(*) AS n FROM context_entities ce JOIN (${ITEM_PROJECTS}) ip ON ip.context_id = ce.context_id
+         WHERE ce.entity_id = ? GROUP BY ip.project ORDER BY n DESC`,
+      )
+      .all(id),
+  );
+  const related = plainAll<Entity & { n: number }>(
+    db
+      .prepare(
+        `SELECT e.*, COUNT(*) AS n FROM context_entities a JOIN context_entities b ON a.context_id = b.context_id AND b.entity_id != a.entity_id
+         JOIN entities e ON e.id = b.entity_id WHERE a.entity_id = ? GROUP BY e.id ORDER BY n DESC LIMIT 20`,
+      )
+      .all(id),
+  );
+  const names = [entity.name, ...(entity.aliases || "").split(",")].map((s) => s.trim()).filter(Boolean);
+  if (entity.kind === "person") names.push(entity.name.split(/\s+/)[0]);
+  const tasks = listTasks().filter((t) =>
+    [...new Set(names)].some((nm) =>
+      `${t.title} ${t.waiting_on || ""} ${t.notes || ""}`.toLowerCase().includes(nm.toLowerCase()),
+    ),
+  );
+  return { entity, items, projects, related, tasks };
+}
+
+/** Entities linked to each context item, for display. */
+export function entitiesForContext(ids: number[]): Record<number, Pick<Entity, "id" | "kind" | "name">[]> {
+  if (!ids.length) return {};
+  const rows = plainAll<{ context_id: number; id: number; kind: EntityKind; name: string }>(
+    getDb()
+      .prepare(
+        `SELECT ce.context_id, e.id, e.kind, e.name FROM context_entities ce JOIN entities e ON e.id = ce.entity_id
+         WHERE ce.context_id IN (${ids.map(() => "?").join(",")}) ORDER BY e.kind, e.name`,
+      )
+      .all(...ids),
+  );
+  const out: Record<number, Pick<Entity, "id" | "kind" | "name">[]> = {};
+  for (const r of rows) (out[r.context_id] ||= []).push({ id: r.id, kind: r.kind, name: r.name });
+  return out;
+}
+
+export function getGraph(opts: { sinceDays?: number } = {}): { nodes: GraphNode[]; edges: GraphEdge[] } {
+  const db = getDb();
+  const since = opts.sinceDays ? new Date(Date.now() - opts.sinceDays * 86400 * 1000).toISOString() : "0000";
+  const items = plainAll<{ id: number; project: string | null }>(
+    db.prepare("SELECT id, project FROM context_items WHERE ts >= ?").all(since),
+  );
+  const ids = new Set(items.map((i) => i.id));
+  const ce = plainAll<{ context_id: number; entity_id: number }>(db.prepare("SELECT * FROM context_entities").all()).filter(
+    (r) => ids.has(r.context_id),
+  );
+  const cp = plainAll<{ context_id: number; project: string }>(db.prepare("SELECT * FROM context_projects").all()).filter(
+    (r) => ids.has(r.context_id),
+  );
+  const projectsOf = new Map<number, Set<string>>();
+  for (const i of items) if (i.project) projectsOf.set(i.id, new Set([i.project]));
+  for (const r of cp) (projectsOf.get(r.context_id) || projectsOf.set(r.context_id, new Set()).get(r.context_id)!).add(r.project);
+  const entitiesOf = new Map<number, number[]>();
+  for (const r of ce) (entitiesOf.get(r.context_id) || entitiesOf.set(r.context_id, []).get(r.context_id)!).push(r.entity_id);
+
+  const edgeW = new Map<string, number>();
+  const bump = (a: string, b: string) => {
+    if (a === b) return;
+    const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+    edgeW.set(key, (edgeW.get(key) || 0) + 1);
+  };
+  const nodeW = new Map<string, number>();
+  const touch = (k: string) => nodeW.set(k, (nodeW.get(k) || 0) + 1);
+
+  for (const i of items) {
+    const ps = [...(projectsOf.get(i.id) || [])].map((p) => `p:${p}`);
+    const es = (entitiesOf.get(i.id) || []).map((e) => `e:${e}`);
+    for (const k of [...ps, ...es]) touch(k);
+    for (const p of ps) for (const e of es) bump(p, e);
+    for (let a = 0; a < ps.length; a++) for (let b = a + 1; b < ps.length; b++) bump(ps[a], ps[b]);
+    // People/topic co-occurrence is shown on entity pages; in the graph it only adds a hairball.
+    // An item with no project still links its people and topics to each other.
+    if (!ps.length) for (let a = 0; a < es.length; a++) for (let b = a + 1; b < es.length; b++) bump(es[a], es[b]);
+  }
+
+  const projects = new Map(listProjects({ includeDone: true }).map((p) => [p.slug, p]));
+  const entities = new Map(
+    plainAll<Entity>(db.prepare("SELECT * FROM entities").all()).map((e) => [e.id, e]),
+  );
+  const nodes: GraphNode[] = [];
+  for (const [key, weight] of nodeW) {
+    if (key.startsWith("p:")) {
+      const slug = key.slice(2);
+      const p = projects.get(slug);
+      if (p?.status === "personal") continue;
+      let h = 0;
+      for (const ch of slug) h = (h * 31 + ch.charCodeAt(0)) % 360;
+      nodes.push({ id: key, kind: "project", label: p?.name || slug, weight, href: `/projects/${slug}`, hue: h });
+    } else {
+      const e = entities.get(Number(key.slice(2)));
+      if (e) nodes.push({ id: key, kind: e.kind, label: e.name, weight, href: `/people/${e.id}` });
+    }
+  }
+  const keep = new Set(nodes.map((x) => x.id));
+  const edges: GraphEdge[] = [];
+  for (const [key, weight] of edgeW) {
+    const [source, target] = key.split("|");
+    if (keep.has(source) && keep.has(target)) edges.push({ source, target, weight });
+  }
+  return { nodes, edges };
 }
 
 export function listContext(opts: { project?: string; kind?: string; since?: string; q?: string; limit?: number } = {}): ContextItem[] {
