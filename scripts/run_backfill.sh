@@ -5,6 +5,13 @@
 set -u
 cd "${0:A:h}/.." || exit 1
 mkdir -p logs
+# One sync/backfill at a time (they write the same projects and tasks).
+LOCK="data/.run.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  echo "another sync/backfill is running ($LOCK); exiting"
+  exit 0
+fi
+trap 'rmdir "$LOCK"' EXIT
 DAYS="${1:-30}"
 CLAUDE_BIN="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
 NODE="$(command -v node)"
