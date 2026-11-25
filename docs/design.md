@@ -40,3 +40,15 @@ All text tokens are ≥ 4.5:1 on every surface in both themes.
 - The day strip on Today (meetings on a time ruler, elapsed time hatched, now-needle — now blue).
 - Project colours from a fixed OKLCH hue set (`chartColor` in `lib/ui-format.ts`).
 - One focus-visible style, reduced motion respected, larger touch targets on coarse pointers.
+
+## Today page, reworked (2026-11-25)
+
+Ordered as a morning: triage first, then today, the day, waiting on, the last sync, projects. Rationale and sources: `docs/prior-art.md`, "UI: the Today page".
+
+- **Header**: date, greeting, the brief's first paragraph as the lead (`briefLead` in `lib/format.ts`); stats: meetings (count · total time), new from Claude, overdue, waiting.
+- **New from Claude** (only when there are any): blue-edged Box, each row shows its source on a second line and Keep / Tomorrow (due → tomorrow) / Drop. Keyboard: J/K move, E keep, S tomorrow, X drop, Enter open (`components/TriageKeys.tsx`). New tasks don't repeat in the lists below.
+- **Today**: one list, overdue and due first, then in progress; rows carry "since Mon" once a task is 2+ days old (warn after a week).
+- **Waiting on**: oldest first, days without change (warn 4+, red 14+).
+- **Last sync** replaces the Calendar card (the day strip already shows the meetings) and Recent activity (Timeline has it): created (and how many are still new), closed by Claude with the evidence line from the MCP close guard, context items, the run's summary, a warning when the last sync is over 26 h old (`getSyncActivity` in `lib/db.ts`).
+- **Full morning brief**: collapsed `details` at the end of the left column.
+- **Where I left off**: all active projects as rows: name + last activity, status + next step, pills for overdue tasks, quiet 7+ days and open count.

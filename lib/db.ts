@@ -406,7 +406,41 @@ export function getTask(id: number): Task | null {
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
-/** Creates a task, or returns the existing open task with the same title in the same project. */
+/** Title words for fuzzy matching: lower case, accents stripped, words of 2+ letters. */
+function titleWords(s: string): Set<string> {
+  const folded = s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return new Set(folded.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2));
+}
+
+/** Share of words two titles have in common (Jaccard, 0–1). */
+export function titleSimilarity(a: string, b: string): number {
+  const wa = titleWords(a);
+  const wb = titleWords(b);
+  if (!wa.size || !wb.size) return 0;
+  let common = 0;
+  for (const w of wa) if (wb.has(w)) common++;
+  return common / (wa.size + wb.size - common);
+}
+
+/**
+ * Is `existing` the same task as the new one? Same title, the same words in another order
+ * (similarity ≥ 0.8), or the same source and mostly the same words (≥ 0.5). One meeting can
+ * yield several different tasks, so a shared source alone is not enough.
+ */
+function sameTask(existing: Task, title: string, sourceRef?: string): "title" | "similar" | "same_source" | null {
+  if (norm(existing.title) === norm(title)) return "title";
+  const sim = titleSimilarity(existing.title, title);
+  if (sim >= 0.8) return "similar";
+  if (sourceRef && existing.source_ref === sourceRef && sim >= 0.5) return "same_source";
+  return null;
+}
+
+/**
+ * Creates a task, or returns the existing one it duplicates (duplicate=true, match=why).
+ * Checks open tasks in the same project; for Claude-created tasks also tasks the user dropped
+ * (any time) or finished (last 30 days), so a sync never brings back what the user closed.
+ * allow_similar skips the fuzzy check (exact-title duplicates are still refused).
+ */
 export function createTask(t: {
   title: string;
   notes?: string;
@@ -418,29 +452,36 @@ export function createTask(t: {
   source?: string;
   source_ref?: string;
   created_by?: string;
-}): { task: Task; duplicate: boolean } {
+  allow_similar?: boolean;
+}): { task: Task; duplicate: boolean; match?: string } {
   const db = getDb();
   ensureProject(t.project);
+  const match = (rows: Task[]) => {
+    for (const r of rows) {
+      const why = sameTask(r, t.title, t.source_ref);
+      if (why && (why === "title" || !t.allow_similar)) return { task: plain<Task>(r), why };
+    }
+    return null;
+  };
   const open = db
     .prepare(
-      `SELECT * FROM tasks WHERE status IN ('todo','doing','waiting') AND COALESCE(project,'') = COALESCE(?, '')`,
+      `SELECT * FROM tasks WHERE status IN ('todo','doing','waiting') AND COALESCE(project,'') = COALESCE(?, '') ORDER BY id`,
     )
-    .all(n(t.project));
-  const dup = open.find((r) => norm(String((r as { title: string }).title)) === norm(t.title));
-  if (dup) return { task: plain<Task>(dup), duplicate: true };
+    .all(n(t.project)) as unknown as Task[];
+  const dup = match(open);
+  if (dup) return { task: dup.task, duplicate: true, match: `open task, ${dup.why}` };
   const createdBy = t.created_by || "claude";
   if (createdBy === "claude") {
-    // Don't resurrect what the user dropped or finished in the last 30 days.
+    // Never bring back what the user dropped; don't redo what was finished in the last 30 days.
     const since = new Date(Date.now() - 30 * 86400 * 1000).toISOString();
     const closed = db
       .prepare(
-        `SELECT * FROM tasks WHERE status IN ('done','dropped') AND updated_at >= ? AND COALESCE(project,'') = COALESCE(?, '')`,
+        `SELECT * FROM tasks WHERE (status = 'dropped' OR (status = 'done' AND updated_at >= ?))
+           AND COALESCE(project,'') = COALESCE(?, '') ORDER BY id DESC`,
       )
       .all(since, n(t.project)) as unknown as Task[];
-    const gone = closed.find(
-      (r) => norm(r.title) === norm(t.title) || (!!t.source_ref && r.source_ref === t.source_ref && norm(r.title).slice(0, 24) === norm(t.title).slice(0, 24)),
-    );
-    if (gone) return { task: plain<Task>(gone), duplicate: true };
+    const gone = match(closed);
+    if (gone) return { task: gone.task, duplicate: true, match: `${gone.task.status} task, ${gone.why}` };
   }
   const ts = now();
   const status: TaskStatus = t.status || (t.waiting_on ? "waiting" : "todo");
@@ -957,6 +998,38 @@ export function getLastSync(): SyncRun | null {
 
 // ---------- today ----------
 
+/**
+ * What Claude did in a sync run: tasks it created, tasks it closed (with the evidence line the
+ * MCP close guard writes into notes) and context items it pushed. A run spans window_end (when
+ * /sync started) to started_at (when it recorded itself), plus a little slack.
+ */
+export function getSyncActivity(run: SyncRun | null) {
+  if (!run) return null;
+  const db = getDb();
+  const from = run.window_end;
+  const to = new Date(Date.parse(run.started_at) + 10 * 60 * 1000).toISOString();
+  const created = db
+    .prepare(
+      `SELECT * FROM tasks WHERE created_by = 'claude' AND created_at >= ? AND created_at <= ? ORDER BY id`,
+    )
+    .all(from, to) as unknown as Task[];
+  const closed = (
+    db
+      .prepare(
+        `SELECT * FROM tasks WHERE status IN ('done','dropped') AND updated_at >= ? AND updated_at <= ?
+           AND notes LIKE '%by Claude]%' ORDER BY updated_at`,
+      )
+      .all(from, to) as unknown as Task[]
+  ).map((t) => {
+    const lines = (t.notes || "").split("\n").filter((l) => /^\[(done|dropped) \S+ by Claude\]/.test(l));
+    return { ...plain<Task>(t), evidence: lines.at(-1)?.replace(/^\[[^\]]*\]\s*/, "") || null };
+  });
+  const contextCount = Number(
+    (db.prepare(`SELECT COUNT(*) AS c FROM context_items WHERE created_at >= ? AND created_at <= ?`).get(from, to) as { c: number }).c,
+  );
+  return { run, created: plainAll<Task>(created), closed, contextCount };
+}
+
 export function getToday(date: string = localDate()) {
   const open = listTasks();
   const dueToday = open.filter((t) => t.due && t.due <= date && t.status !== "waiting");
@@ -978,6 +1051,7 @@ export function getToday(date: string = localDate()) {
     projects: listProjects().slice(0, 12),
     recent: listContext({ since, limit: 30 }),
     lastSync: getLastSync(),
+    open,
   };
 }
 

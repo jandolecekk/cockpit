@@ -51,7 +51,7 @@ For each project in the collect digest (skip `exclude`; skip `scratch`/`home` se
 - Commits → mention them in the session body, or one `push_context` kind `commit` per project if there was no session.
 - `upsert_project`: `left_off` = where the user stopped (1–3 concrete sentences: what state the work is in, what's open), `next_step` = the single next action, `last_activity` = the latest session/commit time. Set `summary` only if empty (one sentence: what the project is). Map folders to slugs as they are (`acme-web` stays `acme-web`); give `name` a readable form on first sight (e.g. `acme-web` → "Acme (website)" if the sources say so).
 - Tasks: create one for every concrete plan or promise ("udělám", "pošlu", "next", "zítra", agreed follow-ups, TODOs in replies the user accepted). Short imperative titles. Before creating, check the open tasks for the same thing in other words; if it exists, update it instead (e.g. new due date).
-- Close tasks: if a session, commit or message proves an open task is finished, `update_task` → `status: "done"`. Never close a task on a promise alone. Never delete or rename tasks the user created (`created_by: "me"`) beyond marking them done.
+- Close tasks: if a session, commit or message proves an open task is finished, `update_task` → `status: "done"` with `evidence` = what proves it, with its link or ref (it goes into the task's notes). Never close a task on a promise alone. The server allows 10 closes per run; if it refuses more, list the remaining ones in the brief for the user to close. Never delete or rename tasks the user created (`created_by: "me"`) beyond marking them done.
 
 ## 6. Brief
 
@@ -73,4 +73,4 @@ No filler, no greetings beyond the first word, no emoji.
 - Never invent. Every task and context item has a `source` / `source_ref`. No source → leave it out.
 - Personal topics (career, salary, health, private chats) never enter the cockpit, even if they appear in prompts.
 - Customer data stays as it is in the sources; this is the user's private local database.
-- Re-running is safe: `push_context` with the same `source_ref` updates, `create_task` skips exact duplicates. Still check before creating.
+- Re-running is safe: `push_context` with the same `source_ref` updates, `create_task` returns `duplicate: true` for the same task worded differently or one the user dropped, so don't retry it unless you are sure it differs (`allow_similar`). Still check before creating.

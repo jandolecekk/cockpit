@@ -1,10 +1,10 @@
 import clsx from "clsx";
-import { Check, Hourglass, StickyNote, X } from "lucide-react";
+import { CalendarClock, Check, Hourglass, StickyNote, X } from "lucide-react";
 import type { Task } from "@/lib/db";
-import { dueLabel } from "@/lib/format";
+import { ageLabel, dueLabel } from "@/lib/format";
 import { projectColor } from "@/lib/ui-format";
 import { t } from "@/lib/i18n";
-import { dropTask, keepTask, toggleDone } from "@/app/actions";
+import { dropTask, keepTask, snoozeTask, toggleDone } from "@/app/actions";
 import { TaskOpen } from "./TaskOpen";
 
 /** Compact one-line task row: checkbox · title · meta. Everything else lives in the drawer. */
@@ -13,17 +13,26 @@ export function TaskRow({
   projectNames,
   showProject = true,
   triage = false,
+  age,
 }: {
   task: Task;
   projectNames?: Record<string, string>;
   showProject?: boolean;
+  /** Triage row: shows why the task exists (source) and Keep / Tomorrow / Drop. */
   triage?: boolean;
+  /** Age tag: "created" = carried since, "updated" = days without change (waiting-on). */
+  age?: "created" | "updated";
 }) {
   const due = dueLabel(task.due);
+  const aged = age ? ageLabel(age === "created" ? task.created_at : task.updated_at, age) : null;
   const done = task.status === "done" || task.status === "dropped";
   const projectName = task.project ? projectNames?.[task.project] || task.project : null;
   return (
-    <li className="group @container -mx-2 flex min-h-9 items-center gap-2.5 rounded-md px-2 transition-colors hover:bg-panel-2 pointer-coarse:min-h-11">
+    <li
+      data-row={triage ? "" : undefined}
+      tabIndex={triage ? -1 : undefined}
+      className="group @container -mx-2 flex min-h-9 items-center gap-2.5 rounded-md px-2 transition-colors outline-none hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:ring-2 focus-visible:ring-accent/60 pointer-coarse:min-h-11"
+    >
       <form action={toggleDone} className="flex">
         <input type="hidden" name="id" value={task.id} />
         <button
@@ -43,11 +52,18 @@ export function TaskRow({
       </form>
 
       <TaskOpen id={task.id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded py-2">
-        <span
-          title={task.title}
-          className={clsx("min-w-0 truncate text-[13.5px]", done ? "text-ink-3 line-through" : "text-ink")}
-        >
-          {task.title}
+        <span className="flex min-w-0 flex-col">
+          <span
+            title={task.title}
+            className={clsx("min-w-0 truncate text-[13.5px]", done ? "text-ink-3 line-through" : "text-ink")}
+          >
+            {task.title}
+          </span>
+          {triage && task.source && (
+            <span title={task.source} className="min-w-0 truncate text-[11.5px] leading-4 text-ink-3">
+              {task.source}
+            </span>
+          )}
         </span>
         {task.reviewed === 0 && !triage && (
           <span title={t("newBadge")} className="size-1.5 shrink-0 rounded-full bg-accent" />
@@ -70,6 +86,18 @@ export function TaskRow({
               <span className="truncate">{projectName}</span>
             </span>
           )}
+          {aged && !done && (
+            <span
+              title={age === "updated" ? `${t("waitingDays")} ${aged.days} d` : undefined}
+              className={clsx(
+                "whitespace-nowrap tabular-nums",
+                aged.tone === "danger" && "font-medium text-danger",
+                aged.tone === "warn" && "text-warn",
+              )}
+            >
+              {aged.text}
+            </span>
+          )}
           {due && !done && (
             <span
               className={clsx(
@@ -88,13 +116,25 @@ export function TaskRow({
         <div className="flex shrink-0 items-center gap-1">
           <form action={keepTask}>
             <input type="hidden" name="id" value={task.id} />
-            <button className="inline-flex h-6 items-center rounded-md bg-primary px-2 text-[12px] font-medium text-primary-ink transition hover:brightness-110 pointer-coarse:h-9 pointer-coarse:px-3">
+            <button data-act="keep" className="inline-flex h-6 items-center rounded-md bg-primary px-2 text-[12px] font-medium text-primary-ink transition hover:brightness-110 pointer-coarse:h-9 pointer-coarse:px-3">
               {t("keep")}
+            </button>
+          </form>
+          <form action={snoozeTask}>
+            <input type="hidden" name="id" value={task.id} />
+            <button
+              data-act="snooze"
+              title={t("snooze")}
+              aria-label={`${t("snooze")}: ${task.title}`}
+              className="grid size-6 place-items-center rounded-md text-ink-3 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:size-9"
+            >
+              <CalendarClock className="size-3.5" />
             </button>
           </form>
           <form action={dropTask}>
             <input type="hidden" name="id" value={task.id} />
             <button
+              data-act="drop"
               title={t("drop")}
               aria-label={`${t("drop")}: ${task.title}`}
               className="grid size-6 place-items-center rounded-md text-ink-3 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:size-9"
@@ -113,16 +153,18 @@ export function TaskList({
   projectNames,
   showProject,
   triage,
+  age,
 }: {
   tasks: Task[];
   projectNames?: Record<string, string>;
   showProject?: boolean;
   triage?: boolean;
+  age?: "created" | "updated";
 }) {
   return (
     <ul className="flex flex-col">
       {tasks.map((task) => (
-        <TaskRow key={task.id} task={task} projectNames={projectNames} showProject={showProject} triage={triage} />
+        <TaskRow key={task.id} task={task} projectNames={projectNames} showProject={showProject} triage={triage} age={age} />
       ))}
     </ul>
   );

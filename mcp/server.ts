@@ -47,7 +47,7 @@ server.registerTool(
   "create_task",
   {
     description:
-      "Create a task. If an open task with the same title already exists in the project, returns it with duplicate=true instead of creating a second one, so check list_tasks first only when wording may differ. Set created_by='me' when the user dictates the task, 'claude' when you derived it from a source (it then shows as new for the user to triage). Always pass source and source_ref when the task comes from a meeting, session, message or email.",
+      "Create a task. If the project already has the same task, returns it with duplicate=true and match=<why> instead of creating a second one. Same task = same title, the same words in another order, or the same source_ref with mostly the same words; for created_by='claude' it also matches tasks the user dropped (ever) or finished (last 30 days), so never re-create those. If you are sure a flagged task is genuinely different, retry with allow_similar=true (exact titles are always refused). Set created_by='me' when the user dictates the task, 'claude' when you derived it from a source (it then shows as new for the user to triage). Always pass source and source_ref when the task comes from a meeting, session, message or email.",
     inputSchema: {
       title: z.string().min(3).describe("Short imperative, e.g. 'Review Anna's website fields'"),
       notes: z.string().optional(),
@@ -59,18 +59,26 @@ server.registerTool(
       source: z.string().optional().describe("e.g. 'meeting 2026-11-24 Website sync', 'session website', 'slack #atlas-pilot'"),
       source_ref: z.string().optional().describe("Link or id of the source"),
       created_by: z.enum(["claude", "me"]).optional(),
+      allow_similar: z.boolean().optional().describe("Only after a duplicate=true answer, when you are sure the tasks differ"),
     },
   },
   async (a) => ok(db.createTask(a)),
 );
 
+// Guard on closing: Claude closes a task only with evidence, and at most MAX_CLOSES per server
+// process (one process = one session or one headless /sync), so one bad run can't empty the board.
+const MAX_CLOSES = Number(process.env.COCKPIT_MAX_CLOSES) || 10;
+let closes = 0;
+
 server.registerTool(
   "update_task",
   {
     description:
-      "Update a task: change status (e.g. done when a source proves it is finished), due date, priority, project, title, notes or waiting_on. Set reviewed=true to mark a new task as seen.",
+      `Update a task: change status, due date, priority, project, title, notes or waiting_on. Set reviewed=true to mark a new task as seen. Closing (status done or dropped) requires evidence: the source that proves it finished (session, commit, message link) or "user asked in this session". The evidence is added to the task's notes. At most ${MAX_CLOSES} closes per session; past that, list the remaining ones for the user instead (or pass user_confirmed=true when the user explicitly asked to close them).`,
     inputSchema: {
       id: z.number().int(),
+      evidence: z.string().optional().describe("Required when closing: what proves it is done/dropped, with a link or ref"),
+      user_confirmed: z.boolean().optional().describe("The user explicitly asked to close these; lifts the per-session limit"),
       title: z.string().optional(),
       notes: z.string().optional(),
       project: z.string().optional(),
@@ -81,8 +89,23 @@ server.registerTool(
       reviewed: z.boolean().optional(),
     },
   },
-  async ({ id, reviewed, ...rest }) => {
+  async ({ id, reviewed, evidence, user_confirmed, ...rest }) => {
+    const current = db.getTask(id);
+    if (!current) return fail(`No task ${id}`);
+    const closing = (rest.status === "done" || rest.status === "dropped") && current.status !== rest.status;
+    if (closing) {
+      if (!evidence?.trim())
+        return fail(`Not closed: pass evidence (the source proving task ${id} is ${rest.status}, or "user asked in this session").`);
+      if (closes >= MAX_CLOSES && !user_confirmed)
+        return fail(
+          `Not closed: this session already closed ${closes} tasks (limit ${MAX_CLOSES}). List task ${id} and the rest for the user to close, or pass user_confirmed=true if the user explicitly asked.`,
+        );
+      const line = `[${rest.status} ${localDate()} by Claude] ${evidence.trim()}`;
+      const notes = rest.notes ?? current.notes;
+      rest.notes = notes ? `${notes}\n${line}` : line;
+    }
     const t = db.updateTask(id, { ...rest, ...(reviewed === undefined ? {} : { reviewed: reviewed ? 1 : 0 }) });
+    if (t && closing) closes++;
     return t ? ok(t) : fail(`No task ${id}`);
   },
 );

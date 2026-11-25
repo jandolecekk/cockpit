@@ -14,6 +14,7 @@ import {
 } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
 import { localDate } from "@/lib/config";
+import { addDays } from "@/lib/dates";
 
 const refresh = () => revalidatePath("/", "layout");
 const idOf = (fd: FormData) => Number(fd.get("id"));
@@ -34,6 +35,12 @@ export async function toggleDone(fd: FormData) {
 
 export async function keepTask(fd: FormData) {
   updateTask(idOf(fd), { reviewed: 1 });
+  refresh();
+}
+
+/** Triage "Tomorrow": keep the task but move its due date to tomorrow. */
+export async function snoozeTask(fd: FormData) {
+  updateTask(idOf(fd), { due: addDays(localDate(), 1), reviewed: 1 });
   refresh();
 }
 
