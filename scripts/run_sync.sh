@@ -20,6 +20,7 @@ done
     "Bash(node --no-warnings scripts/collect.ts:*)" Read ToolSearch \
     mcp__cockpit \
     mcp__claude_ai_Fyxer__search_meetings mcp__claude_ai_Fyxer__get_meeting \
+    mcp__claude_ai_Meetings__list_meetings mcp__claude_ai_Meetings__get_meeting mcp__claude_ai_Meetings__get_meeting_action_items \
     mcp__claude_ai_Google_Calendar__list_events \
     mcp__claude_ai_Slack__slack_search_public_and_private mcp__claude_ai_Slack__slack_read_thread \
   < /dev/null >> "$log" 2>&1
