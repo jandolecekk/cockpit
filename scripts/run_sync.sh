@@ -22,7 +22,7 @@ done
     mcp__claude_ai_Fyxer__search_meetings mcp__claude_ai_Fyxer__get_meeting \
     mcp__claude_ai_Google_Calendar__list_events \
     mcp__claude_ai_Slack__slack_search_public_and_private mcp__claude_ai_Slack__slack_read_thread \
-  >> "$log" 2>&1
+  < /dev/null >> "$log" 2>&1
 rc=$?
 echo "exit $rc" >> "$log"
 tail -3 "$log"
