@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cockpit": {
+      "command": "node",
+      "args": ["--no-warnings", "mcp/server.ts"]
+    }
+  }
+}

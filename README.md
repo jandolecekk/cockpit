@@ -1,0 +1,49 @@
+# cockpit
+
+A local work manager that Claude fills with your context every morning and that Claude can control.
+
+- **App** (Next.js, `localhost:3333`): Today (brief, calendar, tasks, waiting-on, where you left off on each project), Tasks (kanban), Projects, Timeline.
+- **MCP server** (`mcp/server.ts`): any Claude Code session can read and change tasks, projects and context.
+- **`/sync`** (`.claude/skills/sync`): reads your Claude Code sessions, git commits, calendar, meetings and Slack since the last sync, writes context, creates tasks, updates "where I left off", closes finished tasks and writes the morning brief.
+
+Everything runs locally and is free: SQLite file in `data/`, no cloud service. Claude usage comes from your existing Claude plan.
+
+## Setup
+
+```bash
+npm install
+cp cockpit.config.example.json cockpit.config.json   # your name, language (en/cs), projects root
+npm run seed                                         # one project per folder in the projects root
+npm run dev                                          # http://localhost:3333
+```
+
+Requires Node 22.13+ (uses the built-in `node:sqlite`).
+
+## Fill it
+
+- By hand: open Claude Code in this folder and run `/sync`.
+- Headless: `scripts/run_sync.sh` (log in `logs/`). Schedule it for the morning when you're happy with the result.
+
+## Control it from any Claude Code session
+
+Inside this folder `.mcp.json` registers the `cockpit` MCP server. To use it everywhere (e.g. "add a task to website", "what's on today?"), register it once for your user:
+
+```bash
+claude mcp add --scope user cockpit -- node --no-warnings /absolute/path/to/cockpit/mcp/server.ts
+```
+
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
+
+## Layout
+
+```
+app/          Next.js pages + server actions
+components/   UI
+lib/          db.ts (schema + data access, shared by app/MCP/scripts), config, i18n, format
+mcp/          MCP server (stdio)
+scripts/      collect.ts (read-only digest of local work), seed.ts, run_sync.sh
+.claude/      /sync skill
+docs/         research and architecture
+```
+
+Your data (`data/*.db`, `cockpit.config.json`, `logs/`) is git-ignored.

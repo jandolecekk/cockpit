@@ -1,0 +1,66 @@
+---
+name: sync
+description: Push the user's work context into the cockpit app - Claude Code sessions, git commits, calendar, meetings and Slack since the last sync - then create tasks, update project status ("where I left off"), close tasks a source proves done and write the morning brief. Use when the user says /sync, "sync cockpit", "naplň cockpit", or when the scheduled morning run starts.
+---
+
+# /sync
+
+Fill the cockpit with everything that happened since the last sync. Run from the cockpit repo root. Work in silence and do not ask questions: this often runs headless on a schedule.
+
+Read `cockpit.config.json` first: `userName`, `language` (write task titles, context and the brief in this language; keep names, products and technical terms as they are), `exclude` (projects that never enter the cockpit).
+
+## 0. Tools
+
+Load with ToolSearch in one call: the cockpit tools (`get_last_sync`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `upsert_project`, `push_context`, `set_events`, `write_brief`, `record_sync`), the calendar `list_events`, the meeting tools (Fyxer `search_meetings` / `get_meeting`, Claude Meetings `list_meetings` / `get_meeting`), and Slack search. If a connector is missing or fails, skip it, carry on, and name it in the sync summary.
+
+## 1. Window and local work
+
+1. `get_last_sync` → the window starts at its `window_end` (none → 24 hours ago). The window ends now.
+2. Run `node --no-warnings scripts/collect.ts`. It uses the same window and prints, per project: Claude Code sessions (title, time, the user's prompts, Claude's last replies), git commits, and CLAUDE.md status sections that changed.
+3. `list_projects` and `list_tasks` (open tasks) so you know what already exists.
+
+## 2. Calendar
+
+`list_events` for today (local, whole day). Keep meetings with at least one other attendee that the user didn't decline; drop focus time, OOO and all-day blocks. `set_events(today, [...])` with start/end as `HH:MM`, title, attendees (first names). If you run after 16:00 local, also set tomorrow.
+
+## 3. Meetings in the window
+
+Search meetings that started inside the window (Fyxer and Claude Meetings; the same meeting may be in both, keep one). For each, read the summary and action items (not the full transcript).
+- `push_context` kind `meeting`: title, 3–6 bullet body (decisions, what was agreed, numbers), people, `source_ref` = meeting id or link, `ts` = start, `project` when it clearly belongs to one.
+- Action items the user owns → `create_task` (`created_by: "claude"`, `source: "meeting <date> <title>"`, `source_ref`, `due` only if a date was said).
+- Things someone else promised the user → `create_task` with `waiting_on: "<name>"`.
+
+## 4. Slack
+
+Search messages in the window that mention the user or are DMs to the user, plus the user's own messages that promise something ("I'll send", "pošlu", "udělám"). Ignore bots, channel joins, emoji-only replies and the user's own daily-log posts.
+- Something the user needs to answer or do → `create_task` (`source: "slack #channel / DM <name>"`, `source_ref` = message link).
+- An important thread (decision, new request, blocker) → `push_context` kind `slack`.
+
+## 5. Sessions and commits, per project
+
+For each project in the collect digest (skip `exclude`; skip `scratch`/`home` sessions that are clearly personal or throwaway):
+- One `push_context` kind `session` per session: title = the session title (or a short one you write), body = 3–6 bullets of what was done, decided or found, `source_ref` = the session id, `ts` = session end. The user's prompts show intent; Claude's replies, commits and files show results. When only a prompt says it, keep the claim modest.
+- Commits → mention them in the session body, or one `push_context` kind `commit` per project if there was no session.
+- `upsert_project`: `left_off` = where the user stopped (1–3 concrete sentences: what state the work is in, what's open), `next_step` = the single next action, `last_activity` = the latest session/commit time. Set `summary` only if empty (one sentence: what the project is). Map folders to slugs as they are (`acme-web` stays `acme-web`); give `name` a readable form on first sight (e.g. `acme-web` → "Acme (website)" if the sources say so).
+- Tasks: create one for every concrete plan or promise ("udělám", "pošlu", "next", "zítra", agreed follow-ups, TODOs in replies the user accepted). Short imperative titles. Before creating, check the open tasks for the same thing in other words; if it exists, update it instead (e.g. new due date).
+- Close tasks: if a session, commit or message proves an open task is finished, `update_task` → `status: "done"`. Never close a task on a promise alone. Never delete or rename tasks the user created (`created_by: "me"`) beyond marking them done.
+
+## 6. Brief
+
+`write_brief` for today, in `language`, 4–8 short lines of markdown, addressed to `userName`:
+1. One line: what today is about (main meetings, main project).
+2. "Start with": the 1–3 tasks that matter most today (due, blocking others, or promised to someone), each with its project.
+3. Waiting on anything older than 3 days → suggest a nudge.
+4. Anything new and important from yesterday (a decision, a request, a risk).
+No filler, no greetings beyond the first word, no emoji.
+
+## 7. Finish
+
+`record_sync` with `window_start`, `window_end` (the time you started) and a one-line `summary` (counts: context items, tasks created/closed, sources that failed). Print the same line.
+
+## Rules
+
+- Never invent. Every task and context item has a `source` / `source_ref`. No source → leave it out.
+- Personal topics (career, salary, health, private chats) never enter the cockpit, even if they appear in prompts.
+- Customer data stays as it is in the sources; this is the user's private local database.
+- Re-running is safe: `push_context` with the same `source_ref` updates, `create_task` skips exact duplicates. Still check before creating.

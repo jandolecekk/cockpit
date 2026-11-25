@@ -1,0 +1,50 @@
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { listProjects } from "@/lib/db";
+import { relTime } from "@/lib/format";
+import { t } from "@/lib/i18n";
+import { Pill, ProjectChip } from "@/components/ui";
+
+export default function ProjectsPage() {
+  const projects = listProjects({ includeDone: true });
+  return (
+    <div className="flex flex-col gap-5">
+      <header className="pt-1">
+        <h1 className="text-[28px] font-semibold tracking-tight">{t("projects")}</h1>
+        <p className="mt-1 text-sm text-ink-3">{t("projectsHint")}</p>
+      </header>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {projects.map((p) => (
+          <Link
+            key={p.slug}
+            href={`/projects/${p.slug}`}
+            className="flex flex-col gap-2.5 rounded-2xl border border-line bg-panel p-4 shadow-card transition hover:-translate-y-0.5 hover:border-accent/40"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">
+                <ProjectChip slug={p.slug} name={p.name} link={false} />
+              </span>
+              {p.status !== "active" && <Pill>{p.status}</Pill>}
+            </div>
+            {p.summary && <p className="text-[13px] text-ink-3">{p.summary}</p>}
+            <p className="line-clamp-3 text-[13px] leading-relaxed text-ink-2">{p.left_off || t("noLeftOff")}</p>
+            {p.next_step && (
+              <p className="flex items-start gap-1.5 text-[13px]">
+                <ArrowRight className="mt-0.5 size-3.5 shrink-0 text-accent" />
+                <span className="line-clamp-2">{p.next_step}</span>
+              </p>
+            )}
+            <div className="mt-auto flex justify-between pt-1 text-xs text-ink-3">
+              <span>
+                {p.open_tasks} {t("openTasks")}
+              </span>
+              <span>
+                {t("lastActivity")} {relTime(p.last_activity)}
+              </span>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}

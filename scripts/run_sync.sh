@@ -1,0 +1,29 @@
+#!/bin/zsh
+# Headless /sync run: fills the cockpit with context since the last sync.
+# Run by hand (`scripts/run_sync.sh`) or later from launchd / a scheduled task.
+# Read-only on every source: the only tools that write are the cockpit's own.
+set -u
+cd "${0:A:h}/.." || exit 1
+mkdir -p logs
+log="logs/sync_$(date +%Y-%m-%d_%H%M).log"
+CLAUDE_BIN="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
+
+# Wait up to 10 min for the network (a Mac waking from sleep).
+for i in {1..10}; do
+  curl -s -o /dev/null --max-time 10 https://api.anthropic.com && break
+  sleep 60
+done
+
+"$CLAUDE_BIN" -p "/sync" \
+  --mcp-config .mcp.json \
+  --allowedTools \
+    "Bash(node --no-warnings scripts/collect.ts:*)" Read ToolSearch \
+    mcp__cockpit \
+    mcp__claude_ai_Fyxer__search_meetings mcp__claude_ai_Fyxer__get_meeting \
+    mcp__claude_ai_Google_Calendar__list_events \
+    mcp__claude_ai_Slack__slack_search_public_and_private mcp__claude_ai_Slack__slack_read_thread \
+  >> "$log" 2>&1
+rc=$?
+echo "exit $rc" >> "$log"
+tail -3 "$log"
+exit $rc

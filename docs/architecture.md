@@ -1,0 +1,78 @@
+# Cockpit: architecture (v1, 2026-11-25)
+
+A small local app, "my work manager", that Claude fills with context every morning and that Claude can also control. It's a standalone tool: it doesn't depend on any other pipeline.
+
+## The idea in one picture
+
+```
+  every morning 07:30 (Claude scheduled task: /sync)
+  ┌───────────────────────────────────────────────┐
+  │ 1. local collector (read-only)                 │
+  │    ~/.claude/projects/*.jsonl, history.jsonl,   │
+  │    ~/Claude/*/CLAUDE.md, git log                │
+  │ 2. connectors: calendar, meetings (Fyxer /      │
+  │    Claude Meetings), Slack mentions + DMs       │
+  │ 3. Claude summarises → calls MCP tools          │
+  └──────────────────────┬────────────────────────┘
+                         │ push_context / upsert_project /
+                         │ create_task / write_brief
+                         ▼
+  ┌────────────── COCKPIT (localhost:3333) ────────────────┐
+  │  SQLite (one file)  ◀── Next.js app (UI) ── you         │
+  │        ▲                                                │
+  │        └──────────── MCP server (stdio) ◀── any Claude  │
+  │                                            Code session │
+  └────────────────────────────────────────────────────────┘
+```
+
+Three parts, one repo, one database:
+1. **App**: Next.js + Tailwind. Pages: Today, Tasks (kanban), Projects, Timeline.
+2. **MCP server**: Claude's interface to the same data. Any session can say "add a task", "what's the status of website", "mark it done".
+3. **`/sync` skill + schedule**: the daily push of context. Claude reads the sources, writes into the app through MCP.
+
+## Data model (SQLite via the built-in `node:sqlite`, no native deps; portable to Supabase/Postgres later)
+
+| Table | Key fields | Note |
+|---|---|---|
+| `projects` | slug, name, status, summary, left_off, folder, updated_at | "where I left off" = the most useful field |
+| `tasks` | id, title, project, status, due, priority, source, source_ref, created_by | status: `todo → doing → waiting → done` (+ `dropped`), `reviewed = 0` = new from Claude, not seen yet |
+| `context_items` | id, ts, project, kind, title, body, source_ref | kind: session, meeting, slack, email, decision, note. This is the timeline / context graph |
+| `people` + `item_people` | name, role, notes | who's connected to what |
+| `briefs` | date, markdown | the morning brief, kept for history |
+
+**Claude creates tasks directly** (decided 2026-11-25). Everything from `/sync` goes straight to `todo` marked as new (`reviewed = 0`), so you see what was added; triage with one click (Keep / Drop) or just leave it. Tasks you dictate yourself (`created_by = me`) aren't marked.
+
+Every record carries `source_ref` (session id, meeting id, Slack link). No source = no record.
+
+## MCP tools (v1)
+
+`get_today` · `list_tasks` · `create_task` · `update_task` · `list_projects` · `get_project` · `upsert_project` · `push_context` · `search_context` · `set_events` · `write_brief` · `get_last_sync` · `record_sync`
+
+## The Today page
+
+1. Brief from Claude (3–5 sentences: what's waiting today, what to start with)
+2. Today's calendar
+3. My tasks for today / overdue
+4. New tasks from Claude (Keep / Drop)
+5. Waiting on (who, since when)
+6. Projects: a card with "where I left off" + last activity
+
+## POC scope (1–2 sessions of work)
+
+1. Next.js app + SQLite schema + seed from current projects (`~/Claude/*`).
+2. MCP server with the tools above, registered in Claude Code.
+3. Collector `scripts/collect.ts`: sessions since the last sync → per-project digest (read-only, prompts + last assistant messages, no tool output).
+4. `/sync` skill: collector + calendar + meetings + Slack → MCP.
+5. Today, Tasks and Projects pages.
+6. Run by hand for a few days. Only then schedule it (Claude Desktop scheduled task or launchd `claude -p`).
+
+## Later (not in the POC)
+
+- Supabase instead of SQLite → shareable with colleagues (everyone their own data, same app).
+- Search over sessions (SQLite FTS5).
+
+## Watch out
+
+- The Claude Code transcript format (`.jsonl`) isn't documented and changes between versions. The parser must be lenient and skip what it doesn't understand.
+- Headless `claude -p` runs don't have every tool. Pass the MCP tools explicitly with `--allowedTools`.
+- Excluded folders (config `exclude`) and private topics stay out.

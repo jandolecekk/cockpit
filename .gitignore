@@ -1,0 +1,9 @@
+node_modules/
+.next/
+data/*.db*
+cockpit.config.json
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+logs/
+.omc/
