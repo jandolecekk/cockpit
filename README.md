@@ -17,7 +17,7 @@ npm run seed                                         # one project per folder in
 npm run dev                                          # http://localhost:3333
 ```
 
-Requires Node 22.13+ (uses the built-in `node:sqlite`).
+Requires Node 22.18+ (uses the built-in `node:sqlite`).
 
 ## Fill it
 

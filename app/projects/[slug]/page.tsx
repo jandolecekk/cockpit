@@ -16,7 +16,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   const p = getProject(slug);
   if (!p) notFound();
   const open = listTasks({ project: slug });
-  const done = listTasks({ project: slug, status: ["done"], limit: 10 });
+  const done = listTasks({ project: slug, status: ["done"], limit: 10, order: "done" });
   const context = listContext({ project: slug, limit: 40 });
   const hue = projectHue(slug);
   const around = listEntities({ project: slug });

@@ -22,8 +22,8 @@ Load with ToolSearch in one call: the cockpit tools (`list_projects`, `list_task
 Run `node --no-warnings scripts/collect.ts --since <since> --until <until>`.
 
 For each project (skip `exclude`; skip sessions that are personal, throwaway or only small talk):
-- One `push_context` kind `session` per session that did real work: title = the session title (or a short one), body = 3–6 bullets of what was done, decided or found, `source_ref` = the session id, `ts` = session end, plus `people`, `topics`, `related_projects` as in the tagging rules of the `/sync` skill (`.claude/skills/sync/SKILL.md`, section "Tagging"). Several short sessions on the same thing on the same day may become one item (use the longest session's id).
-- A decision that changes something for someone (scope, approach, vendor, dates) also gets its own `push_context` kind `decision` with `source_ref` = `<session id>#decision-<n>`.
+- One `push_context` kind `session` per session that did real work: title = the session title (or a short one), body = 3–6 bullets of what was done, decided or found, `source_ref` = `<session id>@<local date of the session's last activity>`, `ts` = session end, plus `people`, `topics`, `related_projects` as in the tagging rules of the `/sync` skill (`.claude/skills/sync/SKILL.md`, section "Tagging"). Several short sessions on the same thing on the same day may become one item (use the longest session's id).
+- A decision that changes something for someone (scope, approach, vendor, dates) also gets its own `push_context` kind `decision` with `source_ref` = `<session id>@<date>#decision-<n>`.
 - Commits go into the session body, or one `push_context` kind `commit` per project per day if there was no session.
 
 ## 3. Meetings

@@ -92,7 +92,7 @@ const dict = {
     palettePlaceholder: "Search tasks, projects, people… or type a new task",
     createTask: "Create task",
     quickAddHint: "#project  tomorrow  !1  @who",
-    shortcutsHint: "⌘K search · C new task · G then D/T/P/L/F/H to navigate · Esc close",
+    shortcutsHint: "Enter open · ⌘Enter create task · C new · G then D/T/P/L/F/H navigate · Esc close",
     showDone: "Show done",
     hideDone: "Hide done",
     noResults: "No results.",
@@ -102,6 +102,7 @@ const dict = {
     updated: "Updated",
     newBadge: "New",
     wherePeople: "People & topics",
+    undo: "Mark as not done",
     searchAndAdd: "Search & add",
   },
   cs: {
@@ -195,7 +196,7 @@ const dict = {
     palettePlaceholder: "Hledej tasky, projekty, lidi… nebo napiš nový task",
     createTask: "Vytvořit task",
     quickAddHint: "#projekt  zítra  !1  @kdo",
-    shortcutsHint: "⌘K hledat · C nový task · G a pak D/T/P/L/F/H navigace · Esc zavřít",
+    shortcutsHint: "Enter otevřít · ⌘Enter vytvořit task · C nový · G a pak D/T/P/L/F/H navigace · Esc zavřít",
     showDone: "Ukázat hotové",
     hideDone: "Skrýt hotové",
     noResults: "Nic nenalezeno.",
@@ -205,6 +206,7 @@ const dict = {
     updated: "Upraveno",
     newBadge: "Nové",
     wherePeople: "Lidé a témata",
+    undo: "Vrátit mezi otevřené",
     searchAndAdd: "Hledat a přidat",
   },
 } as const;

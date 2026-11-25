@@ -69,7 +69,8 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
   const parsed = useMemo(() => parseQuickAdd(q, projects, today), [q, projects, today]);
   const items: Item[] = useMemo(() => {
     const list: Item[] = hits.map((hit) => ({ kind: "hit", hit }));
-    if (q.trim().length >= 2) list.unshift({ kind: "create", label: q.trim() });
+    // Enter opens the best match; creating is the fallback (or Cmd/Ctrl+Enter).
+    if (q.trim().length >= 2) list.push({ kind: "create", label: q.trim() });
     return list;
   }, [hits, q]);
 
@@ -93,6 +94,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
       <div
         role="dialog"
         aria-modal="true"
+        aria-label={t("searchAndAdd")}
         className="w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -103,6 +105,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t("palettePlaceholder")}
+            aria-label={t("palettePlaceholder")}
             className="h-12 w-full bg-transparent text-[15px] outline-none placeholder:text-ink-3"
             onKeyDown={(e) => {
               if (e.key === "Escape") setOpen(false);
@@ -114,7 +117,8 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                 setSel((s) => Math.max(0, s - 1));
               } else if (e.key === "Enter") {
                 e.preventDefault();
-                run(items[sel]);
+                if (e.metaKey || e.ctrlKey) run(items.find((x) => x.kind === "create"));
+                else run(items[sel]);
               }
             }}
           />

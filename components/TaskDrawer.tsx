@@ -78,6 +78,7 @@ function AutoTextarea({
 }) {
   const [v, setV] = useState(value);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const cancelled = useRef(false);
   useEffect(() => setV(value), [value]);
   useEffect(() => {
     const el = ref.current;
@@ -92,10 +93,17 @@ function AutoTextarea({
       value={v}
       placeholder={placeholder}
       onChange={(e) => setV(e.target.value)}
-      onBlur={() => v !== value && onCommit(v)}
+      onBlur={() => {
+        if (cancelled.current) {
+          cancelled.current = false;
+          return;
+        }
+        if (v !== value) onCommit(v);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
+          cancelled.current = true;
           setV(value);
           (e.target as HTMLTextAreaElement).blur();
         }
@@ -118,6 +126,19 @@ export function TaskDrawer() {
   const [state, setState] = useState<"idle" | "loading" | "missing">("idle");
   const [shown, setShown] = useState(false);
   const [, startTransition] = useTransition();
+  const panel = useRef<HTMLElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+
+  // Focus the panel on open and give focus back to what opened it on close.
+  useEffect(() => {
+    if (id) {
+      if (!returnFocus.current) returnFocus.current = document.activeElement as HTMLElement | null;
+      requestAnimationFrame(() => panel.current?.focus());
+    } else if (returnFocus.current) {
+      returnFocus.current.focus?.();
+      returnFocus.current = null;
+    }
+  }, [id]);
 
   useEffect(() => {
     if (!id) {
@@ -164,15 +185,35 @@ export function TaskDrawer() {
     <div className="fixed inset-0 z-40">
       <button
         aria-label={t("close")}
+        tabIndex={-1}
         onClick={() => open(null)}
         className={clsx("absolute inset-0 bg-black/30 transition-opacity duration-150", shown ? "opacity-100" : "opacity-0")}
       />
       <aside
+        ref={panel}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          // Keep Tab inside the panel.
+          if (e.key !== "Tab") return;
+          const f = [...e.currentTarget.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea")].filter(
+            (x) => !x.hasAttribute("disabled"),
+          );
+          if (!f.length) return;
+          const first = f[0];
+          const last = f[f.length - 1];
+          if (e.shiftKey && (document.activeElement === first || document.activeElement === e.currentTarget)) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }}
         role="dialog"
         aria-modal="true"
         aria-label={task?.title || t("loading")}
         className={clsx(
-          "absolute top-0 right-0 flex h-full w-full flex-col border-l border-line bg-panel shadow-2xl transition duration-200 ease-out sm:w-[480px]",
+          "absolute top-0 right-0 flex h-full w-full flex-col border-l outline-none border-line bg-panel shadow-2xl transition duration-200 ease-out sm:w-[480px]",
           shown ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0",
         )}
       >

@@ -10,7 +10,7 @@ import {
   Sun,
   Activity,
 } from "lucide-react";
-import { getToday } from "@/lib/db";
+import { getToday, listProjects } from "@/lib/db";
 import { getConfig, localTime } from "@/lib/config";
 import { capitalize, greeting, longDate, relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -21,7 +21,7 @@ import { QuickAdd } from "@/components/QuickAdd";
 
 export default function TodayPage() {
   const d = getToday();
-  const names = Object.fromEntries(d.projects.map((p) => [p.slug, p.name]));
+  const names = Object.fromEntries(listProjects({ includeDone: true }).map((p) => [p.slug, p.name]));
   const stats = [
     { label: t("dueToday"), value: d.dueToday.length, icon: Flag, tone: d.dueToday.some((x) => x.due! < d.date) ? "text-danger" : "text-ink" },
     { label: t("doing"), value: d.doing.length, icon: CircleDot, tone: "text-ink" },

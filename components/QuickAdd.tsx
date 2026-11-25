@@ -78,8 +78,8 @@ export function QuickAdd({
     setValue("");
     start(async () => {
       await quickAdd(raw, { project: defaultProject, due: defaultDue });
-      ref.current?.focus();
     });
+    ref.current?.focus();
   };
 
   return (
@@ -92,7 +92,8 @@ export function QuickAdd({
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()}
           placeholder={`${t("addTask")}   ${t("quickAddHint")}`}
-          disabled={pending}
+          aria-label={t("addTask")}
+          aria-busy={pending}
           className="h-9 w-full rounded-lg border border-line bg-panel-2/50 pr-3 pl-9 text-[13.5px] text-ink outline-none transition placeholder:text-ink-3 focus:border-accent/60 focus:bg-panel"
         />
       </div>

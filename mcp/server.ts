@@ -254,8 +254,8 @@ server.registerTool(
       date,
       events: z.array(
         z.object({
-          start: z.string().optional(),
-          end: z.string().optional(),
+          start: z.string().regex(/^\d{1,2}:\d{2}$/, "HH:MM").optional(),
+          end: z.string().regex(/^\d{1,2}:\d{2}$/, "HH:MM").optional(),
           title: z.string(),
           attendees: z.array(z.string()).optional(),
           location: z.string().optional(),

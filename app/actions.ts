@@ -27,7 +27,8 @@ export async function setStatus(fd: FormData) {
 export async function toggleDone(fd: FormData) {
   const task = getTask(idOf(fd));
   if (!task) return;
-  updateTask(task.id, { status: task.status === "done" ? "todo" : "done", reviewed: 1 });
+  const closed = task.status === "done" || task.status === "dropped";
+  updateTask(task.id, { status: closed ? "todo" : "done", reviewed: 1 });
   refresh();
 }
 

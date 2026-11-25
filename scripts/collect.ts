@@ -10,7 +10,7 @@ import readline from "node:readline";
 import { execFileSync } from "node:child_process";
 
 process.env.COCKPIT_HOME ||= path.resolve(import.meta.dirname, "..");
-const { getConfig, expandHome, localTime } = await import("../lib/config.ts");
+const { getConfig, expandHome, localTime, localDate } = await import("../lib/config.ts");
 const { getLastSync } = await import("../lib/db.ts");
 
 const cfg = getConfig();
@@ -49,6 +49,9 @@ const clip = (s: string, n: number) => {
   return one.length > n ? one.slice(0, n - 1) + "…" : one;
 };
 
+// macOS folders are case-insensitive, so exclusions match case-insensitively.
+const excluded = (slug: string) => cfg.exclude.some((x) => x.toLowerCase() === slug.toLowerCase());
+
 function projectOf(cwd: string): string {
   if (cwd.startsWith(ROOT + path.sep)) return cwd.slice(ROOT.length + 1).split(path.sep)[0];
   if (cwd === HOME) return "home";
@@ -77,6 +80,7 @@ function promptText(m: any): string | null {
 async function readSession(file: string): Promise<Session | null> {
   const s: Session = { id: path.basename(file, ".jsonl"), title: null, project: "", cwd: "", start: "", end: "", prompts: [], replies: [] };
   const rl = readline.createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity });
+  let firstPromptSeen = false;
   for await (const line of rl) {
     if (!line) continue;
     let m: any;
@@ -86,6 +90,14 @@ async function readSession(file: string): Promise<Session | null> {
       continue; // format changes between versions: skip what we don't understand
     }
     if (m.type === "custom-title" && m.customTitle) s.title = m.customTitle;
+    // Cockpit's own /sync and /backfill runs are not the user's work, whatever window we read.
+    if (!firstPromptSeen && m.type === "user") {
+      const t0 = promptText(m);
+      if (t0) {
+        firstPromptSeen = true;
+        if (/^\/(sync|backfill)\b/.test(t0)) return null;
+      }
+    }
     if (!m.timestamp) continue;
     const ts = new Date(m.timestamp);
     if (ts < since || ts > until) continue;
@@ -108,7 +120,6 @@ async function readSession(file: string): Promise<Session | null> {
   }
   if (!s.prompts.length || !s.cwd) return null;
   s.project = projectOf(s.cwd);
-  if (s.prompts[0].text.startsWith("/sync")) return null; // cockpit's own sync runs
   if (s.prompts.length > MAX_PROMPTS) s.prompts = [...s.prompts.slice(0, 5), ...s.prompts.slice(-(MAX_PROMPTS - 5))];
   return s;
 }
@@ -124,7 +135,7 @@ async function sessions(): Promise<Session[]> {
       const file = path.join(full, f);
       if (fs.statSync(file).mtime < since) continue;
       const s = await readSession(file);
-      if (s && !cfg.exclude.includes(s.project)) out.push(s);
+      if (s && !excluded(s.project)) out.push(s);
     }
   }
   return out.sort((a, b) => a.start.localeCompare(b.start));
@@ -134,16 +145,27 @@ function projectDirs(): { slug: string; dir: string }[] {
   if (!fs.existsSync(ROOT)) return [];
   return fs
     .readdirSync(ROOT, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && !d.name.startsWith(".") && !cfg.exclude.includes(d.name))
+    .filter((d) => d.isDirectory() && !d.name.startsWith(".") && !excluded(d.name))
     .map((d) => ({ slug: d.name, dir: path.join(ROOT, d.name) }));
 }
 
 function commits(dir: string): string[] {
   if (!fs.existsSync(path.join(dir, ".git"))) return [];
   try {
+    // Only the user's own commits (teammates' fetched branches are not the user's work).
+    let author = "";
+    try {
+      author = execFileSync("git", ["-C", dir, "config", "user.email"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    } catch {
+      // no identity configured: keep all commits
+    }
     const out = execFileSync(
       "git",
-      ["-C", dir, "log", "--all", `--since=${since.toISOString()}`, `--until=${until.toISOString()}`, "--pretty=%ad  %s", "--date=format:%a %d.%m. %H:%M"],
+      [
+        "-C", dir, "log", "--all", `--since=${since.toISOString()}`, `--until=${until.toISOString()}`,
+        ...(author ? [`--author=${author}`] : []),
+        "--pretty=%ad  %s", "--date=format:%a %d.%m. %H:%M",
+      ],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
     ).trim();
     return out ? out.split("\n") : [];
@@ -191,10 +213,10 @@ if (asJson) {
     for (const s of b.sessions) {
       lines.push(
         "",
-        `### Session ${s.title ? `"${s.title}" ` : ""}[${s.id}] ${multiDay ? s.start.slice(0, 10) + " " : ""}${localTime(s.start)}–${localTime(s.end)}, ${s.prompts.length} prompts${s.project === "scratch" || s.project === "home" ? `, cwd ${s.cwd.replace(HOME, "~")}` : ""}`,
+        `### Session ${s.title ? `"${s.title}" ` : ""}[${s.id}] ${multiDay ? localDate(new Date(s.start)) + " " : ""}${localTime(s.start)}–${localTime(s.end)}, ${s.prompts.length} prompts${s.project === "scratch" || s.project === "home" ? `, cwd ${s.cwd.replace(HOME, "~")}` : ""}`,
       );
       lines.push("Prompts:");
-      for (const p of s.prompts) lines.push(`- ${multiDay ? p.ts.slice(5, 10) + " " : ""}${localTime(p.ts)} ${p.text}`);
+      for (const p of s.prompts) lines.push(`- ${multiDay ? localDate(new Date(p.ts)).slice(5) + " " : ""}${localTime(p.ts)} ${p.text}`);
       if (s.replies.length) {
         lines.push("Last replies from Claude:");
         for (const r of s.replies) lines.push(`> ${r}`);

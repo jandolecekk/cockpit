@@ -140,15 +140,27 @@ export function Graph({
     return { x: (cx - rect.left - size.w / 2 - view.x) / view.k, y: (cy - rect.top - size.h / 2 - view.y) / view.k };
   };
 
-  const onWheel = (e: React.WheelEvent) => {
-    const rect = wrap.current!.getBoundingClientRect();
-    const px = e.clientX - rect.left - size.w / 2;
-    const py = e.clientY - rect.top - size.h / 2;
-    const k = Math.min(3, Math.max(0.3, view.k * Math.exp(-e.deltaY * 0.0015)));
-    setView({ k, x: px - ((px - view.x) / view.k) * k, y: py - ((py - view.y) / view.k) * k });
-  };
+  // Zoom with the wheel without scrolling the page (React's onWheel is passive).
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const { w, h } = sizeRef.current;
+      const px = e.clientX - rect.left - w / 2;
+      const py = e.clientY - rect.top - h / 2;
+      setView((v) => {
+        const k = Math.min(3, Math.max(0.3, v.k * Math.exp(-e.deltaY * 0.0015)));
+        return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k };
+      });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   const onPointerDown = (e: React.PointerEvent, id?: string) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     (e.target as Element).setPointerCapture?.(e.pointerId);
     drag.current = { mode: id ? "node" : "pan", id, sx: e.clientX, sy: e.clientY, moved: false, vx: view.x, vy: view.y };
@@ -198,6 +210,7 @@ export function Graph({
         {(["project", "person", "topic"] as Kind[]).map((k) => (
           <button
             key={k}
+            aria-pressed={show[k]}
             onClick={() => setShow((s) => ({ ...s, [k]: !s[k] }))}
             className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition ${
               show[k] ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-3 hover:bg-panel"
@@ -213,6 +226,8 @@ export function Graph({
           </button>
         ))}
         <button
+          aria-label="Fit"
+          title="Fit"
           onClick={() => {
             fitted.current = false;
             simRef.current?.alpha(0.3).restart();
@@ -226,7 +241,6 @@ export function Graph({
       <div
         ref={wrap}
         className="relative h-[calc(100vh-230px)] min-h-[480px] touch-none overflow-hidden rounded-2xl border border-line bg-panel shadow-card select-none"
-        onWheel={onWheel}
         onPointerDown={(e) => onPointerDown(e)}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -269,6 +283,12 @@ export function Graph({
                 <g
                   key={n.id}
                   transform={`translate(${n.x},${n.y})`}
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`${labels[n.kind]}: ${n.label}`}
+                  onKeyDown={(e) => e.key === "Enter" && router.push(n.href)}
+                  onFocus={() => setHover(n.id)}
+                  onBlur={() => setHover((h) => (h === n.id ? null : h))}
                   onPointerDown={(e) => onPointerDown(e, n.id)}
                   onPointerEnter={() => setHover(n.id)}
                   onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}

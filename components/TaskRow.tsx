@@ -26,8 +26,8 @@ export function TaskRow({
       <form action={toggleDone} className="flex">
         <input type="hidden" name="id" value={task.id} />
         <button
-          title={t("done")}
-          aria-label={`${t("done")}: ${task.title}`}
+          title={done ? t("undo") : t("done")}
+          aria-label={`${done ? t("undo") : t("done")}: ${task.title}`}
           className={clsx(
             "grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] transition",
             done

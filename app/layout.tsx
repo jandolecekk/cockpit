@@ -8,7 +8,7 @@ import { I18nProvider } from "@/components/I18n";
 import { TaskDrawer } from "@/components/TaskDrawer";
 import { CommandPalette } from "@/components/CommandPalette";
 import { getLastSync, listProjects, listTasks } from "@/lib/db";
-import { localDate } from "@/lib/config";
+import { getConfig, localDate } from "@/lib/config";
 import { dictionary, lang, locale, t } from "@/lib/i18n";
 import { relTime } from "@/lib/format";
 
@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang={lang()} className={`${sans.variable} ${mono.variable}`}>
       <body className="min-h-screen font-sans">
-        <I18nProvider dict={dictionary()} locale={locale()} today={localDate()}>
+        <I18nProvider dict={dictionary()} locale={locale()} today={localDate()} timezone={getConfig().timezone}>
         <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-4 py-4 md:flex-row md:gap-8 md:px-6 md:py-6">
           <aside className="md:sticky md:top-6 md:h-[calc(100vh-3rem)] md:w-52 md:shrink-0">
             <div className="flex h-full flex-col gap-6">

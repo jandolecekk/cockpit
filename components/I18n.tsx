@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { Dict, Key } from "@/lib/i18n";
 
 const Ctx = createContext<{ dict: Dict; locale: string; today: string } | null>(null);
@@ -8,14 +8,28 @@ const Ctx = createContext<{ dict: Dict; locale: string; today: string } | null>(
 export function I18nProvider({
   dict,
   locale,
-  today,
+  today: serverToday,
+  timezone,
   children,
 }: {
   dict: Dict;
   locale: string;
   today: string;
+  timezone: string;
   children: React.ReactNode;
 }) {
+  // A tab left open overnight must not keep yesterday's "today".
+  const [today, setToday] = useState(serverToday);
+  useEffect(() => {
+    const tick = () => setToday(new Date().toLocaleDateString("sv-SE", { timeZone: timezone }));
+    tick();
+    const t = setInterval(tick, 60_000);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", tick);
+    };
+  }, [timezone]);
   return <Ctx.Provider value={{ dict, locale, today }}>{children}</Ctx.Provider>;
 }
 

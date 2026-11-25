@@ -199,11 +199,66 @@ export function getDb(): DatabaseSync {
   const file = dbPath();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);
   g.__cockpitDb = db;
   g.__cockpitSchema = SCHEMA;
+  migrate(db);
   return db;
+}
+
+/** One-off data fixes, tracked with PRAGMA user_version. */
+function migrate(db: DatabaseSync) {
+  const v = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+  // Writers on older code (or a hand edit) can still leave non-UTC timestamps: re-check on every open.
+  const stray = db
+    .prepare(
+      `SELECT 1 FROM context_items WHERE ts NOT LIKE '%Z' UNION ALL
+       SELECT 1 FROM projects WHERE last_activity IS NOT NULL AND last_activity NOT LIKE '%Z' LIMIT 1`,
+    )
+    .get();
+  if (v < 1 || stray) {
+    // v1: store every timestamp as UTC ISO ("…Z") so string comparison and ordering are correct.
+    tx(db, () => {
+      const fix = (table: string, key: string, col: string) => {
+        const rows = db.prepare(`SELECT ${key} AS k, ${col} AS v FROM ${table} WHERE ${col} IS NOT NULL`).all() as {
+          k: number | string;
+          v: string;
+        }[];
+        const upd = db.prepare(`UPDATE ${table} SET ${col} = ? WHERE ${key} = ?`);
+        for (const r of rows) {
+          const iso = toIso(r.v);
+          if (iso && iso !== r.v) upd.run(iso, r.k);
+        }
+      };
+      fix("context_items", "id", "ts");
+      fix("projects", "slug", "last_activity");
+      fix("sync_runs", "id", "window_start");
+      fix("sync_runs", "id", "window_end");
+    });
+    db.exec("PRAGMA user_version = 1");
+  }
+}
+
+/** Normalise any parseable date/time to UTC ISO; null when invalid. */
+export function toIso(v: string | null | undefined): string | null {
+  if (!v) return null;
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + "T12:00:00Z" : v);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** Run fn in a transaction (no-op nesting). */
+function tx<T>(db: DatabaseSync, fn: () => T): T {
+  if ((db as unknown as { isTransaction?: boolean }).isTransaction) return fn();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const out = fn();
+    db.exec("COMMIT");
+    return out;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
 }
 
 const now = () => new Date().toISOString();
@@ -212,13 +267,18 @@ const n = <T>(v: T | undefined): T | null => (v === undefined ? null : v);
 const plain = <T>(row: unknown): T => ({ ...(row as object) }) as T;
 const plainAll = <T>(rows: unknown[]): T[] => rows.map((r) => plain<T>(r));
 
+const EXTRA: Record<string, string> = { "ł": "l", "ø": "o", "đ": "d", "ß": "ss", "æ": "ae", "œ": "oe", "ı": "i" };
+
 export function slugify(s: string): string {
-  return s
+  const ascii = s
     .toLowerCase()
+    .replace(/[łøđßæœı]/g, (c) => EXTRA[c])
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+  // Names in other scripts keep a readable, unique slug instead of "".
+  return ascii || s.trim().toLowerCase().replace(/\s+/g, "-");
 }
 
 // ---------- projects ----------
@@ -251,6 +311,7 @@ export function upsertProject(p: {
   last_activity?: string;
 }): Project {
   const db = getDb();
+  p = { ...p, last_activity: toIso(p.last_activity) ?? undefined };
   const existing = getProject(p.slug);
   if (!existing) {
     db.prepare(
@@ -306,6 +367,7 @@ export function listTasks(
     dueBy?: string;
     doneSince?: string;
     limit?: number;
+    order?: "default" | "done";
   } = {},
 ): Task[] {
   const where: string[] = [];
@@ -326,9 +388,13 @@ export function listTasks(
     where.push("(status != 'done' OR done_at >= ?)");
     params.push(opts.doneSince);
   }
+  const order =
+    opts.order === "done"
+      ? "COALESCE(done_at, updated_at) DESC"
+      : `CASE status WHEN 'doing' THEN 0 WHEN 'todo' THEN 1 WHEN 'waiting' THEN 2 ELSE 3 END,
+             priority ASC, COALESCE(due, '9999') ASC, created_at DESC`;
   const sql = `SELECT * FROM tasks WHERE ${where.join(" AND ")}
-    ORDER BY CASE status WHEN 'doing' THEN 0 WHEN 'todo' THEN 1 WHEN 'waiting' THEN 2 ELSE 3 END,
-             priority ASC, COALESCE(due, '9999') ASC, created_at DESC
+    ORDER BY ${order}
     LIMIT ${Math.max(1, Math.min(opts.limit ?? 500, 2000))}`;
   return plainAll(getDb().prepare(sql).all(...params));
 }
@@ -363,17 +429,31 @@ export function createTask(t: {
   const dup = open.find((r) => norm(String((r as { title: string }).title)) === norm(t.title));
   if (dup) return { task: plain<Task>(dup), duplicate: true };
   const createdBy = t.created_by || "claude";
+  if (createdBy === "claude") {
+    // Don't resurrect what the user dropped or finished in the last 30 days.
+    const since = new Date(Date.now() - 30 * 86400 * 1000).toISOString();
+    const closed = db
+      .prepare(
+        `SELECT * FROM tasks WHERE status IN ('done','dropped') AND updated_at >= ? AND COALESCE(project,'') = COALESCE(?, '')`,
+      )
+      .all(since, n(t.project)) as unknown as Task[];
+    const gone = closed.find(
+      (r) => norm(r.title) === norm(t.title) || (!!t.source_ref && r.source_ref === t.source_ref && norm(r.title).slice(0, 24) === norm(t.title).slice(0, 24)),
+    );
+    if (gone) return { task: plain<Task>(gone), duplicate: true };
+  }
   const ts = now();
+  const status: TaskStatus = t.status || (t.waiting_on ? "waiting" : "todo");
   const res = db
     .prepare(
-      `INSERT INTO tasks (title, notes, project, status, priority, due, waiting_on, source, source_ref, created_by, reviewed, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tasks (title, notes, project, status, priority, due, waiting_on, source, source_ref, created_by, reviewed, created_at, updated_at, done_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       t.title.trim(),
       n(t.notes),
       n(t.project),
-      t.status || (t.waiting_on ? "waiting" : "todo"),
+      status,
       t.priority ?? 2,
       n(t.due),
       n(t.waiting_on),
@@ -383,6 +463,7 @@ export function createTask(t: {
       createdBy === "claude" ? 0 : 1,
       ts,
       ts,
+      status === "done" ? ts : null,
     );
   return { task: getTask(Number(res.lastInsertRowid))!, duplicate: false };
 }
@@ -391,32 +472,31 @@ export function updateTask(
   id: number,
   patch: Partial<Pick<Task, "title" | "notes" | "project" | "status" | "priority" | "due" | "waiting_on" | "reviewed">>,
 ): Task | null {
-  const current = getTask(id);
-  if (!current) return null;
-  if (patch.project) ensureProject(patch.project);
-  const next = { ...current, ...patch };
-  let doneAt = current.done_at;
-  if (patch.status === "done" && current.status !== "done") doneAt = now();
-  if (patch.status && patch.status !== "done") doneAt = null;
-  getDb()
-    .prepare(
-      `UPDATE tasks SET title = ?, notes = ?, project = ?, status = ?, priority = ?, due = ?, waiting_on = ?,
-         reviewed = ?, done_at = ?, updated_at = ? WHERE id = ?`,
-    )
-    .run(
-      next.title,
-      n(next.notes),
-      n(next.project),
-      next.status,
-      next.priority,
-      n(next.due),
-      n(next.waiting_on),
-      next.reviewed,
-      n(doneAt),
-      now(),
+  const db = getDb();
+  return tx(db, () => {
+    const current = getTask(id);
+    if (!current) return null;
+    if (patch.project) ensureProject(patch.project);
+    const set: Record<string, string | number | null> = {};
+    const allowed = ["title", "notes", "project", "status", "priority", "due", "waiting_on", "reviewed"];
+    for (const [k, v] of Object.entries(patch)) if (v !== undefined && allowed.includes(k)) set[k] = v as string | number | null;
+    // Naming someone to wait on parks the task; leaving "waiting" clears who we waited on.
+    if (patch.waiting_on && patch.status === undefined && (current.status === "todo" || current.status === "doing"))
+      set.status = "waiting";
+    const status = (set.status as TaskStatus | undefined) ?? current.status;
+    if (status !== "waiting" && current.status === "waiting" && patch.waiting_on === undefined) set.waiting_on = null;
+    if (set.status !== undefined) {
+      if (status === "done" && current.status !== "done") set.done_at = now();
+      if (status !== "done") set.done_at = null;
+    }
+    set.updated_at = now();
+    const cols = Object.keys(set);
+    db.prepare(`UPDATE tasks SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`).run(
+      ...cols.map((c) => set[c]),
       id,
     );
-  return getTask(id);
+    return getTask(id);
+  });
 }
 
 // ---------- context ----------
@@ -434,11 +514,15 @@ export function pushContext(c: {
 }): { item: ContextItem; updated: boolean; links: ReturnType<typeof tagContext> } {
   const db = getDb();
   ensureProject(c.project);
-  const peopleList = Array.isArray(c.people)
-    ? c.people
-    : (c.people || "").split(",").map((s) => s.trim()).filter(Boolean);
-  const people = peopleList.length ? peopleList.join(", ") : null;
-  const ts = c.ts || now();
+  // undefined = keep what's there; [] = clear.
+  const peopleList =
+    c.people === undefined
+      ? undefined
+      : Array.isArray(c.people)
+        ? c.people
+        : c.people.split(",").map((s) => s.trim()).filter(Boolean);
+  const people = peopleList?.length ? peopleList.join(", ") : null;
+  const ts = toIso(c.ts) || now();
   let id: number | null = null;
   let updated = false;
   if (c.source_ref) {
@@ -447,8 +531,9 @@ export function pushContext(c: {
       .get(c.kind, c.source_ref) as { id: number } | undefined;
     if (existing) {
       db.prepare(
-        "UPDATE context_items SET ts = ?, project = ?, title = ?, body = ?, people = ? WHERE id = ?",
-      ).run(ts, n(c.project), c.title, n(c.body), people, existing.id);
+        `UPDATE context_items SET ts = ?, project = COALESCE(?, project), title = ?, body = COALESCE(?, body),
+           people = CASE WHEN ? THEN ? ELSE people END WHERE id = ?`,
+      ).run(ts, n(c.project), c.title, n(c.body), peopleList === undefined ? 0 : 1, people, existing.id);
       id = existing.id;
       updated = true;
     }
@@ -488,8 +573,13 @@ export function findEntity(kind: EntityKind, name: string): Entity | null {
   const byAlias = all.find((e) => (e.aliases || "").split(",").map((a) => slugify(a)).includes(slug));
   if (byAlias) return byAlias;
   if (kind === "person") {
+    // "Anna" ↔ "Anna Novak": only when one side is a bare first name and the match is unique.
+    // Two different full names ("Martin Novak", "Martin Svoboda") are two people.
+    const tokens = (x: string) => x.trim().split(/\s+/).length;
     const first = firstToken(name);
-    const same = all.filter((e) => firstToken(e.name) === first);
+    const same = all.filter(
+      (e) => firstToken(e.name) === first && (tokens(name) === 1 || tokens(e.name) === 1),
+    );
     if (same.length === 1) return same[0];
   }
   return null;
@@ -573,18 +663,27 @@ export function tagContext(
     }
     return result;
   };
-  const people = setKind("person", t.people);
-  const topics = setKind("topic", t.topics);
-  const explicit = (t.related_projects || []).filter((p) => p && p !== item.project);
-  const auto = mentionedProjects(`${item.title}\n${item.body || ""}`, item.project);
-  const related = [...new Set([...explicit, ...auto])];
-  db.prepare("DELETE FROM context_projects WHERE context_id = ?").run(contextId);
-  const insP = db.prepare("INSERT OR IGNORE INTO context_projects (context_id, project) VALUES (?, ?)");
-  for (const p of related) {
-    ensureProject(p);
-    insP.run(contextId, p);
-  }
-  return { people, topics, related_projects: related };
+  return tx(db, () => {
+    const people = setKind("person", t.people);
+    const topics = setKind("topic", t.topics);
+    // Omitted related_projects keeps the existing links; mentions in the text are always added.
+    const existing =
+      t.related_projects === undefined
+        ? plainAll<{ project: string }>(db.prepare("SELECT project FROM context_projects WHERE context_id = ?").all(contextId)).map(
+            (r) => r.project,
+          )
+        : [];
+    const explicit = (t.related_projects ?? existing).filter((p) => p && p !== item.project);
+    const auto = mentionedProjects(`${item.title}\n${item.body || ""}`, item.project);
+    const related = [...new Set([...explicit, ...auto])];
+    db.prepare("DELETE FROM context_projects WHERE context_id = ?").run(contextId);
+    const insP = db.prepare("INSERT OR IGNORE INTO context_projects (context_id, project) VALUES (?, ?)");
+    for (const p of related) {
+      ensureProject(p);
+      insP.run(contextId, p);
+    }
+    return { people, topics, related_projects: related };
+  });
 }
 
 export function mergeEntities(fromId: number, intoId: number): Entity | null {
@@ -670,11 +769,10 @@ export function entityDetail(id: number) {
   );
   const names = [entity.name, ...(entity.aliases || "").split(",")].map((s) => s.trim()).filter(Boolean);
   if (entity.kind === "person") names.push(entity.name.split(/\s+/)[0]);
-  const tasks = listTasks().filter((t) =>
-    [...new Set(names)].some((nm) =>
-      `${t.title} ${t.waiting_on || ""} ${t.notes || ""}`.toLowerCase().includes(nm.toLowerCase()),
-    ),
+  const patterns = [...new Set(names)].map(
+    (nm) => new RegExp(`(^|[^\\p{L}\\p{N}])${nm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "iu"),
   );
+  const tasks = listTasks().filter((t) => patterns.some((re) => re.test(`${t.title} ${t.waiting_on || ""} ${t.notes || ""}`)));
   return { entity, items, projects, related, tasks };
 }
 
@@ -773,7 +871,7 @@ export function listContext(opts: { project?: string; kind?: string; since?: str
   }
   if (opts.since) {
     where.push("ts >= ?");
-    params.push(opts.since);
+    params.push(toIso(opts.since) || opts.since);
   }
   if (opts.q) {
     for (const word of opts.q.split(/\s+/).filter(Boolean)) {
@@ -797,6 +895,12 @@ export function setEvents(
   events: { start?: string; end?: string; title: string; attendees?: string[] | string; location?: string; source_ref?: string }[],
 ): CalEvent[] {
   const db = getDb();
+  // "9:00" → "09:00" so times sort as strings.
+  const hm = (v?: string) => {
+    const m = v?.match(/^(\d{1,2}):(\d{2})/);
+    return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null;
+  };
+  tx(db, () => {
   db.prepare("DELETE FROM events WHERE date = ?").run(date);
   const ins = db.prepare(
     `INSERT INTO events (date, start, "end", title, attendees, location, source_ref) VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -804,14 +908,15 @@ export function setEvents(
   for (const e of events) {
     ins.run(
       date,
-      n(e.start),
-      n(e.end),
+      hm(e.start),
+      hm(e.end),
       e.title,
       Array.isArray(e.attendees) ? e.attendees.join(", ") : n(e.attendees),
       n(e.location),
       n(e.source_ref),
     );
   }
+  });
   return listEvents(date);
 }
 
@@ -841,7 +946,7 @@ export function getBrief(date?: string): Brief | null {
 export function recordSync(r: { window_start?: string; window_end?: string; summary?: string }): SyncRun {
   const res = getDb()
     .prepare("INSERT INTO sync_runs (started_at, window_start, window_end, summary) VALUES (?, ?, ?, ?)")
-    .run(now(), n(r.window_start), r.window_end || now(), n(r.summary));
+    .run(now(), toIso(r.window_start), toIso(r.window_end) || now(), n(r.summary));
   return plain<SyncRun>(getDb().prepare("SELECT * FROM sync_runs WHERE id = ?").get(Number(res.lastInsertRowid)));
 }
 
@@ -888,8 +993,11 @@ export function getTaskDetail(id: number) {
   if (task.source_ref) {
     const ref = task.source_ref.split("#")[0];
     const row = db
-      .prepare("SELECT * FROM context_items WHERE source_ref = ? OR source_ref LIKE ? ORDER BY ts DESC LIMIT 1")
-      .get(task.source_ref, `${ref}%`);
+      .prepare(
+        `SELECT * FROM context_items WHERE source_ref = ? OR source_ref LIKE ? ESCAPE '\\'
+         ORDER BY (source_ref = ?) DESC, (source_ref = ?) DESC, ts DESC LIMIT 1`,
+      )
+      .get(task.source_ref, `${ref.replace(/[\\%_]/g, "\\$&")}%`, task.source_ref, ref);
     if (row) source = plain<ContextItem>(row);
   }
   const recent = task.project

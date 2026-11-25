@@ -22,7 +22,9 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const weekAgo = new Date(Date.now() - 7 * 86400 * 1000).toISOString();
   const tasks = listTasks({ status: ["todo", "doing", "waiting", "done"], project, doneSince: weekAgo });
   const open = tasks.filter((x) => x.status !== "done");
-  const done = tasks.filter((x) => x.status === "done");
+  const done = tasks
+    .filter((x) => x.status === "done")
+    .sort((a, b) => (b.done_at || b.updated_at).localeCompare(a.done_at || a.updated_at));
   const withTasks = projects.filter((p) => p.open_tasks > 0);
 
   const href = (patch: Partial<Params>) => {

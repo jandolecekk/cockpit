@@ -39,7 +39,7 @@ async function main() {
   const root = expandHome(cfg.projectsRoot);
   const cwd = input.cwd || process.cwd();
   const slug = cwd.startsWith(root + path.sep) ? cwd.slice(root.length + 1).split(path.sep)[0] : null;
-  if (slug && cfg.exclude.includes(slug)) return;
+  if (slug && cfg.exclude.some((x) => x.toLowerCase() === slug.toLowerCase())) return;
 
   const sync = getLastSync();
   const today = localDate();
@@ -58,7 +58,7 @@ async function main() {
   if (p) {
     out.push(`<cockpit-context project="${p.slug}">`, header, "");
     out.push(`Project: ${p.name}${p.summary ? ` — ${p.summary}` : ""}`);
-    if (p.left_off) out.push(`Where ${cfg.userName} left off: ${p.left_off}`);
+    if (p.left_off) out.push(`Where ${cfg.userName} left off: ${clip(p.left_off, 500)}`);
     if (p.next_step) out.push(`Next step: ${p.next_step}`);
 
     const tasks = listTasks({ project: p.slug });
@@ -105,7 +105,7 @@ async function main() {
   } else {
     out.push(`<cockpit-context>`, header, "");
     const brief = getBrief(today) || getBrief();
-    if (brief) out.push(`Brief (${brief.date}):`, brief.markdown.trim(), "");
+    if (brief) out.push(`Brief (${brief.date}):`, brief.markdown.trim().slice(0, 1400), "");
     const open = listTasks();
     const urgent = open.filter((t) => t.status === "doing" || (t.due && t.due <= today)).slice(0, 8);
     if (urgent.length) {
@@ -126,8 +126,10 @@ async function main() {
     "</cockpit-context>",
   );
 
+  const footer = out.splice(-2).join("\n");
   let text = out.join("\n");
-  if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS - 40) + "\n…\n</cockpit-context>";
+  if (text.length + footer.length + 1 > MAX_CHARS) text = text.slice(0, MAX_CHARS - footer.length - 3) + "\n…";
+  text = `${text}\n${footer}`;
   process.stdout.write(
     JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } }),
   );
