@@ -30,7 +30,8 @@ Requires Node 22.18+ (uses the built-in `node:sqlite`).
 ## Fill it
 
 - By hand: open Claude Code in this folder and run `/sync`.
-- Headless: `scripts/run_sync.sh` (log in `logs/`). Schedule it for the morning when you're happy with the result.
+- Headless: `scripts/run_sync.sh` (log in `logs/`).
+- Every morning: a scheduled task in the Claude desktop app (Scheduled in the sidebar) that runs `/sync` in this folder on weekdays at 7:00. It runs while the app is open and the Mac is awake; if the app was closed, it runs on next launch. A cloud scheduled task can't do this: it can't reach the local database, sessions or git.
 
 ## Control it from any Claude Code session
 
