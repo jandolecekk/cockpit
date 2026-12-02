@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "cockpit", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3333 }
+    { "name": "cockpit", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3334 }
   ]
 }

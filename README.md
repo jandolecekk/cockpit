@@ -14,10 +14,18 @@ Everything runs locally and is free: SQLite file in `data/`, no cloud service. C
 npm install
 cp cockpit.config.example.json cockpit.config.json   # your name, language (en/cs), projects root
 npm run seed                                         # one project per folder in the projects root
-npm run dev                                          # http://localhost:3333
+npm run app:install                                  # always-on app: http://localhost:3333
 ```
 
 Requires Node 22.18+ (uses the built-in `node:sqlite`).
+
+### Run it as an app (Dock)
+
+`npm run app:install` adds a launchd agent (`~/Library/LaunchAgents/local.cockpit.app.plist`) that starts the production server at login and restarts it if it stops. It listens on `127.0.0.1` only, so it is never reachable from the network. Then open http://localhost:3333 in Safari and choose **File → Add to Dock**.
+
+- After code changes: `npm run app:update` (rebuild + restart).
+- Remove: `npm run app:uninstall`. Log: `logs/app.log`.
+- Working on the app itself: `npm run dev` → http://localhost:3334 (the always-on app keeps 3333).
 
 ## Fill it
 
@@ -49,7 +57,7 @@ app/          Next.js pages + server actions
 components/   UI
 lib/          db.ts (schema + data access, shared by app/MCP/scripts), config, i18n, format
 mcp/          MCP server (stdio)
-scripts/      collect.ts (read-only digest of local work), seed.ts, run_sync.sh
+scripts/      collect.ts (read-only digest of local work), seed.ts, run_sync.sh, app/ (launchd install/update/uninstall)
 .claude/      /sync skill
 docs/         research and architecture
 ```

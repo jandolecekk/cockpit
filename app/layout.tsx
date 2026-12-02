@@ -16,7 +16,7 @@ import { relTime } from "@/lib/format";
 
 const sans = Mona_Sans({ variable: "--font-mona", subsets: ["latin", "latin-ext"] });
 
-export const metadata: Metadata = { title: "Cockpit" };
+export const metadata: Metadata = { title: "Cockpit", appleWebApp: { capable: true, title: "Cockpit" } };
 export const dynamic = "force-dynamic";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
