@@ -13,6 +13,7 @@
     "app:install": "scripts/app/install.sh",
     "app:update": "scripts/app/update.sh",
     "app:uninstall": "scripts/app/uninstall.sh",
+    "app:dock": "scripts/app/dock.sh",
     "mcp": "node --no-warnings mcp/server.ts",
     "collect": "node --no-warnings scripts/collect.ts",
     "seed": "node --no-warnings scripts/seed.ts",

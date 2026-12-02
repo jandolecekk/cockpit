@@ -21,7 +21,7 @@ Requires Node 22.18+ (uses the built-in `node:sqlite`).
 
 ### Run it as an app (Dock)
 
-`npm run app:install` adds a launchd agent (`~/Library/LaunchAgents/local.cockpit.app.plist`) that starts the production server at login and restarts it if it stops. It listens on `127.0.0.1` only, so it is never reachable from the network. Then open http://localhost:3333 in Safari and choose **File → Add to Dock**.
+`npm run app:install` adds a launchd agent (`~/Library/LaunchAgents/local.cockpit.app.plist`) that starts the production server at login and restarts it if it stops. It listens on `127.0.0.1` only, so it is never reachable from the network. Then `npm run app:dock -- "<browser>"` (a Chromium browser, default Google Chrome) puts a Cockpit icon in the Dock that opens it in its own window; or open http://localhost:3333 in Safari and choose **File → Add to Dock**.
 
 - After code changes: `npm run app:update` (rebuild + restart).
 - Remove: `npm run app:uninstall`. Log: `logs/app.log`.
