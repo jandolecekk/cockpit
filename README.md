@@ -1,66 +1,210 @@
 # cockpit
 
-A local work manager that Claude fills with your context every morning and that Claude can control.
+**A local work manager that Claude fills with your context every morning, and that Claude can control.**
 
-- **App** (Next.js, `localhost:3333`): Today (brief, calendar, tasks, waiting-on, where you left off on each project), Tasks (kanban), Projects (with a GitHub-style activity heatmap, overall and per project), Week (weekly review per project), People & topics, Graph (projects, people and topics linked through shared context), Timeline.
-- **MCP server** (`mcp/server.ts`): any Claude Code session can read and change tasks, projects and context.
-- **`/sync`** (`.claude/skills/sync`): reads your Claude Code sessions, git commits, calendar, meetings and Slack since the last sync, writes context, creates tasks, updates "where I left off", closes finished tasks and writes the morning brief.
+You work in Claude Code across many projects, and you also have meetings, a calendar and Slack. Every morning, cockpit's `/sync` reads what happened since the last run. It writes down where you left off on each project, creates the tasks you committed to and writes a short brief. You open one page, triage what Claude proposed and start the day. Any Claude Code session can read and change the cockpit over MCP: "what's on today?", "add a task to website", "mark it done".
 
-Everything runs locally and is free: SQLite file in `data/`, no cloud service. Claude usage comes from your existing Claude plan.
+Everything runs on your machine: one SQLite file and a Next.js app on `localhost`. There is no cloud service and no telemetry. Claude usage comes from your existing Claude plan.
 
-## Setup
+![Today page with demo data](docs/screenshots/today.png)
 
-```bash
-npm install
-cp cockpit.config.example.json cockpit.config.json   # your name, language (en/cs), projects root
-npm run seed                                         # one project per folder in the projects root
-npm run app:install                                  # always-on app: http://localhost:3333
+## What you get
+
+- **Today**:
+  - the morning brief and today's meetings on a timeline,
+  - **New from Claude**: tasks Claude created, waiting for you to keep, snooze or drop, with keyboard shortcuts,
+  - due today, up next and the last sync,
+  - waiting on, with how long you have been waiting.
+- **Tasks**: a kanban board with drag and drop, and a task drawer with the source and context of every task. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches.
+- **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project.
+- **Week**: a weekly review per project.
+- **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
+- **Timeline**: every context item with its source.
+- **MCP server** with 18 tools, so any Claude Code session can use the cockpit.
+- **SessionStart hook**: every Claude Code session starts with the project's status, open tasks and recent timeline.
+- English and Czech UI.
+
+![Projects page with the activity heatmap](docs/screenshots/projects.png)
+
+## How it works
+
+```
+ every morning: /sync (Claude desktop scheduled task or scripts/run_sync.sh)
+ ┌──────────────────────────────────────────────────────────────┐
+ │ 1. scripts/collect.ts (read-only): Claude Code sessions,      │
+ │    git commits and CLAUDE.md status in your projects folder   │
+ │ 2. Claude connectors: calendar, meeting notes, Slack          │
+ │ 3. Claude summarises and calls the cockpit MCP tools          │
+ └───────────────────────────────┬──────────────────────────────┘
+                                 │ push_context · upsert_project
+                                 │ create_task · write_brief
+                                 ▼
+ ┌────────────────── cockpit (localhost:3333) ──────────────────┐
+ │  SQLite (data/cockpit.db) ◀── Next.js app ◀── you triage      │
+ │        ▲                                                      │
+ │        └── MCP server (stdio) ◀── any Claude Code session     │
+ └──────────────────────────────────────────────────────────────┘
 ```
 
-Requires Node 22.18+ (uses the built-in `node:sqlite`).
+Claude may create tasks, but you decide which ones stay. New tasks show up under **New from Claude** until you keep or drop them. The server also guards what Claude can do:
+- Tasks are never deleted; dropping one sets its status to `dropped`.
+- A dropped task is never created again, and duplicates are caught.
+- Claude closes a task only with evidence (a commit, a message, a session), and at most 10 per session.
 
-### Run it as an app (Dock)
+## Requirements
 
-`npm run app:install` adds a launchd agent (`~/Library/LaunchAgents/local.cockpit.app.plist`) that starts the production server at login and restarts it if it stops. It listens on `127.0.0.1` only, so it is never reachable from the network. Then `npm run app:dock -- "<browser>"` (a Chromium browser, default Google Chrome) puts a Cockpit icon in the Dock that opens it in its own window; or open http://localhost:3333 in Safari and choose **File → Add to Dock**.
+- **macOS** for the always-on app and the Dock icon. Linux works too, but there you start the app yourself (`npm run build && npm start`).
+- **[Node.js](https://nodejs.org) 22.18 or newer.** cockpit uses the built-in `node:sqlite` and runs `.ts` files directly.
+- **[Claude Code](https://claude.com/claude-code)** with a Claude plan.
+- **Your projects as folders under one root**, for example `~/projects/website` and `~/projects/api`. Claude Code sessions and git commits in those folders are mapped to projects.
 
-- After code changes: `npm run app:update` (rebuild + restart).
-- Remove: `npm run app:uninstall`. Log: `logs/app.log`.
-- Working on the app itself: `npm run dev` → http://localhost:3334 (the always-on app keeps 3333).
+## Quick start
+
+```bash
+git clone https://github.com/jandolecekk/cockpit.git
+cd cockpit
+npm run setup
+```
+
+`npm run setup` asks a few questions, and asks before every step:
+
+1. Writes `cockpit.config.json`: your first name, language, projects root and timezone.
+2. Creates a project for each folder in your projects root.
+3. Registers the MCP server for your user (`claude mcp add --scope user cockpit ...`).
+4. Adds the SessionStart hook to `~/.claude/settings.json`, keeping a backup of the old file.
+5. On macOS, builds the app and installs it as a launchd agent on http://localhost:3333.
+
+Every step skips what is already in place, so setup is safe to run again. `npm run doctor` checks the whole setup and tells you how to fix anything that is missing.
+
+**Just want to look?** `npm install && npm run demo` serves the app with made-up sample data on http://localhost:3335. Your own data is not touched.
 
 ## Fill it
 
-- By hand: open Claude Code in this folder and run `/sync`.
-- Headless: `scripts/run_sync.sh` (log in `logs/`).
-- Every morning: a scheduled task in the Claude desktop app (Scheduled in the sidebar) that runs `/sync` in this folder on weekdays at 7:00. It runs while the app is open and the Mac is awake; if the app was closed, it runs on next launch. A cloud scheduled task can't do this: it can't reach the local database, sessions or git.
+1. **First sync:** open Claude Code in the cockpit folder and run `/sync`. The first run reads the last 24 hours; later runs read everything since the previous sync.
+2. **History:** `/backfill <since> <until>` imports a past window. `scripts/run_backfill.sh 30` imports the last 30 days, one week per headless run.
+3. **Every morning:** in the Claude desktop app, open **Scheduled** and add a task in the cockpit folder with the prompt `/sync`, for example on weekdays at 7:00. It runs while the desktop app is open and the Mac is awake. Without the desktop app, run `scripts/run_sync.sh` from cron or launchd; logs go to `logs/`.
 
-## Control it from any Claude Code session
+A cloud scheduled task can't do this, because it can't reach your local database, sessions or git.
 
-Inside this folder `.mcp.json` registers the `cockpit` MCP server. To use it everywhere (e.g. "add a task to website", "what's on today?"), register it once for your user:
+### Sources
+
+| Source | How cockpit reads it | Needed? |
+|---|---|---|
+| Claude Code sessions | `scripts/collect.ts` reads `~/.claude/projects/*.jsonl`: your prompts and Claude's last replies, no tool output | yes |
+| git commits | `git log` in each project folder | yes |
+| Project status | the `## Status` section of each project's `CLAUDE.md`, if you keep one | optional |
+| Calendar | your calendar connector in Claude, e.g. Google Calendar | optional |
+| Meeting notes | any notetaker connector, e.g. Claude Meetings or Fyxer | optional |
+| Slack | the Slack connector in Claude: mentions, DMs and your own promises | optional |
+
+Connect calendar, meetings and Slack in Claude under **Settings → Connectors**. `/sync` skips a missing connector and names it in the sync summary. The headless runners allow a fixed list of connector tools; add others with `syncTools` in the config.
+
+## Use it from Claude Code
+
+Once the MCP server is registered for your user, any session can use the cockpit:
+
+> "What's on today?" · "Add a task to website: ship the pricing page, due Friday" · "What did we decide about the pricing calculator?" · "What's going on with Anna?" · "Mark the Stripe task done, it shipped in a1b2c3d"
+
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
+
+Inside the cockpit folder, `.mcp.json` provides the server even if you skip the user-wide registration. To register it by hand:
 
 ```bash
 claude mcp add --scope user cockpit -- node --no-warnings /absolute/path/to/cockpit/mcp/server.ts
 ```
 
-Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
-
-## Context in every session (SessionStart hook)
-
-`scripts/hooks/session-start.sh` gives every Claude Code session the cockpit's context: inside a project folder its status, open tasks, recent timeline and mentions in other projects; elsewhere the brief and where all projects stand. Read-only, silent on errors. Add it to `~/.claude/settings.json`:
+The SessionStart hook (`scripts/hooks/session-start.sh`) runs when a Claude Code session starts. In a project folder it prints the project's status, open tasks, recent timeline and mentions in other projects; anywhere else it prints the brief. It is read-only and silent on errors. To add it by hand, put this in `~/.claude/settings.json`:
 
 ```json
 "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": "/absolute/path/to/cockpit/scripts/hooks/session-start.sh", "timeout": 10 }] }] }
 ```
 
-## Layout
+## The app
+
+`npm run app:install` (part of setup on macOS) adds a launchd agent, `~/Library/LaunchAgents/local.cockpit.app.plist`. It starts the production server at login and restarts it if it stops. The server listens on `127.0.0.1` only, so nothing on your network can reach it.
+
+- **Dock icon:** `npm run app:dock -- "<browser>"` opens the cockpit in its own window of a Chromium browser (Google Chrome by default). Or open http://localhost:3333 in Safari and choose **File → Add to Dock**.
+- **After pulling changes:** `npm run app:update` rebuilds and restarts the app. Its log is `logs/app.log`.
+
+## Configuration
+
+`cockpit.config.json` is git-ignored; [`cockpit.config.example.json`](cockpit.config.example.json) shows the format.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `userName` | `there` | First name for the greeting |
+| `language` | `en` | UI language: `en` or `cs` |
+| `projectsRoot` | `~/projects` | One folder per project |
+| `exclude` | `[]` | Folder names that never enter the cockpit |
+| `timezone` | system timezone | Used for "today", the calendar and the brief |
+| `syncTools` | `[]` | Extra tools for the headless `/sync` and `/backfill` runs, e.g. `"mcp__claude_ai_Granola__list_meetings"` |
+
+Environment variables:
+- `COCKPIT_DB` and `COCKPIT_CONFIG` point to another database or config file.
+- `CLAUDE_BIN` points to another `claude` binary.
+- `COCKPIT_MAX_CLOSES` changes how many tasks Claude may close per session.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run setup` | Guided install, safe to re-run |
+| `npm run doctor` | Checks config, database, MCP, hook and app |
+| `npm run demo` | Sample data on http://localhost:3335 |
+| `npm run dev` | Development server on http://localhost:3334 |
+| `npm run seed` | Adds a project for every new folder in the projects root |
+| `npm run app:install` / `app:update` / `app:uninstall` | Always-on app (macOS) |
+| `npm run collect -- --since <ISO>` | Prints the local digest that `/sync` reads |
+| `scripts/run_sync.sh` | Headless `/sync` |
+| `scripts/run_backfill.sh <days>` | Headless backfill, week by week |
+
+## Privacy
+
+- Your data stays in `data/cockpit.db` on your machine. `data/`, `logs/`, `cockpit.config.json`, `CLAUDE.local.md` and `private/` are git-ignored.
+- The collector only reads: session transcripts, git logs and `CLAUDE.md` files. It skips folders listed in `exclude`.
+- During `/sync`, the text it reads goes to Claude like in any other Claude Code session, under your Claude plan's terms.
+- The app binds to `127.0.0.1`. The MCP server runs over stdio, so only your own Claude Code sessions can reach it.
+
+## Troubleshooting
+
+Start with `npm run doctor`.
+
+- **"Node ... is too old":** install Node 22.18 or newer (`nvm install 22`), then run `npm run app:install` again so the launchd agent picks up the new Node.
+- **The app doesn't open on :3333:** check `logs/app.log`, then run `npm run app:update`.
+- **A Claude Code session doesn't see the cockpit tools:** `claude mcp list` should show `cockpit`. If it doesn't, run setup step 3 again. Restart the session after registering.
+- **The morning sync didn't run:** the desktop app must be open and the Mac awake. The task's run history is under **Scheduled**; headless runs log to `logs/sync_*.log`.
+- **A project is missing:** create its folder in the projects root and run `npm run seed`, or let `/sync` find it from your sessions.
+
+## Uninstall
+
+```bash
+npm run app:uninstall                      # stop and remove the launchd agent
+claude mcp remove --scope user cockpit     # remove the MCP server
+```
+
+Then remove the SessionStart entry from `~/.claude/settings.json` (setup kept the original as `settings.json.bak-cockpit`) and delete the folder.
+
+## Project layout
 
 ```
-app/          Next.js pages + server actions
+app/          Next.js pages and server actions
 components/   UI
-lib/          db.ts (schema + data access, shared by app/MCP/scripts), config, i18n, format
+lib/          db.ts (schema and data access, shared by the app, the MCP server and the scripts), config, i18n
 mcp/          MCP server (stdio)
-scripts/      collect.ts (read-only digest of local work), seed.ts, run_sync.sh, app/ (launchd install/update/uninstall)
-.claude/      /sync skill
-docs/         research and architecture
+scripts/      setup, doctor, demo, collect (read-only digest), seed, headless runners, hooks/, app/ (launchd)
+.claude/      /sync and /backfill skills
+docs/         architecture, design notes, prior art, screenshots
 ```
 
-Your data (`data/*.db`, `cockpit.config.json`, `logs/`) is git-ignored.
+Design notes: [`docs/architecture.md`](docs/architecture.md), [`docs/design.md`](docs/design.md), [`docs/prior-art.md`](docs/prior-art.md).
+
+## Contributing
+
+Issues and pull requests are welcome.
+- Run `npm run typecheck` and `npm run build` before you open a pull request.
+- Use `npm run demo` for UI work, so screenshots never show real data.
+- Never hard-code paths or names; read them from the config.
+
+## License
+
+[MIT](LICENSE) © 2026 Jan Dolecek
