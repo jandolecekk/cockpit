@@ -14,7 +14,7 @@ Personal notes, status and private docs go in `CLAUDE.local.md` and `private/`; 
 
 ## Layout
 - `app/`, `components/`: UI. `lib/db.ts`: schema and data access shared by the app, the MCP server and the scripts.
-- `mcp/server.ts`: MCP server. `.claude/skills/`: `/sync` and `/backfill`.
+- `mcp/server.ts`: MCP server. `.claude/skills/`: `/setup` (guided install for a new user: follow it when asked to set up or install cockpit), `/sync` and `/backfill`.
 - `scripts/`: collector, setup, doctor, git guard (`guard.ts`, `git-hooks/`), demo data, headless runners, SessionStart hook, macOS app install.
 
 ## Checks
