@@ -212,7 +212,7 @@ export function TaskDrawer() {
         aria-modal="true"
         aria-label={task?.title || t("loading")}
         className={clsx(
-          "absolute top-0 right-0 flex h-full w-full flex-col border-l outline-none border-line bg-panel shadow-float transition duration-200 ease-out sm:w-[480px]",
+          "glass absolute inset-y-2 right-2 left-2 flex flex-col overflow-hidden rounded-2xl outline-none transition duration-200 ease-out sm:left-auto sm:w-[480px]",
           shown ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0",
         )}
       >

@@ -100,7 +100,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
         role="dialog"
         aria-modal="true"
         aria-label={t("searchAndAdd")}
-        className="w-full max-w-xl overflow-hidden rounded-panel border border-line bg-panel shadow-float"
+        className="glass w-full max-w-xl overflow-hidden rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-line px-4">
