@@ -96,7 +96,7 @@ const TEXT = {
     dueNew: (n: number) => (n === 1 ? "Nově na dnes" : `Nově na dnes: ${n} ${pl(n, "task", "tasky", "tasků")}`),
     afternoon: (n: number) => `Ještě na dnes: ${n} ${pl(n, "task", "tasky", "tasků")}`,
     syncMissing: "Ranní sync dnes neproběhl",
-    syncLast: (d: string) => `Poslední sync ${d}. Spusť /sync v Claude Code nebo scripts/run_sync.sh.`,
+    syncLast: (d: string) => `Poslední sync ${d} Spusť /sync v Claude Code nebo scripts/run_sync.sh.`,
     syncNever: "Zatím žádný sync. Spusť /sync v Claude Code ve složce cockpitu.",
     weekly: "Tvůj týden v cockpitu",
     weeklyBody: (done: number, added: number, open: number) =>
