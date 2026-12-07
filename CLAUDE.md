@@ -15,8 +15,14 @@ Personal notes, status and private docs go in `CLAUDE.local.md` and `private/`; 
 ## Layout
 - `app/`, `components/`: UI. `lib/db.ts`: schema and data access shared by the app, the MCP server and the scripts.
 - `mcp/server.ts`: MCP server. `.claude/skills/`: `/sync` and `/backfill`.
-- `scripts/`: collector, setup, demo data, headless runners, SessionStart hook, macOS app install.
+- `scripts/`: collector, setup, doctor, git guard (`guard.ts`, `git-hooks/`), demo data, headless runners, SessionStart hook, macOS app install.
 
 ## Checks
 - `npm run typecheck` and `npm run build` before committing.
 - `npm run demo` serves fictional data on http://localhost:3335 for UI work and screenshots.
+
+## Before you commit / push
+- The repo is public. The git guard (`scripts/guard.ts`, hooks in `scripts/git-hooks/`, enabled by `npm run setup` step 6) blocks commits and pushes whose added lines, file names or messages contain people's full names or project names from the local cockpit, excluded folders, home paths, e-mail addresses or secrets, and commits whose author e-mail is not a noreply address. `npm run doctor` shows whether it is on.
+- When it blocks, fix the content: made-up names (as in `scripts/demo.ts`), `~` instead of a home path. Never bypass it with `--no-verify` on your own; only the user may decide that.
+- A real false positive goes to `scripts/git-hooks/allowlist.txt` only if the term is generic; anything personal goes to `guard.allow` in `cockpit.config.json`.
+- `npm run guard` scans every tracked file.

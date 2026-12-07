@@ -1,4 +1,4 @@
-// Checks that the cockpit is set up and running. Read-only.
+// Checks that the cockpit is set up and running, and that the git guard is on. Read-only.
 //   npm run doctor
 import fs from "node:fs";
 import os from "node:os";
@@ -74,6 +74,21 @@ try {
   res.ok ? pass("app answers on http://localhost:3333") : fail(`app on :3333 returned ${res.status}`, "see logs/app.log, then npm run app:update");
 } catch {
   note("app is not running on :3333", process.platform === "darwin" ? "npm run app:install (or npm run dev for :3334)" : "npm run build && npm start");
+}
+
+const git = (...a: string[]) => spawnSync("git", a, { cwd: REPO, encoding: "utf8" });
+if (git("rev-parse", "--git-dir").status === 0) {
+  const hooksPath = git("config", "--get", "core.hooksPath").stdout.trim();
+  const hooks = ["pre-commit", "commit-msg", "pre-push"].map((h) => path.join(REPO, "scripts", "git-hooks", h));
+  if (hooksPath !== "scripts/git-hooks") note("git guard not enabled", "npm run setup, step 6 (or: git config core.hooksPath scripts/git-hooks)");
+  else if (!hooks.every((h) => fs.existsSync(h) && fs.statSync(h).mode & 0o111)) fail("git guard hooks are not executable", "chmod +x scripts/git-hooks/*");
+  else {
+    const email = git("config", "user.email").stdout.trim();
+    const branches = git("config", "--get-all", "cockpit.protectedBranch").stdout.trim().split("\n").filter(Boolean);
+    pass(`git guard enabled${branches.length ? `, direct pushes blocked to: ${branches.join(", ")}` : ""}`);
+    if (!/@users\.noreply\.(github|gitlab)\.com$/i.test(email))
+      note("git user.email is not a noreply address, so the guard will block commits", "git config user.email <id>+<user>@users.noreply.github.com");
+  }
 }
 
 console.log(problems ? `\n${problems} problem(s) found.\n` : "\nAll good.\n");

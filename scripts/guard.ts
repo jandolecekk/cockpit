@@ -1,0 +1,315 @@
+// Privacy guard for commits and pushes. Run by the git hooks in scripts/git-hooks/
+// (enabled with `git config core.hooksPath scripts/git-hooks`, which `npm run setup` does).
+//
+// Blocks added lines, file names and commit messages that contain:
+//   - full names of people and project slugs/names from the local cockpit database,
+//     folders in the config's `exclude`, and terms in the config's `guard.block`;
+//   - home paths (/Users/<name>, /home/<name>, C:\Users\<name>);
+//   - e-mail addresses other than noreply and example addresses;
+//   - secrets (API keys, tokens, private keys).
+// It also requires a noreply author and committer e-mail (e.g. <id>+<user>@users.noreply.github.com).
+// Nothing personal lives here: names come from data/cockpit.db and cockpit.config.json at run time.
+//
+//   node scripts/guard.ts pre-commit          staged changes + author/committer e-mail
+//   node scripts/guard.ts commit-msg <file>   the commit message
+//   node scripts/guard.ts pre-push <remote>   every commit about to be pushed (ref lines on stdin)
+//   node scripts/guard.ts scan [paths...]     every tracked file (or the given ones), for a one-off check
+//   node scripts/guard.ts check-text          text on stdin, used by the tests
+//
+// False positives: add the exact matched text to scripts/git-hooks/allowlist.txt (public, generic
+// terms only) or to `guard.allow` in cockpit.config.json (private). Bypass once: --no-verify.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
+
+const REPO = path.resolve(import.meta.dirname, "..");
+process.env.COCKPIT_HOME ||= REPO;
+const { getConfig, expandHome } = await import("../lib/config.ts");
+
+type Finding = { where: string; rule: string; match: string; line?: string };
+
+// ---------- helpers ----------
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function git(args: string[], input?: string): string {
+  const r = spawnSync("git", args, { cwd: REPO, encoding: "utf8", input, maxBuffer: 256 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr.trim()}`);
+  return r.stdout;
+}
+
+function readList(file: string): string[] {
+  try {
+    return fs
+      .readFileSync(file, "utf8")
+      .split("\n")
+      .map((l) => l.replace(/#.*/, "").trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+// ---------- terms from the local cockpit ----------
+type Term = { term: string; why: string; re: RegExp };
+
+function termRegex(term: string): RegExp {
+  // Diacritics- and case-insensitive (input is folded), whole words only; the parts of a
+  // multi-word name may be joined by spaces, dots, dashes or underscores.
+  const parts = fold(term).split(/[\s._-]+/).filter(Boolean).map(escape);
+  return new RegExp(`(?<![\\p{L}\\p{N}])${parts.join("[\\s._-]+")}(?![\\p{L}\\p{N}])`, "u");
+}
+
+function loadTerms(): { terms: Term[]; notes: string[] } {
+  const cfg = getConfig();
+  const notes: string[] = [];
+  const raw: { term: string; why: string }[] = [];
+  const multiWord = (s: string) => fold(s).split(/[\s._-]+/).filter(Boolean).length >= 2;
+
+  const dbFile = process.env.COCKPIT_DB || path.join(REPO, "data", "cockpit.db");
+  if (fs.existsSync(dbFile)) {
+    const db = new DatabaseSync(dbFile, { readOnly: true });
+    try {
+      // People: full names, multi-word aliases and slugs only, so made-up first names in
+      // examples (Anna, Ben, ...) never trip the guard.
+      for (const p of db.prepare("SELECT name, slug, aliases FROM entities WHERE kind = 'person'").all() as any[]) {
+        for (const t of [p.name, p.slug, ...String(p.aliases ?? "").split(",")]) {
+          if (t && multiWord(t)) raw.push({ term: t.trim(), why: "person in your cockpit" });
+        }
+      }
+      // Projects: slug and display name; the repo's own project is skipped.
+      for (const p of db.prepare("SELECT slug, name, folder FROM projects").all() as any[]) {
+        const own = p.slug === path.basename(REPO) || (p.folder && path.resolve(expandHome(p.folder)) === REPO);
+        if (own) continue;
+        raw.push({ term: p.slug, why: "project in your cockpit" });
+        if (p.name && fold(p.name) !== fold(p.slug)) raw.push({ term: p.name, why: "project in your cockpit" });
+      }
+    } finally {
+      db.close();
+    }
+  } else notes.push(`no database at ${path.relative(REPO, dbFile) || dbFile}: names and projects are not checked`);
+
+  for (const f of cfg.exclude ?? []) raw.push({ term: f, why: "excluded folder (config)" });
+  for (const t of cfg.guard?.block ?? []) raw.push({ term: t, why: "guard.block (config)" });
+
+  const seen = new Set<string>();
+  const terms: Term[] = [];
+  for (const { term, why } of raw) {
+    const key = fold(term);
+    if (key.length < 3 || seen.has(key)) continue;
+    seen.add(key);
+    terms.push({ term, why, re: termRegex(term) });
+  }
+  return { terms, notes };
+}
+
+function loadAllow(): Set<string> {
+  const cfg = getConfig();
+  const list = [...readList(path.join(REPO, "scripts", "git-hooks", "allowlist.txt")), ...(cfg.guard?.allow ?? [])];
+  return new Set(list.map(fold));
+}
+
+// ---------- patterns ----------
+const PLACEHOLDER_USERS = new Set(["you", "your-name", "yourname", "your_name", "me", "name", "user", "username", "example", "runner", "shared", "x", "...", "<name>", "<you>", "<user>", "$user", "${user}"]);
+const HOME_PATH = /(?:\/Users\/|\/home\/|[A-Za-z]:\\\\?Users\\\\?)([^\s/\\'"`)<>]+)/g;
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+const SAFE_EMAIL = [
+  /@users\.noreply\.(github|gitlab)\.com$/i,
+  /^no-?reply@/i,
+  /@(?:[\w-]+\.)*example\.(com|org|net)$/i,
+  /\.(test|example|invalid|localhost)$/i,
+  /^git@/i,
+];
+const SECRETS: [string, RegExp][] = [
+  ["private key", /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/],
+  ["AWS access key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
+  ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/],
+  ["Slack token", /\bxox[abposr]-[A-Za-z0-9-]{10,}/],
+  ["Anthropic key", /\bsk-ant-[A-Za-z0-9_-]{20,}/],
+  ["OpenAI-style key", /\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}/],
+  ["Google API key", /\bAIza[0-9A-Za-z_-]{35}\b/],
+  ["Stripe live key", /\b[rs]k_live_[0-9A-Za-z]{20,}/],
+  ["JWT", /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/],
+  ["credential assignment", /\b(?:api[_-]?key|secret|token|passw(?:or)?d|client[_-]?secret)["']?\s*[:=]\s*["'][^"'\s$<{]{16,}["']/i],
+];
+
+// ---------- checks ----------
+let TERMS: Term[] | null = null;
+let ALLOW: Set<string> | null = null;
+const notes: string[] = [];
+function ready() {
+  if (TERMS) return;
+  const t = loadTerms();
+  TERMS = t.terms;
+  notes.push(...t.notes);
+  ALLOW = loadAllow();
+}
+const allowed = (s: string) => ALLOW!.has(fold(s));
+
+function checkText(text: string, where: string, out: Finding[]) {
+  ready();
+  const folded = fold(text);
+  const hit = new Set<number>(); // a full name and its slug match the same text: report it once
+  for (const t of TERMS!) {
+    const m = folded.match(t.re);
+    if (!m || hit.has(m.index!) || allowed(m[0]) || allowed(t.term)) continue;
+    hit.add(m.index!);
+    out.push({ where, rule: t.why, match: t.term, line: text });
+  }
+  for (const m of text.matchAll(HOME_PATH)) {
+    const user = m[1].toLowerCase();
+    if (!PLACEHOLDER_USERS.has(user) && !allowed(m[0])) out.push({ where, rule: "home path", match: m[0], line: text });
+  }
+  for (const m of text.matchAll(EMAIL)) {
+    if (!SAFE_EMAIL.some((r) => r.test(m[0])) && !allowed(m[0])) out.push({ where, rule: "e-mail address", match: m[0], line: text });
+  }
+  for (const [name, re] of SECRETS) {
+    const m = text.match(re);
+    if (m && !allowed(m[0])) out.push({ where, rule: `secret (${name})`, match: m[0].slice(0, 12) + "…", line: undefined });
+  }
+}
+
+/** Added lines of a unified diff (-U0), with file and line number. */
+function checkDiff(diff: string, prefix: string, out: Finding[]) {
+  let file = "";
+  let line = 0;
+  for (const l of diff.split("\n")) {
+    if (l.startsWith("+++ ")) {
+      file = l.slice(4).replace(/^b\//, "");
+      if (file !== "/dev/null") checkText(file, `${prefix}${file} (file name)`, out);
+      continue;
+    }
+    if (l.startsWith("--- ") || l.startsWith("diff --git")) continue;
+    const h = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
+    if (h) {
+      line = Number(h[1]);
+      continue;
+    }
+    if (l.startsWith("+")) {
+      checkText(l.slice(1), `${prefix}${file}:${line}`, out);
+      line++;
+    }
+  }
+}
+
+function checkMessage(msg: string, where: string, out: Finding[]) {
+  const body = msg
+    .split("\n")
+    .filter((l) => !l.startsWith("#"))
+    .join("\n");
+  body.split("\n").forEach((l, i) => checkText(l, `${where}, line ${i + 1}`, out));
+}
+
+const NOREPLY = /@users\.noreply\.(github|gitlab)\.com$/i;
+function checkIdentity(email: string, who: string, where: string, out: Finding[]) {
+  if (!NOREPLY.test(email)) out.push({ where, rule: `${who} e-mail is not a noreply address`, match: email });
+}
+
+const identEmail = (ident: string) => ident.match(/<([^>]*)>/)?.[1] ?? "";
+
+// ---------- modes ----------
+function preCommit(out: Finding[]) {
+  checkIdentity(identEmail(git(["var", "GIT_AUTHOR_IDENT"])), "author", "commit", out);
+  checkIdentity(identEmail(git(["var", "GIT_COMMITTER_IDENT"])), "committer", "commit", out);
+  const diff = git(["diff", "--cached", "-U0", "--no-color", "--no-ext-diff", "--diff-filter=ACMR", "--no-renames"]);
+  checkDiff(diff, "", out);
+}
+
+function commitMsg(file: string, out: Finding[]) {
+  checkMessage(fs.readFileSync(file, "utf8"), "commit message", out);
+}
+
+const ZERO = /^0+$/;
+function prePush(remote: string, stdin: string, out: Finding[]) {
+  const protectedBranches = (() => {
+    const r = spawnSync("git", ["config", "--get-all", "cockpit.protectedBranch"], { cwd: REPO, encoding: "utf8" });
+    return r.status === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : [];
+  })();
+  for (const refLine of stdin.split("\n").filter(Boolean)) {
+    const [, localSha, remoteRef, remoteSha] = refLine.split(" ");
+    if (!localSha || ZERO.test(localSha)) continue; // branch deletion
+    const branch = remoteRef.replace(/^refs\/heads\//, "");
+    if (protectedBranches.includes(branch)) {
+      out.push({
+        where: remoteRef,
+        rule: `direct push to protected branch "${branch}"`,
+        match: `push a feature branch and open a pull request (unset with: git config --unset-all cockpit.protectedBranch)`,
+      });
+    }
+    const range =
+      remoteSha && !ZERO.test(remoteSha) && spawnSync("git", ["cat-file", "-e", remoteSha], { cwd: REPO }).status === 0
+        ? [`${remoteSha}..${localSha}`]
+        : [localSha, "--not", `--remotes=${remote}`];
+    const shas = git(["rev-list", ...range]).split("\n").filter(Boolean);
+    for (const sha of shas) {
+      const short = sha.slice(0, 8);
+      const [ae, ce] = git(["log", "-1", "--format=%ae%n%ce", sha]).split("\n");
+      checkIdentity(ae, "author", `commit ${short}`, out);
+      checkIdentity(ce, "committer", `commit ${short}`, out);
+      checkMessage(git(["log", "-1", "--format=%B", sha]), `commit ${short} message`, out);
+      const diff = git(["diff-tree", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--root", "--no-commit-id", "-r", sha]);
+      checkDiff(diff, `commit ${short}: `, out);
+    }
+  }
+}
+
+function scan(paths: string[], out: Finding[]) {
+  const files = paths.length ? paths : git(["ls-files", "-z"]).split("\0").filter(Boolean);
+  for (const f of files) {
+    const abs = path.join(REPO, f);
+    checkText(f, `${f} (file name)`, out);
+    let buf: Buffer;
+    try {
+      buf = fs.readFileSync(abs);
+    } catch {
+      continue;
+    }
+    if (buf.includes(0)) continue; // binary
+    buf
+      .toString("utf8")
+      .split("\n")
+      .forEach((l, i) => checkText(l, `${f}:${i + 1}`, out));
+  }
+}
+
+// ---------- main ----------
+const [mode, ...rest] = process.argv.slice(2);
+const findings: Finding[] = [];
+try {
+  if (mode === "pre-commit") preCommit(findings);
+  else if (mode === "commit-msg") commitMsg(rest[0], findings);
+  else if (mode === "pre-push") prePush(rest[0] ?? "origin", fs.readFileSync(0, "utf8"), findings);
+  else if (mode === "scan") scan(rest, findings);
+  else if (mode === "check-text") checkMessage(fs.readFileSync(0, "utf8"), "stdin", findings);
+  else {
+    console.error("usage: node scripts/guard.ts pre-commit | commit-msg <file> | pre-push <remote> | scan [paths...] | check-text");
+    process.exit(2);
+  }
+} catch (e) {
+  console.error(`\x1b[31mcockpit guard failed:\x1b[0m ${(e as Error).message}\n  Bypass once with --no-verify if you are sure.`);
+  process.exit(1);
+}
+
+const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
+const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
+for (const n of notes) console.error(dim(`cockpit guard: ${n}`));
+if (findings.length) {
+  const what = mode === "pre-push" ? "push" : mode === "scan" || mode === "check-text" ? "check" : "commit";
+  console.error(`\n${red(`✗ cockpit guard blocked this ${what}`)}: ${findings.length} problem(s).\n`);
+  for (const f of findings.slice(0, 50)) {
+    console.error(`  ${f.where}\n    ${f.rule}: ${f.match}`);
+    if (f.line) console.error(dim(`    ${f.line.trim().slice(0, 160)}`));
+  }
+  if (findings.length > 50) console.error(`  … and ${findings.length - 50} more`);
+  console.error(`
+  Fix: remove or neutralise it (made-up names, ~ instead of a home path, a noreply e-mail).
+  False positive: add the matched text to scripts/git-hooks/allowlist.txt (generic terms only)
+    or to "guard": { "allow": [...] } in cockpit.config.json (private).
+  Wrong author e-mail: git config user.email <id>+<user>@users.noreply.github.com
+  Bypass once, only if you are sure: git ${what === "push" ? "push" : "commit"} --no-verify
+`);
+  process.exit(1);
+}
+if (mode === "scan" || mode === "check-text") console.error("✓ cockpit guard: nothing personal or secret found");

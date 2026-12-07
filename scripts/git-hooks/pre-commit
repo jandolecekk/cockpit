@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocks staged lines and file names that look personal or secret, and a non-noreply author e-mail.
+exec "$(dirname "$0")/_run.sh" pre-commit

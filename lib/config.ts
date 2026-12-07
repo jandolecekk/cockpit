@@ -10,6 +10,8 @@ export type CockpitConfig = {
   language: string;
   /** Extra tools the headless /sync and /backfill runs may use (e.g. another meeting connector). */
   syncTools: string[];
+  /** Git guard: extra terms to block, and matched texts to let through (scripts/guard.ts). */
+  guard?: { block?: string[]; allow?: string[] };
 };
 
 const DEFAULTS: CockpitConfig = {

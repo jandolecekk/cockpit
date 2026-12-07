@@ -1,0 +1,4 @@
+#!/bin/sh
+# Checks every commit about to be pushed (diff, message, author and committer e-mail),
+# and refuses direct pushes to branches listed in `git config cockpit.protectedBranch`.
+exec "$(dirname "$0")/_run.sh" pre-push "$1"
