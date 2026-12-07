@@ -28,7 +28,7 @@ Run and report in one short list:
 - `node -v`: must be 22.18 or newer. If it is missing or older, offer the fix that fits their machine (`nvm install 22` if `~/.nvm` exists, else `brew install node` on macOS if Homebrew exists, else the download page https://nodejs.org). Install only after they say yes. Continue only with a good Node.
 - `git --version` and `claude --version` (or `command -v claude`). Without Claude Code, the MCP, hook and sync steps are skipped; say so.
 - `uname`: macOS gets the always-on app and Dock icon; elsewhere the app runs with `npm run build && npm start`.
-- **An existing cockpit**: check for a user-scope `cockpit` MCP server in `~/.claude.json`, a `session-start.sh` SessionStart hook in `~/.claude/settings.json`, and (macOS) a running app: `launchctl print gui/$(id -u)/local.cockpit.app` shows its `working directory`. If any of them belongs to another folder, say so and ask: update that install instead (stop here and run `npm run update` in that folder), or install this one side by side with MCP, hook and app turned off. Never remove or repoint the other install's MCP server, hook or app unless they explicitly ask.
+- **An existing cockpit**: check for a user-scope `cockpit` MCP server in `~/.claude.json`, a `session-start.sh` SessionStart hook or `session-stop.sh` Stop hook in `~/.claude/settings.json`, and (macOS) a running app: `launchctl print gui/$(id -u)/local.cockpit.app` shows its `working directory`. If any of them belongs to another folder, say so and ask: update that install instead (stop here and run `npm run update` in that folder), or install this one side by side with MCP, hook and app turned off. Never remove or repoint the other install's MCP server, hook or app unless they explicitly ask.
 
 ## 2. Ask the questions (one message)
 
@@ -39,7 +39,7 @@ Detect first, then ask, showing your guesses as defaults:
 - **Folders to keep out** (optional): private or unrelated folders, inside the projects folder or elsewhere (folder names).
 - **What to turn on** (all recommended, multi-select):
   - MCP server for every Claude Code session
-  - SessionStart hook (each session starts with the project's status)
+  - SessionStart and Stop hooks (each session starts with the project's status; where you left off is saved when Claude stops)
   - Always-on app at http://localhost:3333 (macOS)
   - Morning sync every weekday
   - Git guard (only if they plan to change cockpit's code and push it)

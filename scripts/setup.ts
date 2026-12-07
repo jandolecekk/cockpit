@@ -1,4 +1,4 @@
-// Guided setup: config, projects, Claude Code MCP server, SessionStart hook, the always-on app
+// Guided setup: config, projects, Claude Code MCP server, SessionStart and Stop hooks, the always-on app
 // and the git guard that keeps personal data out of commits.
 //   npm run setup                 asks before every step
 //   npm run setup -- --yes        accepts the defaults (still never overwrites an existing config)
@@ -118,9 +118,8 @@ else if (userMcp) {
   r.ok ? ok("registered: try \"what's on today?\" in any Claude Code session") : warn(`claude mcp add failed: ${r.out}`);
 } else skip("skipped; inside this folder .mcp.json still provides it");
 
-// ---------- 4. SessionStart hook ----------
-console.log(`\n${bold("4. SessionStart hook")}  ${dim("each Claude Code session starts with the project's status and open tasks")}`);
-const hookCmd = path.join(REPO, "scripts", "hooks", "session-start.sh");
+// ---------- 4. Claude Code hooks ----------
+console.log(`\n${bold("4. Claude Code hooks")}  ${dim("each session starts with the project's status; when Claude stops, where you left off is saved")}`);
 const settingsFile = path.join(HOME, ".claude", "settings.json");
 let settings: any = {};
 let settingsOk = true;
@@ -131,18 +130,25 @@ if (fs.existsSync(settingsFile)) {
     settingsOk = false;
   }
 }
-const hasHook = JSON.stringify(settings.hooks?.SessionStart ?? []).includes("session-start.sh");
+// SessionStart: the project's status in every new session. Stop (async, never slows a turn): the session's end.
+const wanted = [
+  { event: "SessionStart", file: "session-start.sh", entry: { type: "command", command: path.join(REPO, "scripts", "hooks", "session-start.sh"), timeout: 10 } },
+  { event: "Stop", file: "session-stop.sh", entry: { type: "command", command: path.join(REPO, "scripts", "hooks", "session-stop.sh"), async: true, timeout: 30 } },
+];
+const missing = wanted.filter((h) => !JSON.stringify(settings.hooks?.[h.event] ?? []).includes(h.file));
 if (flag("no-hook")) skip("skipped (--no-hook)");
-else if (!settingsOk) warn(`${tilde(settingsFile)} is not valid JSON; add the hook by hand (see README)`);
-else if (hasHook) skip("already in ~/.claude/settings.json");
-else if (await confirm(`Add it to ${tilde(settingsFile)}? (a backup is kept next to it)`)) {
+else if (!settingsOk) warn(`${tilde(settingsFile)} is not valid JSON; add the hooks by hand (see README)`);
+else if (!missing.length) skip("already in ~/.claude/settings.json");
+else if (await confirm(`Add ${missing.map((h) => h.event).join(" and ")} to ${tilde(settingsFile)}? (a backup is kept next to it)`)) {
   fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
   if (fs.existsSync(settingsFile)) fs.copyFileSync(settingsFile, `${settingsFile}.bak-cockpit`);
   settings.hooks ??= {};
-  settings.hooks.SessionStart ??= [];
-  settings.hooks.SessionStart.push({ hooks: [{ type: "command", command: hookCmd, timeout: 10 }] });
+  for (const h of missing) {
+    settings.hooks[h.event] ??= [];
+    settings.hooks[h.event].push({ hooks: [h.entry] });
+  }
   fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + "\n");
-  ok(`added${fs.existsSync(`${settingsFile}.bak-cockpit`) ? ` (backup: ${tilde(settingsFile)}.bak-cockpit)` : ""}`);
+  ok(`added ${missing.map((h) => h.event).join(" and ")}${fs.existsSync(`${settingsFile}.bak-cockpit`) ? ` (backup: ${tilde(settingsFile)}.bak-cockpit)` : ""}`);
 } else skip("skipped");
 
 // ---------- 5. always-on app ----------

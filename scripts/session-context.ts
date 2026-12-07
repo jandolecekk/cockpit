@@ -23,14 +23,14 @@ const clip = (s: string | null | undefined, n: number) => {
 };
 
 async function main() {
-  let input: { cwd?: string; source?: string } = {};
+  let input: { cwd?: string; source?: string; session_id?: string } = {};
   try {
     input = JSON.parse(readStdin() || "{}");
   } catch {
     // not JSON: run with defaults
   }
   const { getConfig, expandHome, localDate } = await import("../lib/config.ts");
-  const { dbPath, getProject, listTasks, listContext, listProjects, listEntities, getBrief, getLastSync } = await import(
+  const { dbPath, getProject, listTasks, listContext, listProjects, listEntities, getBrief, getLastSync, listSessions } = await import(
     "../lib/db.ts"
   );
   if (!fs.existsSync(dbPath())) return;
@@ -66,6 +66,21 @@ async function main() {
     out.push(`Project: ${p.name}${p.summary ? ` — ${p.summary}` : ""}`);
     if (p.left_off) out.push(`Where ${cfg.userName} left off: ${clip(p.left_off, 500)}`);
     if (p.next_step) out.push(`Next step: ${p.next_step}`);
+
+    // The previous session here, as the Stop hook saw its end (newer than the last sync's summary).
+    const last = listSessions({ project: p.slug, exceptId: input.session_id, since: since14, limit: 1 })[0];
+    if (last) {
+      const state = [
+        last.branch && `branch ${last.branch}`,
+        last.dirty_files ? `${last.dirty_files} uncommitted file(s)` : null,
+        last.unpushed ? `${last.unpushed} unpushed commit(s)` : null,
+      ].filter(Boolean);
+      out.push(
+        "",
+        `Last session here ended ${last.updated_at.slice(0, 16).replace("T", " ")} UTC (${last.turns} turn(s)${state.length ? `; at the end: ${state.join(", ")}` : ""}). Resume: claude --resume ${last.id}`,
+      );
+      if (last.last_message) out.push(`It ended with Claude saying: ${clip(last.last_message, 600)}`);
+    }
 
     const tasks = listTasks({ project: p.slug });
     if (tasks.length) {

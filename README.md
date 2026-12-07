@@ -40,7 +40,8 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
 - **Timeline**: every context item with its source.
 - **MCP server** with 18 tools, so any Claude Code session can use the cockpit.
-- **SessionStart hook**: every Claude Code session starts with the project's status, open tasks and recent timeline.
+- **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
+- **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
 - English and Czech UI.
 
 ![Projects page with the activity heatmap](docs/screenshots/projects.png)
@@ -90,7 +91,7 @@ npm run setup
 1. Writes `cockpit.config.json`: your first name, language, projects root and timezone.
 2. Creates a project for each folder in your projects root.
 3. Registers the MCP server for your user (`claude mcp add --scope user cockpit ...`).
-4. Adds the SessionStart hook to `~/.claude/settings.json`, keeping a backup of the old file.
+4. Adds the SessionStart and Stop hooks to `~/.claude/settings.json`, keeping a backup of the old file.
 5. On macOS, builds the app and installs it as a launchd agent on http://localhost:3333.
 
 Every step skips what is already in place, so setup is safe to run again. `npm run doctor` checks the whole setup and tells you how to fix anything that is missing.
@@ -140,10 +141,17 @@ Inside the cockpit folder, `.mcp.json` provides the server even if you skip the 
 claude mcp add --scope user cockpit -- node --no-warnings /absolute/path/to/cockpit/mcp/server.ts
 ```
 
-The SessionStart hook (`scripts/hooks/session-start.sh`) runs when a Claude Code session starts. In a project folder it prints the project's status, open tasks, recent timeline and mentions in other projects; anywhere else it prints the brief. It is read-only and silent on errors. To add it by hand, put this in `~/.claude/settings.json`:
+The SessionStart hook (`scripts/hooks/session-start.sh`) runs when a Claude Code session starts. In a project folder it prints the project's status, open tasks, recent timeline and mentions in other projects; anywhere else it prints the brief. It is read-only and silent on errors.
+
+The Stop hook (`scripts/hooks/session-stop.sh`) runs in the background after every Claude turn and saves one row per session in the `sessions` table: Claude's last reply, the branch, uncommitted files and unpushed commits. It skips folders in `exclude` and cockpit's own `/sync` and `/backfill` runs, and never fails a session.
+
+To add both by hand, put this in `~/.claude/settings.json`:
 
 ```json
-"hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": "/absolute/path/to/cockpit/scripts/hooks/session-start.sh", "timeout": 10 }] }] }
+"hooks": {
+  "SessionStart": [{ "hooks": [{ "type": "command", "command": "/absolute/path/to/cockpit/scripts/hooks/session-start.sh", "timeout": 10 }] }],
+  "Stop": [{ "hooks": [{ "type": "command", "command": "/absolute/path/to/cockpit/scripts/hooks/session-stop.sh", "async": true, "timeout": 30 }] }]
+}
 ```
 
 ## The app

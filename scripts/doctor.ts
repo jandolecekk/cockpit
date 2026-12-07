@@ -78,10 +78,15 @@ let settings: any = {};
 try {
   settings = JSON.parse(fs.readFileSync(path.join(HOME, ".claude", "settings.json"), "utf8"));
 } catch {}
-const hooks = JSON.stringify(settings.hooks?.SessionStart ?? []);
-if (!hooks.includes("session-start.sh")) note("SessionStart hook not installed", "npm run setup, step 4");
-else if (!hooks.includes(path.join(REPO, "scripts"))) fail("SessionStart hook points to another folder", "fix the path in ~/.claude/settings.json");
-else pass("SessionStart hook installed");
+for (const [event, file, what] of [
+  ["SessionStart", "session-start.sh", "each session starts with the project's status"],
+  ["Stop", "session-stop.sh", "where you left off is saved when Claude stops"],
+] as const) {
+  const hooks = JSON.stringify(settings.hooks?.[event] ?? []);
+  if (!hooks.includes(file)) note(`${event} hook not installed (${what})`, "npm run setup, step 4");
+  else if (!hooks.includes(path.join(REPO, "scripts"))) fail(`${event} hook points to another folder`, "fix the path in ~/.claude/settings.json");
+  else pass(`${event} hook installed`);
+}
 
 try {
   const res = await fetch("http://127.0.0.1:3333/", { signal: AbortSignal.timeout(3000) });
