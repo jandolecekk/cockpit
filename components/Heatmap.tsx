@@ -7,11 +7,12 @@ import { useI18n } from "./I18n";
 
 export type HeatDay = { date: string; context: number; done: number };
 
-// GitHub's contribution graph geometry: 11px squares, 3px apart.
-const CELL = 11;
-const STEP = 14;
+// Small 10px squares, 2px apart, drawn at 1:1 so the 11px labels stay at the type floor.
+const CELL = 10;
+const STEP = 12;
 const LEFT = 30;
 const TOP = 18;
+const LABEL = 11;
 const LEVELS = [0, 1, 2, 3, 4] as const;
 const heat = (l: number) => `var(--heat-${l})`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -73,7 +74,7 @@ export function Heatmap({ days, hrefBase, hash = "", label }: { days: HeatDay[];
     <div className="flex flex-col gap-2">
       <div
         className="relative w-full rounded-md"
-        style={{ maxWidth: Math.round(W * 1.3) }}
+        style={{ maxWidth: W }}
         tabIndex={0}
         role="group"
         aria-label={label}
@@ -86,13 +87,13 @@ export function Heatmap({ days, hrefBase, hash = "", label }: { days: HeatDay[];
             // A month that starts in the last columns would run past the right edge: end it there instead.
             const atEnd = weeks - m.col < 3;
             return (
-              <text key={m.col} x={atEnd ? W : LEFT + m.col * STEP} y={10} textAnchor={atEnd ? "end" : "start"} className="fill-ink-3" fontSize={9}>
+              <text key={m.col} x={atEnd ? W : LEFT + m.col * STEP} y={11} textAnchor={atEnd ? "end" : "start"} className="fill-ink-3" fontSize={LABEL}>
                 {m.text}
               </text>
             );
           })}
           {[0, 2, 4].map((r) => (
-            <text key={r} x={0} y={TOP + r * STEP + CELL - 2} className="fill-ink-3" fontSize={9}>
+            <text key={r} x={0} y={TOP + r * STEP + CELL - 1} className="fill-ink-3" fontSize={LABEL}>
               {weekday(r)}
             </text>
           ))}
@@ -141,10 +142,10 @@ export function Heatmap({ days, hrefBase, hash = "", label }: { days: HeatDay[];
           {a ? describe(a) : ""}
         </span>
       </div>
-      <div className="flex items-center justify-end gap-1 text-[12px] text-ink-3" style={{ maxWidth: Math.round(W * 1.3) }}>
+      <div className="flex items-center justify-end gap-1 text-[11px] leading-[14px] text-ink-3" style={{ maxWidth: W }}>
         <span className="mr-1">{t("heatLess")}</span>
         {LEVELS.map((l) => (
-          <span key={l} aria-hidden className="size-[11px] rounded-[2px] outline outline-1 -outline-offset-1 outline-[var(--heat-edge)]" style={{ background: heat(l) }} />
+          <span key={l} aria-hidden className="size-[10px] rounded-[2px] outline outline-1 -outline-offset-1 outline-[var(--heat-edge)]" style={{ background: heat(l) }} />
         ))}
         <span className="ml-1">{t("heatMore")}</span>
       </div>

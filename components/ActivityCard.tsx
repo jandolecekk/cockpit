@@ -23,25 +23,22 @@ export function ActivityCard({ project, className }: { project?: string; classNa
 
   return (
     <Card title={t("activity")} action={<span className="text-[12px] text-ink-3">{t("lastWeeks")}</span>} className={className}>
-      <div className="flex flex-col gap-4 py-2 md:flex-row md:items-start md:gap-8">
-        <div className="min-w-0 flex-1">
-          <Heatmap
-            days={days}
-            hrefBase="/review?w="
-            hash={project ? `#p-${project}` : ""}
-            label={`${t("activity")}, ${t("lastWeeks").toLowerCase()}. ${t("heatHint")}`}
-          />
-        </div>
-        <dl className="grid shrink-0 grid-cols-3 gap-4 md:w-36 md:grid-cols-1 md:gap-3 md:border-l md:border-line md:pl-6">
-          {stats.map((s) => (
-            <div key={s.label} className="flex flex-col">
-              <dt className="order-2 text-[12px] text-ink-3">{s.label}</dt>
-              <dd className="order-1 text-[20px] leading-7 font-semibold">{s.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      <p className="pb-1 text-[12px] text-ink-3">{t("heatHint")}</p>
+      {/* Stats as a quiet row of label / value pairs above the map. */}
+      <dl className="flex flex-wrap gap-x-5 gap-y-1 pb-3 text-[13px] leading-[18px]">
+        {stats.map((s) => (
+          <div key={s.label} className="flex items-baseline gap-1.5">
+            <dt className="text-ink-3">{s.label}</dt>
+            <dd className="font-semibold text-ink tabular-nums">{s.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Heatmap
+        days={days}
+        hrefBase="/review?w="
+        hash={project ? `#p-${project}` : ""}
+        label={`${t("activity")}, ${t("lastWeeks").toLowerCase()}. ${t("heatHint")}`}
+      />
+      <p className="pt-2 text-[12px] leading-4 text-ink-3">{t("heatHint")}</p>
     </Card>
   );
 }

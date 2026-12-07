@@ -22,7 +22,7 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** A shell command in a small monospace box, copied with one click (e.g. to resume a Claude Code session). */
+/** A shell command as a small secondary button, copied with one click (e.g. to resume a Claude Code session). */
 export function CopyCommand({ command, label, copied: copiedLabel, className }: { command: string; label: string; copied: string; className?: string }) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -36,7 +36,7 @@ export function CopyCommand({ command, label, copied: copiedLabel, className }: 
         onFocus={(e) => e.currentTarget.select()}
         onBlur={() => setFailed(false)}
         aria-label={label}
-        className={clsx("w-full max-w-md rounded-md border border-accent bg-panel-2 px-2 py-0.5 font-mono text-[11.5px] text-ink outline-none", className)}
+        className={clsx("h-6 w-full max-w-md rounded-md bg-panel px-2 font-mono text-[12px] text-ink ring-2 ring-accent/50 outline-none ring-inset", className)}
       />
     );
   return (
@@ -52,7 +52,7 @@ export function CopyCommand({ command, label, copied: copiedLabel, className }: 
         setTimeout(() => setCopied(false), 1500);
       }}
       className={clsx(
-        "inline-flex max-w-full items-center gap-1.5 rounded-md border border-line bg-panel-2 px-2 py-0.5 text-[11.5px] text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink",
+        "inline-flex h-6 max-w-full items-center gap-1.5 rounded-md bg-panel px-2 text-[12px] font-medium text-ink-2 shadow-btn ring-1 ring-line-strong/60 transition-colors ring-inset hover:bg-panel-3 hover:text-ink pointer-coarse:h-9 pointer-coarse:px-3",
         className,
       )}
     >
