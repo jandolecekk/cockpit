@@ -47,14 +47,15 @@ function dockBrowser(): string {
   }
 }
 
-function deliver(note: Note): boolean {
+/** timeoutMs: how long the helper may take; the first one waits for the user to answer macOS's permission question. */
+function deliver(note: Note, timeoutMs = 20_000): boolean {
   const url = notifyConfig().url.replace(/\/$/, "") + note.path;
   if (fs.existsSync(HELPER)) {
     const argv = ["--title", note.title, "--body", note.body, "--url", url, "--group", note.kind];
     if (note.subtitle) argv.push("--subtitle", note.subtitle);
     const browser = dockBrowser();
     if (browser) argv.push("--browser", browser);
-    const r = spawnSync(HELPER, argv, { encoding: "utf8", timeout: 20_000 });
+    const r = spawnSync(HELPER, argv, { encoding: "utf8", timeout: timeoutMs });
     if (r.status === 0) return true;
     console.error(`helper failed (${r.status}): ${(r.stderr || r.error?.message || "").trim()}; falling back to osascript`);
   }
@@ -86,7 +87,8 @@ if (process.platform !== "darwin" && !flag("dry-run")) {
 }
 
 if (flag("test")) {
-  const ok = deliver({ kind: "tasks", title: "Cockpit", subtitle: "Test", body: "Notifications work.", path: "/" });
+  // Time to answer macOS's "allow notifications?" question, which the first notification brings up.
+  const ok = deliver({ kind: "tasks", title: "Cockpit", subtitle: "Test", body: "Notifications work.", path: "/" }, 120_000);
   process.exit(ok ? 0 : 1);
 }
 

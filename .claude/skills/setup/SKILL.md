@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up cockpit for the user end to end - clone the repo if needed, check Node and Claude Code, ask a few questions, run npm run setup, check connectors, run the first /sync, offer a backfill and schedule the morning sync. The user only answers and approves. Use when the user says /setup, "set up cockpit", "nastav mi cockpit", or pastes the cockpit repo link and asks to install it.
+description: Set up cockpit for the user end to end - clone the repo if needed, check Node and Claude Code, ask a few questions, run npm run setup, turn on notifications, check connectors, run the first /sync, offer a backfill and schedule the morning sync. The user only answers and approves. Use when the user says /setup, "set up cockpit", "nastav mi cockpit", or pastes the cockpit repo link and asks to install it.
 ---
 
 # Set up cockpit
@@ -27,7 +27,8 @@ You install cockpit for the user so they only answer questions and approve steps
 Run and report in one short list:
 - `node -v`: must be 22.18 or newer. If it is missing or older, offer the fix that fits their machine (`nvm install 22` if `~/.nvm` exists, else `brew install node` on macOS if Homebrew exists, else the download page https://nodejs.org). Install only after they say yes. Continue only with a good Node.
 - `git --version` and `claude --version` (or `command -v claude`). Without Claude Code, the MCP, hook and sync steps are skipped; say so.
-- `uname`: macOS gets the always-on app and Dock icon; elsewhere the app runs with `npm run build && npm start`.
+- `uname`: macOS gets the always-on app, the Dock icon and notifications; elsewhere the app runs with `npm run build && npm start`.
+- macOS: `xcode-select -p` tells whether Xcode Command Line Tools are there. Notifications need them for the cockpit icon and for a click to open the cockpit; without them they still come, plainer. Mention it only if they turn notifications on, and offer `xcode-select --install` (it opens Apple's installer, the user clicks through it).
 - **An existing cockpit**: check for a user-scope `cockpit` MCP server in `~/.claude.json`, a `session-start.sh` SessionStart hook or `session-stop.sh` Stop hook in `~/.claude/settings.json`, and (macOS) a running app: `launchctl print gui/$(id -u)/local.cockpit.app` shows its `working directory`. If any of them belongs to another folder, say so and ask: update that install instead (stop here and run `npm run update` in that folder), or install this one side by side with MCP, hook and app turned off. Never remove or repoint the other install's MCP server, hook or app unless they explicitly ask.
 
 ## 2. Ask the questions (one message)
@@ -41,6 +42,7 @@ Detect first, then ask, showing your guesses as defaults:
   - MCP server for every Claude Code session
   - SessionStart and Stop hooks (each session starts with the project's status; where you left off is saved when Claude stops)
   - Always-on app at http://localhost:3333 (macOS)
+  - Notifications (macOS): a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review; quiet from 20:00 to 7:00
   - Morning sync every weekday
   - Git guard (only if they plan to change cockpit's code and push it)
 
@@ -48,12 +50,14 @@ Detect first, then ask, showing your guesses as defaults:
 
 ```bash
 cd <repo> && npm install --no-audit --no-fund
-cd <repo> && npm run setup -- --yes --name "<name>" --lang <en|cs> --root "<projects folder>" [--exclude "<folder>,<folder>"] [--no-mcp] [--no-hook] [--no-app] [--no-guard]
+cd <repo> && npm run setup -- --yes --name "<name>" --lang <en|cs> --root "<projects folder>" [--exclude "<folder>,<folder>"] [--no-mcp] [--no-hook] [--no-app] [--no-notify] [--no-guard]
 ```
 
-Add a `--no-…` flag for every part they turned off. `--yes` accepts the defaults for everything else; the installer itself never overwrites an existing `cockpit.config.json` and skips what is already in place. Folders to keep out go in `--exclude` as folder names, not paths, so they are never turned into projects. If `cockpit.config.json` already existed, add them to its `"exclude"` list instead, before anything else runs.
+Add a `--no-…` flag for every part they turned off. `--yes` turns on everything without a flag, notifications and the git guard included, so never leave out `--no-notify` or `--no-guard` for a part they did not choose. `--yes` accepts the defaults for everything else; the installer itself never overwrites an existing `cockpit.config.json` and skips what is already in place. Folders to keep out go in `--exclude` as folder names, not paths, so they are never turned into projects. If `cockpit.config.json` already existed, add them to its `"exclude"` list instead, before anything else runs.
 
 Then run `cd <repo> && npm run doctor` and show its result. Fix what it reports, with their OK, except anything that belongs to another cockpit install (step 1): doctor checks the user-wide MCP server, hook and port 3333, whichever folder they belong to.
+
+If notifications are on: run `cd <repo> && npm run notify -- --test` (give the command a 3-minute timeout). macOS then asks whether **Cockpit** may send notifications: tell them to click **Allow** within 2 minutes, while the test waits (if they miss it: System Settings → Notifications → Cockpit → Allow notifications, then run the test again). If the test prints `notifications are not allowed for Cockpit`, that setting is still off. Times, quiet hours and each kind are in `cockpit.config.json` → `"notifications"` (README, Notifications); `npm run notify:uninstall` turns them off.
 
 If they want a Dock icon on macOS: `cd <repo> && npm run app:dock` (Google Chrome by default; pass another Chromium browser name after `--`), or tell them to open http://localhost:3333 in Safari and use **File → Add to Dock**.
 
@@ -103,6 +107,6 @@ Rules:
 ## 8. Wrap up
 
 End with a short summary:
-- what is installed (config, projects found, MCP, hook, app, guard, morning sync) and what was skipped,
+- what is installed (config, projects found, MCP, hook, app, notifications, guard, morning sync) and what was skipped,
 - where things are: the app at http://localhost:3333, data in `<repo>/data/` (private, git-ignored), settings in `<repo>/cockpit.config.json`,
 - three things to try: open the app and triage **New from Claude**; in any Claude Code session ask "what's on today?"; run `npm run doctor` if something looks off.

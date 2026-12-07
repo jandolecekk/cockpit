@@ -21,7 +21,7 @@ Set up cockpit for me: clone https://github.com/jandolecekk/cockpit and follow i
 Claude does the rest and asks before each step:
 - clones the repo and checks Node and Claude Code,
 - asks for your name, language, projects folder and which parts to turn on,
-- runs the installer and `npm run doctor`, and tells you which connectors to add,
+- runs the installer and `npm run doctor`, shows a test notification and tells you which connectors to add,
 - runs the first `/sync`, offers to import the last 30 days, and schedules the morning sync.
 
 Already cloned? Open Claude Code in the folder and type `/setup`.
@@ -41,6 +41,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **Timeline**: every context item with its source.
 - **MCP server** with 18 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
+- **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync and the Friday weekly review. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
 - English and Czech UI.
 
@@ -76,6 +77,7 @@ Claude may create tasks, but you decide which ones stay. New tasks show up under
 - **macOS** for the always-on app and the Dock icon. Linux works too, but there you start the app yourself (`npm run build && npm start`).
 - **[Node.js](https://nodejs.org) 22.18 or newer.** cockpit uses the built-in `node:sqlite` and runs `.ts` files directly.
 - **[Claude Code](https://claude.com/claude-code)** with a Claude plan.
+- **Optional, macOS: Xcode Command Line Tools** (`xcode-select --install`) for notifications with the cockpit's icon that open the cockpit on a click. Without them notifications still come, plainer.
 - **Your projects as folders under one root**, for example `~/projects/website` and `~/projects/api`. Claude Code sessions and git commits in those folders are mapped to projects.
 
 ## Quick start (by hand)
@@ -93,6 +95,8 @@ npm run setup
 3. Registers the MCP server for your user (`claude mcp add --scope user cockpit ...`).
 4. Adds the SessionStart and Stop hooks to `~/.claude/settings.json`, keeping a backup of the old file.
 5. On macOS, builds the app and installs it as a launchd agent on http://localhost:3333.
+6. Turns on the git guard for this clone, which keeps names, home paths and secrets out of commits (only matters if you change cockpit's code).
+7. On macOS, turns on notifications (see [Notifications](#notifications)). macOS asks once whether Cockpit may send them: allow it.
 
 Every step skips what is already in place, so setup is safe to run again. `npm run doctor` checks the whole setup and tells you how to fix anything that is missing.
 
