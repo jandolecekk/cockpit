@@ -8,13 +8,16 @@ export type CockpitConfig = {
   exclude: string[];
   timezone: string;
   language: string;
+  /** Extra tools the headless /sync and /backfill runs may use (e.g. another meeting connector). */
+  syncTools: string[];
 };
 
 const DEFAULTS: CockpitConfig = {
   userName: "there",
   language: "en",
-  projectsRoot: "~/Claude",
+  projectsRoot: "~/projects",
   exclude: [],
+  syncTools: [],
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 };
 

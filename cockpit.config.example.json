@@ -1,7 +1,7 @@
 {
-  "userName": "Your first name",
+  "userName": "Alex",
   "language": "en",
-  "projectsRoot": "~/Claude",
+  "projectsRoot": "~/projects",
   "exclude": [],
-  "timezone": "Europe/Prague"
+  "syncTools": []
 }
