@@ -41,7 +41,7 @@ Skipped because the license isn't MIT: vibe-kanban (Apache-2.0), claude-task-mas
 - **Fixed sections**: Focus (top 3, each with a reason) · Urgent (when / source / next step) · Projects (on_track / at_risk / blocked) · Coming up (`prep_needed`) · Waiting on · **Source issues** (sources that failed; never guess). Sources: [mimurchison gm.md](https://github.com/mimurchison/claude-chief-of-staff/blob/HEAD/commands/gm.md), [COS_PM engine.py](https://github.com/Yutika-agarwal/COS_PM/blob/HEAD/cos/engine.py).
 - **Re-entry mode**: if the last sync is 3+ days old, write a shorter brief that leads with "where you left off". Never lead with guilt. Source: jdpolasky.
 - **Snapshot with a delta** ("since last sync: N done, M new"), plus one Focus field the user owns that a sync never overwrites. Source: [myna daily-brief](https://github.com/agentflock/myna/blob/HEAD/skills/daily-brief/SKILL.md).
-- **Risk:** ceaksan cut his brief because nobody read it. The brief should drive the Today page, not be a document of its own.
+- **Risk:** ceaksan cut the brief because nobody read it. The brief should drive the Today page, not be a document of its own.
 
 ### D. MCP server design
 - **Workflow guides as MCP resources** (`cockpit://guide/sync`, `.../task-creation`), plus a short `instructions` string and a fallback tool for clients without resources. Then the rules live in one place instead of being copied into every skill. Source: [Backlog.md workflow-guides.ts](https://github.com/MrLesk/Backlog.md/blob/HEAD/src/mcp/workflow-guides.ts), [task-creation.md](https://github.com/MrLesk/Backlog.md/blob/HEAD/src/guidelines/mcp/task-creation.md) (search first; assume whoever creates the task won't do it).
@@ -78,7 +78,7 @@ Each idea is to be checked against the current `lib/db.ts`, `mcp/` and `scripts/
 
 References: screenshots and markup from the repos above, plus [joseamijares/daybook](https://github.com/joseamijares/daybook) (MIT, an agent-friendly daily planner with MCP) and [haydenull/logseq-plugin-agenda](https://github.com/haydenull/logseq-plugin-agenda) (dashboard). Local copies of the screenshots were in this session's scratchpad (not kept).
 
-**The premise:** the user controls cockpit mostly through MCP from Claude. The UI is not where he types things in. It is where he **checks and triages** what Claude did, and **sees the state at a glance**. So the page should follow the order of the morning:
+**The premise:** the user controls cockpit mostly through MCP from Claude. The UI is not where they type things in. It is where they **check and triage** what Claude did, and **see the state at a glance**. So the page should follow the order of the morning:
 
 1. **Header: date, today's focus, sync state.** Instead of a greeting, one line of focus (the brief's lead). Then the sync state with a dot: "sync 1 h ago · 14 new · Slack failed", following the COS_PM header.
 2. **Triage first: "New from Claude (N)".** Today it sits below the brief, usually below the fold. Short rows, each showing *why* Claude created the task (source) and buttons Keep / Tomorrow / Drop. Daybook's plan view and myna's review queue do this. Keyboard `j/k`, `y/t/d`. The section disappears once N = 0.

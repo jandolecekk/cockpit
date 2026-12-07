@@ -9,7 +9,7 @@ A small local app, "my work manager", that Claude fills with context every morni
   ┌───────────────────────────────────────────────┐
   │ 1. local collector (read-only)                 │
   │    ~/.claude/projects/*.jsonl, history.jsonl,   │
-  │    ~/Claude/*/CLAUDE.md, git log                │
+  │    <projects>/*/CLAUDE.md, git log              │
   │ 2. connectors: calendar, meetings (Fyxer /      │
   │    Claude Meetings), Slack mentions + DMs       │
   │ 3. Claude summarises → calls MCP tools          │
@@ -27,7 +27,7 @@ A small local app, "my work manager", that Claude fills with context every morni
 
 Three parts, one repo, one database:
 1. **App**: Next.js + Tailwind. Pages: Today, Tasks (kanban), Projects, Timeline.
-2. **MCP server**: Claude's interface to the same data. Any session can say "add a task", "what's the status of website", "mark it done".
+2. **MCP server**: Claude's interface to the same data. Any session can say "add a task", "what's the status of the website project", "mark it done".
 3. **`/sync` skill + schedule**: the daily push of context. Claude reads the sources, writes into the app through MCP.
 
 ## Data model (SQLite via the built-in `node:sqlite`, no native deps; portable to Supabase/Postgres later)
@@ -59,7 +59,7 @@ Every record carries `source_ref` (session id, meeting id, Slack link). No sourc
 
 ## POC scope (1–2 sessions of work)
 
-1. Next.js app + SQLite schema + seed from current projects (`~/Claude/*`).
+1. Next.js app + SQLite schema + seed from current projects (one per folder in the projects root).
 2. MCP server with the tools above, registered in Claude Code.
 3. Collector `scripts/collect.ts`: sessions since the last sync → per-project digest (read-only, prompts + last assistant messages, no tool output).
 4. `/sync` skill: collector + calendar + meetings + Slack → MCP.
