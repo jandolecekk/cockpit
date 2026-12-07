@@ -19,7 +19,7 @@ You install cockpit for the user so they only answer questions and approve steps
 - If the current folder is already a cockpit clone (it has `scripts/setup.ts` and `mcp/server.ts`), use it.
 - Otherwise ask where to put it (default `~/cockpit`) and clone it there:
   `git clone https://github.com/jandolecekk/cockpit.git <folder>`
-  If the folder exists and is a cockpit clone, run `git pull` there instead.
+  If the folder exists and is a cockpit clone, run `cd <folder> && npm run update` there instead (it pulls, rebuilds and runs the doctor).
 - From here on, run every command from the repo root (`cd <repo> && ...`). Call it `<repo>` below and always use its absolute path.
 
 ## 1. Check the basics
@@ -28,7 +28,7 @@ Run and report in one short list:
 - `node -v`: must be 22.18 or newer. If it is missing or older, offer the fix that fits their machine (`nvm install 22` if `~/.nvm` exists, else `brew install node` on macOS if Homebrew exists, else the download page https://nodejs.org). Install only after they say yes. Continue only with a good Node.
 - `git --version` and `claude --version` (or `command -v claude`). Without Claude Code, the MCP, hook and sync steps are skipped; say so.
 - `uname`: macOS gets the always-on app and Dock icon; elsewhere the app runs with `npm run build && npm start`.
-- **An existing cockpit**: check for a user-scope `cockpit` MCP server in `~/.claude.json`, a `session-start.sh` SessionStart hook in `~/.claude/settings.json`, and (macOS) a running app: `launchctl print gui/$(id -u)/local.cockpit.app` shows its `working directory`. If any of them belongs to another folder, say so and ask: update that install instead (stop here and work there), or install this one side by side with MCP, hook and app turned off. Never remove or repoint the other install's MCP server, hook or app unless they explicitly ask.
+- **An existing cockpit**: check for a user-scope `cockpit` MCP server in `~/.claude.json`, a `session-start.sh` SessionStart hook in `~/.claude/settings.json`, and (macOS) a running app: `launchctl print gui/$(id -u)/local.cockpit.app` shows its `working directory`. If any of them belongs to another folder, say so and ask: update that install instead (stop here and run `npm run update` in that folder), or install this one side by side with MCP, hook and app turned off. Never remove or repoint the other install's MCP server, hook or app unless they explicitly ask.
 
 ## 2. Ask the questions (one message)
 
