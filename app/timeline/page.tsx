@@ -69,7 +69,7 @@ export default async function TimelinePage({
         </div>
       </header>
       <Card>
-        {items.length ? <ContextFeed items={items} projectNames={names} entities={entitiesForContext(items.map((i) => i.id))} /> : <Empty>{t("nothing")}</Empty>}
+        {items.length ? <ContextFeed items={items} projectNames={names} entities={entitiesForContext(items.map((i) => i.id))} /> : <Empty>{q || kind || project ? t("nothing") : t("noContext")}</Empty>}
       </Card>
     </div>
   );
