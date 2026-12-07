@@ -95,6 +95,16 @@ try {
   note("app is not running on :3333", process.platform === "darwin" ? "npm run app:install (or npm run dev for :3334)" : "npm run build && npm start");
 }
 
+if (process.platform === "darwin") {
+  const { notifyConfig } = await import("../lib/config.ts");
+  const agent = spawnSync("launchctl", ["print", `gui/${process.getuid?.()}/local.cockpit.notify`], { encoding: "utf8" }).status === 0;
+  const helper = fs.existsSync(path.join(HOME, "Applications", "Cockpit Notifier.app", "Contents", "MacOS", "cockpit-notifier"));
+  if (!notifyConfig().enabled) note("notifications are off", "npm run notify:install");
+  else if (!agent) fail("notifications are on, but their launchd agent is not running", "npm run notify:install");
+  else if (!helper) note("notifications come through osascript, without the cockpit icon", "xcode-select --install, then npm run notify:install");
+  else pass("notifications on (npm run notify -- --test shows one)");
+}
+
 const git = (...a: string[]) => spawnSync("git", a, { cwd: REPO, encoding: "utf8" });
 if (git("rev-parse", "--git-dir").status === 0) {
   const hooksPath = git("config", "--get", "core.hooksPath").stdout.trim();

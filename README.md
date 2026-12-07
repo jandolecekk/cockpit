@@ -161,6 +161,29 @@ To add both by hand, put this in `~/.claude/settings.json`:
 - **Dock icon:** `npm run app:dock -- "<browser>"` opens the cockpit in its own window of a Chromium browser (Google Chrome by default). Or open http://localhost:3333 in Safari and choose **File → Add to Dock**.
 - **After pulling changes:** `npm run app:update` rebuilds and restarts the app. Its log is `logs/app.log`.
 
+## Notifications
+
+`npm run notify:install` (setup step 7 on macOS) turns on macOS notifications. A launchd agent, `~/Library/LaunchAgents/local.cockpit.notify.plist`, runs `scripts/notify.ts` every 2 minutes. It shows what is new since the last run and records what it showed, so nothing comes twice. On the first run it starts from that moment and never replays the backlog.
+
+| Kind | When | Click opens |
+|---|---|---|
+| Sync done | a `/sync` finished: new tasks to triage, tasks it closed, the brief | Today |
+| New task from Claude | Claude added tasks outside a sync, one notification per burst (it waits until Claude has been quiet for 3 minutes) | the task, or Today |
+| Claude closed a task | Claude closed tasks with evidence outside a sync, with the evidence | the task, or Today |
+| Morning summary | `morningAt`: due today and overdue, new to triage, meetings | Today |
+| Follow-ups | with the morning summary: waiting tasks whose follow-up date has come | the task, or Today |
+| Now due today | Claude's tasks that became due today after the morning summary | the task, or Today |
+| Afternoon | `afternoonAt`: what is still due today | Today |
+| Sync missing | `syncCheckAt` on working days, when the morning `/sync` has not run | Today |
+| Weekly review | `weeklyReviewAt` on Fridays: done, added and open this week | Week |
+
+Tasks you add yourself never notify. Nothing shows in the quiet hours; event notifications held there come when they end. A scheduled one still comes up to 3 hours late when the Mac was asleep, otherwise it is skipped for that day.
+
+The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifier.app`, a small helper that `notify:install` builds from [`scripts/app/notifier/main.swift`](scripts/app/notifier/main.swift). It shows them under the cockpit's name and icon, and a click opens the cockpit in the browser of the Dock icon (or the default browser). macOS asks once whether Cockpit may show notifications; change it later in System Settings → Notifications → Cockpit. Building it needs Xcode Command Line Tools (`xcode-select --install`); without them notifications come through `osascript`, without the icon and without opening anything on a click.
+
+- `npm run notify -- --test` shows a test notification, `--samples` one of every kind, `--dry-run` prints what is due now.
+- `npm run notify:uninstall` turns them off and removes the agent and the helper. The log is `logs/notify.log`.
+
 ## Configuration
 
 `cockpit.config.json` is git-ignored; [`cockpit.config.example.json`](cockpit.config.example.json) shows the format.
@@ -174,6 +197,15 @@ To add both by hand, put this in `~/.claude/settings.json`:
 | `timezone` | system timezone | Used for "today", the calendar and the brief |
 | `backups` | `14` | Daily database backups to keep in `data/backups/`; `0` turns them off |
 | `syncTools` | `[]` | Extra tools for the headless `/sync` and `/backfill` runs, e.g. `"mcp__claude_ai_Granola__list_meetings"` |
+| `notifications.enabled` | `false` | macOS notifications; `npm run notify:install` turns them on (see [Notifications](#notifications)) |
+| `notifications.newTasks` | `true` | Tasks Claude added or closed, and the "sync done" summary |
+| `notifications.morningAt` / `afternoonAt` | `"08:30"` / `"16:00"` | Morning summary with follow-ups, afternoon reminder; `null` turns one off |
+| `notifications.dueChanges` | `true` | Claude's tasks that became due today after the morning summary |
+| `notifications.syncCheckAt` | `"10:00"` | Working days: warns when the morning `/sync` has not run |
+| `notifications.weeklyReviewAt` | `"15:00"` | Fridays: the week in numbers |
+| `notifications.quietHours` | `["20:00", "07:00"]` | Nothing shows in between; `null` for none |
+| `notifications.weekends` | `false` | Scheduled summaries on weekends too |
+| `notifications.url` | `"http://localhost:3333"` | What a click opens |
 | `guard.block` / `guard.allow` | `[]` | Extra terms the git guard blocks, and texts it lets through (see [Before you commit / push](#before-you-commit--push)) |
 
 Environment variables:
@@ -186,7 +218,7 @@ Environment variables:
 | Command | What it does |
 |---|---|
 | `npm run setup` | Guided install, safe to re-run |
-| `npm run doctor` | Checks config, database, backups, MCP, hook, app and git guard |
+| `npm run doctor` | Checks config, database, backups, MCP, hook, app, notifications and git guard |
 | `npm run backup` | Saves today's database backup now and lists the backups |
 | `npm run guard` | Scans every tracked file for names, home paths, e-mails and secrets |
 | `npm run demo` | Sample data on http://localhost:3335 |
@@ -195,6 +227,8 @@ Environment variables:
 | `npm test` | Tests: quick add, task rules, MCP server, collector, guard |
 | `npm run seed` | Adds a project for every new folder in the projects root |
 | `npm run app:install` / `app:update` / `app:uninstall` | Always-on app (macOS) |
+| `npm run notify:install` / `notify:uninstall` | macOS notifications on or off |
+| `npm run notify -- --test` / `--samples` / `--dry-run` | A test notification, one of every kind, or what is due now |
 | `npm run update` | Updates cockpit to the latest version (see [Update](#update)) |
 | `npm run collect -- --since <ISO>` | Prints the local digest that `/sync` reads |
 | `scripts/run_sync.sh` | Headless `/sync` |
@@ -236,6 +270,7 @@ The database as it was before the restore stays in `data/before-restore/`.
 
 ```bash
 npm run app:uninstall                      # stop and remove the launchd agent
+npm run notify:uninstall                   # notifications: agent and helper app
 claude mcp remove --scope user cockpit     # remove the MCP server
 ```
 
