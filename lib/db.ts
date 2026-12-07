@@ -611,6 +611,10 @@ export function findEntity(kind: EntityKind, name: string): Entity | null {
   const exact = db.prepare("SELECT * FROM entities WHERE kind = ? AND slug = ?").get(kind, slug);
   if (exact) return plain<Entity>(exact);
   const all = plainAll<Entity>(db.prepare("SELECT * FROM entities WHERE kind = ?").all(kind));
+  // The slug keeps the name an entity was first saved under ("Anna"); a fuller name given later
+  // ("Anna Novak") only changes `name`, so match the current name too.
+  const byName = all.find((e) => slugify(e.name) === slug);
+  if (byName) return byName;
   const byAlias = all.find((e) => (e.aliases || "").split(",").map((a) => slugify(a)).includes(slug));
   if (byAlias) return byAlias;
   if (kind === "person") {
