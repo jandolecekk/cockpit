@@ -262,6 +262,7 @@ Your cockpit knows the names of the people and projects you work with, and Claud
 On every commit and push it checks added lines, file names and commit messages, and blocks:
 - full names of people and project names from your `data/cockpit.db`, folders in `exclude` and terms in `guard.block` (read at run time, never stored in the repo);
 - home paths such as `/Users/<name>`, e-mail addresses other than noreply or example ones, and secrets (API keys, tokens, private keys);
+- files that hold your own data, whatever their content: anything under `data/`, `private/` or `logs/`, database files (`*.db`, `*.sqlite`), `cockpit.config.json` and `CLAUDE.local.md`;
 - an author or committer e-mail that is not a noreply address. Set yours with `git config user.email <id>+<user>@users.noreply.github.com`.
 
 Single first names are not checked, so made-up examples like Anna or Ben are fine.
@@ -269,7 +270,8 @@ Single first names are not checked, so made-up examples like Anna or Ben are fin
 - **False positive:** add the exact text to [`scripts/git-hooks/allowlist.txt`](scripts/git-hooks/allowlist.txt) if it is generic, or to `guard.allow` in `cockpit.config.json` if it is personal.
 - **Extra terms** (a company or client name): add them to `guard.block` in `cockpit.config.json`.
 - **Work on branches:** `npm run setup -- --protect-main` (or `git config --add cockpit.protectedBranch main`) makes the guard refuse direct pushes to `main`, so changes go through pull requests.
-- **Check the whole tree:** `npm run guard`.
+- **Check the whole tree:** `npm run guard`. **The whole history:** `node scripts/guard.ts history` (noreply e-mails, no private files); CI runs it on every pull request.
+- **Merging on github.com** skips your hooks, and GitHub writes your account's e-mail into the merge commit unless **Keep my email addresses private** is on (GitHub → Settings → Emails). Turn it on before your first merge.
 - **Bypass once**, only when you are sure: `git commit --no-verify` or `git push --no-verify`.
 
 ## License

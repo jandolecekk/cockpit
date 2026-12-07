@@ -3,6 +3,14 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**Fixed**
+- Git guard: files that hold your own data (anything under `data/`, `private/` or `logs/`, database files, `cockpit.config.json`, `CLAUDE.local.md`) are blocked whatever their content, binary files included.
+
+**For contributors**
+- CI checks every commit's author and committer e-mail and file names (`node scripts/guard.ts history`), so merges made on github.com are covered too.
+
 ## 0.2.0 — 2026-12-07
 
 **New**

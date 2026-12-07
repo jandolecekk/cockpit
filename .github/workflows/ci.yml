@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the history check reads every commit
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -26,3 +28,7 @@ jobs:
         run: npm run build
       - name: Secrets and home paths (guard scan)
         run: npm run guard
+      # Commits that never passed the local hooks, such as merges made on github.com. On a pull
+      # request HEAD is GitHub's test merge, so its parents are checked instead.
+      - name: Commit e-mails and private files (guard history)
+        run: node --no-warnings scripts/guard.ts history ${{ github.event_name == 'pull_request' && 'HEAD^@' || 'HEAD' }}
