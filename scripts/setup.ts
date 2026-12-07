@@ -2,7 +2,7 @@
 // and the git guard that keeps personal data out of commits.
 //   npm run setup                 asks before every step
 //   npm run setup -- --yes        accepts the defaults (still never overwrites an existing config)
-// Flags: --name <n> --lang en|cs --root <dir> --no-seed --no-mcp --no-hook --no-app --no-guard --protect-main
+// Flags: --name <n> --lang en|cs --root <dir> --exclude <folder,folder> --no-seed --no-mcp --no-hook --no-app --no-guard --protect-main
 // Every step is safe to re-run: it skips what is already in place.
 import fs from "node:fs";
 import os from "node:os";
@@ -81,7 +81,7 @@ if (fs.existsSync(configFile)) {
   console.log(dim("    One folder per project in this root; Claude Code sessions there are mapped to projects."));
   const projectsRoot = opt("root") ?? (await ask("Projects root:", guessRoot ?? "~/projects"));
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const config = { userName, language: language === "cs" ? "cs" : "en", projectsRoot, exclude: [] as string[], timezone, syncTools: [] as string[] };
+  const config = { userName, language: language === "cs" ? "cs" : "en", projectsRoot, exclude: (opt("exclude") ?? "").split(",").map((x) => x.trim()).filter(Boolean), timezone, syncTools: [] as string[] };
   fs.writeFileSync(configFile, JSON.stringify(config, null, 2) + "\n");
   ok(`written (timezone ${timezone}; add folders to "exclude" to keep them out)`);
 }

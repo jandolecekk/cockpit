@@ -8,6 +8,23 @@ Everything runs on your machine: one SQLite file and a Next.js app on `localhost
 
 ![Today page with demo data](docs/screenshots/today.png)
 
+## Set it up with Claude (easiest)
+
+Paste this into Claude Code, in any folder. It works best in the Code tab of the Claude desktop app, because Claude can create the morning sync there too:
+
+```text
+Set up cockpit for me: clone https://github.com/jandolecekk/cockpit and follow its setup skill (.claude/skills/setup/SKILL.md).
+```
+
+Claude does the rest and asks before each step:
+- clones the repo and checks Node and Claude Code,
+- asks for your name, language, projects folder and which parts to turn on,
+- runs the installer and `npm run doctor`, and tells you which connectors to add,
+- runs the first `/sync`, offers to import the last 30 days, and schedules the morning sync.
+
+Already cloned? Open Claude Code in the folder and type `/setup`.
+
+
 ## What you get
 
 - **Today**:
@@ -58,7 +75,7 @@ Claude may create tasks, but you decide which ones stay. New tasks show up under
 - **[Claude Code](https://claude.com/claude-code)** with a Claude plan.
 - **Your projects as folders under one root**, for example `~/projects/website` and `~/projects/api`. Claude Code sessions and git commits in those folders are mapped to projects.
 
-## Quick start
+## Quick start (by hand)
 
 ```bash
 git clone https://github.com/jandolecekk/cockpit.git
@@ -194,7 +211,7 @@ components/   UI
 lib/          db.ts (schema and data access, shared by the app, the MCP server and the scripts), config, i18n
 mcp/          MCP server (stdio)
 scripts/      setup, doctor, guard, demo, collect (read-only digest), seed, headless runners, hooks/, git-hooks/, app/ (launchd)
-.claude/      /sync and /backfill skills
+.claude/      /setup, /sync and /backfill skills
 docs/         architecture, design notes, prior art, screenshots
 ```
 
