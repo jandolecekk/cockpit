@@ -1,0 +1,167 @@
+// Guided setup: config, projects, Claude Code MCP server, SessionStart hook and the always-on app.
+//   npm run setup                 asks before every step
+//   npm run setup -- --yes        accepts the defaults (still never overwrites an existing config)
+// Flags: --name <n> --lang en|cs --root <dir> --no-seed --no-mcp --no-hook --no-app
+// Every step is safe to re-run: it skips what is already in place.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import readline from "node:readline/promises";
+import { spawnSync } from "node:child_process";
+
+const REPO = path.resolve(import.meta.dirname, "..");
+process.env.COCKPIT_HOME ||= REPO;
+const HOME = os.homedir();
+const args = process.argv.slice(2);
+const flag = (name: string) => args.includes(`--${name}`);
+const opt = (name: string) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const YES = flag("yes") || flag("y");
+
+const bold = (s: string) => `\x1b[1m${s}\x1b[0m`;
+const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
+const ok = (s: string) => console.log(`  \x1b[32m✓\x1b[0m ${s}`);
+const skip = (s: string) => console.log(`  ${dim("–")} ${dim(s)}`);
+const warn = (s: string) => console.log(`  \x1b[33m!\x1b[0m ${s}`);
+const tilde = (p: string) => (p.startsWith(HOME) ? "~" + p.slice(HOME.length) : p);
+
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+async function ask(question: string, def: string): Promise<string> {
+  if (YES) return def;
+  const a = (await rl.question(`  ${question} ${dim(`[${def}]`)} `)).trim();
+  return a || def;
+}
+async function confirm(question: string, def = true): Promise<boolean> {
+  if (YES) return def;
+  const a = (await rl.question(`  ${question} ${dim(def ? "[Y/n]" : "[y/N]")} `)).trim().toLowerCase();
+  return a ? a.startsWith("y") : def;
+}
+function run(cmd: string, argv: string[], opts: { cwd?: string; quiet?: boolean } = {}) {
+  const r = spawnSync(cmd, argv, { cwd: opts.cwd ?? REPO, encoding: "utf8", stdio: opts.quiet ? "pipe" : "inherit" });
+  return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim() };
+}
+function which(bin: string): string | null {
+  const r = spawnSync("sh", ["-c", `command -v ${bin}`], { encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() : null;
+}
+
+console.log(`\n${bold("cockpit setup")}  ${dim(tilde(REPO))}\n`);
+
+// ---------- 0. requirements ----------
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (major < 22 || (major === 22 && minor < 18)) {
+  console.log(`  Node ${process.versions.node} is too old: cockpit needs 22.18+ (built-in node:sqlite and .ts files).`);
+  process.exit(1);
+}
+ok(`Node ${process.versions.node}`);
+if (!fs.existsSync(path.join(REPO, "node_modules", "next"))) {
+  console.log("  Installing dependencies (npm install)...");
+  if (!run("npm", ["install", "--no-audit", "--no-fund"]).ok) process.exit(1);
+}
+ok("dependencies installed");
+const claudeBin = which("claude") ?? (fs.existsSync(path.join(HOME, ".local/bin/claude")) ? path.join(HOME, ".local/bin/claude") : null);
+if (claudeBin) ok(`Claude Code: ${tilde(claudeBin)}`);
+else warn("Claude Code not found on PATH. Install it from https://claude.com/claude-code, then re-run setup for the MCP step.");
+
+// ---------- 1. config ----------
+console.log(`\n${bold("1. Config")}  ${dim("cockpit.config.json, git-ignored")}`);
+const configFile = path.join(REPO, "cockpit.config.json");
+if (fs.existsSync(configFile)) {
+  skip("cockpit.config.json already exists, keeping it");
+} else {
+  const guessName = (os.userInfo().username.split(/[._-]/)[0] || "there").replace(/^./, (c) => c.toUpperCase());
+  const guessRoot = ["~/projects", "~/code", "~/dev", "~/src", "~/Projects", "~/Developer"].find((p) =>
+    fs.existsSync(p.replace("~", HOME)),
+  );
+  const userName = opt("name") ?? (await ask("Your first name (for the greeting):", guessName));
+  const language = opt("lang") ?? (await ask("Language, en or cs:", "en"));
+  console.log(dim("    One folder per project in this root; Claude Code sessions there are mapped to projects."));
+  const projectsRoot = opt("root") ?? (await ask("Projects root:", guessRoot ?? "~/projects"));
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const config = { userName, language: language === "cs" ? "cs" : "en", projectsRoot, exclude: [] as string[], timezone, syncTools: [] as string[] };
+  fs.writeFileSync(configFile, JSON.stringify(config, null, 2) + "\n");
+  ok(`written (timezone ${timezone}; add folders to "exclude" to keep them out)`);
+}
+
+// ---------- 2. projects ----------
+console.log(`\n${bold("2. Projects")}  ${dim("one project per folder in the projects root")}`);
+const { getConfig, expandHome } = await import("../lib/config.ts");
+const root = expandHome(getConfig().projectsRoot);
+if (flag("no-seed")) skip("skipped (--no-seed)");
+else if (!fs.existsSync(root)) warn(`${tilde(root)} does not exist yet; create it or change projectsRoot, then run npm run seed`);
+else if (await confirm(`Create a project for each folder in ${tilde(root)}?`)) {
+  run(process.execPath, ["--no-warnings", "scripts/seed.ts"]);
+} else skip("skipped; run npm run seed later");
+
+// ---------- 3. MCP server ----------
+console.log(`\n${bold("3. Claude Code MCP server")}  ${dim("lets any Claude Code session read and change the cockpit")}`);
+const serverPath = path.join(REPO, "mcp", "server.ts");
+const userMcp = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(HOME, ".claude.json"), "utf8")).mcpServers?.cockpit;
+  } catch {
+    return undefined;
+  }
+})();
+if (flag("no-mcp")) skip("skipped (--no-mcp)");
+else if (!claudeBin) skip("skipped: Claude Code not installed");
+else if (userMcp) {
+  const same = JSON.stringify(userMcp).includes(serverPath);
+  (same ? skip : warn)(
+    same ? "already registered for your user" : `a user-scope "cockpit" server already points elsewhere; remove it with: claude mcp remove --scope user cockpit`,
+  );
+} else if (await confirm("Register the cockpit MCP server for your user (claude mcp add --scope user)?")) {
+  const r = run(claudeBin, ["mcp", "add", "--scope", "user", "cockpit", "--", process.execPath, "--no-warnings", serverPath], { quiet: true });
+  r.ok ? ok("registered: try \"what's on today?\" in any Claude Code session") : warn(`claude mcp add failed: ${r.out}`);
+} else skip("skipped; inside this folder .mcp.json still provides it");
+
+// ---------- 4. SessionStart hook ----------
+console.log(`\n${bold("4. SessionStart hook")}  ${dim("each Claude Code session starts with the project's status and open tasks")}`);
+const hookCmd = path.join(REPO, "scripts", "hooks", "session-start.sh");
+const settingsFile = path.join(HOME, ".claude", "settings.json");
+let settings: any = {};
+let settingsOk = true;
+if (fs.existsSync(settingsFile)) {
+  try {
+    settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+  } catch {
+    settingsOk = false;
+  }
+}
+const hasHook = JSON.stringify(settings.hooks?.SessionStart ?? []).includes("session-start.sh");
+if (flag("no-hook")) skip("skipped (--no-hook)");
+else if (!settingsOk) warn(`${tilde(settingsFile)} is not valid JSON; add the hook by hand (see README)`);
+else if (hasHook) skip("already in ~/.claude/settings.json");
+else if (await confirm(`Add it to ${tilde(settingsFile)}? (a backup is kept next to it)`)) {
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  if (fs.existsSync(settingsFile)) fs.copyFileSync(settingsFile, `${settingsFile}.bak-cockpit`);
+  settings.hooks ??= {};
+  settings.hooks.SessionStart ??= [];
+  settings.hooks.SessionStart.push({ hooks: [{ type: "command", command: hookCmd, timeout: 10 }] });
+  fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + "\n");
+  ok(`added${fs.existsSync(`${settingsFile}.bak-cockpit`) ? ` (backup: ${tilde(settingsFile)}.bak-cockpit)` : ""}`);
+} else skip("skipped");
+
+// ---------- 5. always-on app ----------
+console.log(`\n${bold("5. Always-on app")}  ${dim("http://localhost:3333, starts at login, local only")}`);
+if (flag("no-app")) skip("skipped (--no-app)");
+else if (process.platform !== "darwin") skip("the launchd app is macOS only; run npm run build && npm start (or npm run dev)");
+else if (await confirm("Build and install it as a launchd agent? (takes a minute)")) {
+  run("npm", ["run", "app:install"]);
+} else skip("skipped; npm run dev serves it on http://localhost:3334");
+
+rl.close();
+
+// ---------- next steps ----------
+console.log(`
+${bold("Done.")} Next:
+  1. Open ${bold("http://localhost:3333")} (or ${bold("npm run dev")} → :3334). ${bold("npm run demo")} shows it with sample data.
+  2. Fill it: open Claude Code in ${tilde(REPO)} and run ${bold("/sync")}.
+     For history: ${bold("/backfill")} or ${bold("scripts/run_backfill.sh 30")} (last 30 days).
+  3. Every morning: in the Claude desktop app, Scheduled → New task, folder ${tilde(REPO)},
+     prompt "/sync", weekdays 7:00. Or run ${bold("scripts/run_sync.sh")} from cron/launchd.
+  4. Connect calendar, meetings and Slack in Claude (Settings → Connectors) so /sync can read them.
+  Check everything any time with ${bold("npm run doctor")}.
+`);

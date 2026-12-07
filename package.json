@@ -9,6 +9,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "setup": "node --no-warnings scripts/setup.ts",
     "dev": "next dev -H 127.0.0.1 -p 3334",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3333",
