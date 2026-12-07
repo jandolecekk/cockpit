@@ -1,0 +1,3 @@
+# Exact texts the cockpit guard should let through (case and accents ignored), one per line.
+# This file is public: put only generic terms here. Personal false positives go to
+# "guard": { "allow": [...] } in cockpit.config.json, which is git-ignored.
