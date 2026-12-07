@@ -3,7 +3,7 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
-## Unreleased
+## 0.3.0 — 2026-12-07
 
 **New**
 - Plan your day on Today: tasks without a date are listed by priority and age, and one key (T, S, W) or button plans one for today, tomorrow or by Friday.
