@@ -12,10 +12,13 @@ export function ParsedChips({
   parsed,
   projects,
   className,
+  onAccent = false,
 }: {
   parsed: ParsedTask;
   projects: { slug: string; name: string }[];
   className?: string;
+  /** On a selected (accent-filled) row, as in the command palette. */
+  onAccent?: boolean;
 }) {
   const { t, locale, today } = useI18n();
   const project = projects.find((p) => p.slug === parsed.project);
@@ -25,12 +28,15 @@ export function ParsedChips({
     tomorrow: t("tomorrow"),
   });
   if (!project && !due && !parsed.priority && !parsed.waiting_on) return null;
-  const chip = "inline-flex items-center gap-1 rounded-full border border-line px-2 py-px text-[12px] text-ink-2";
+  const chip = clsx(
+    "inline-flex items-center gap-1 rounded-full px-2 text-[12px] leading-5 font-medium",
+    onAccent ? "bg-accent-ink/20 text-accent-ink" : "bg-ink/[0.06] text-ink-2",
+  );
   return (
     <span className={clsx("flex flex-wrap gap-1.5", className)}>
       {project && (
         <span className={chip}>
-          <span className="size-1.5 rounded-full" style={{ background: projectColor(project.slug) }} />
+          <span className="size-2 rounded-full" style={{ background: projectColor(project.slug) }} />
           {project.name}
         </span>
       )}
@@ -41,7 +47,7 @@ export function ParsedChips({
         </span>
       )}
       {parsed.priority && (
-        <span className={clsx(chip, parsed.priority === 1 && "text-danger")}>
+        <span className={clsx(chip, parsed.priority === 1 && !onAccent && "text-danger")}>
           <Flag className="size-3" />
           {t(parsed.priority === 1 ? "priorityHigh" : parsed.priority === 2 ? "priorityNormal" : "priorityLow")}
         </span>
@@ -85,7 +91,7 @@ export function QuickAdd({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="relative">
-        <Plus className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
+        <Plus className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
         <input
           ref={ref}
           value={value}
@@ -94,7 +100,7 @@ export function QuickAdd({
           placeholder={`${t("addTask")}   ${t("quickAddHint")}`}
           aria-label={t("addTask")}
           aria-busy={pending}
-          className="h-8 w-full rounded-md border border-line bg-panel-2 pr-3 pl-9 text-[14px] text-ink transition-colors placeholder:text-ink-3 focus:bg-panel"
+          className="h-8 w-full rounded-lg bg-panel-2 pr-3 pl-8 text-[14px] text-ink transition-colors placeholder:text-ink-3 hover:bg-panel-3/70 focus:bg-panel pointer-coarse:h-10"
         />
       </div>
       {value && <ParsedChips parsed={parsed} projects={projects} className="pl-1" />}
