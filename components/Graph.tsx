@@ -24,6 +24,59 @@ export type GEdge = { source: string; target: string; weight: number };
 type SimNode = GNode & SimulationNodeDatum & { r: number };
 type SimLink = SimulationLinkDatum<SimNode> & { weight: number };
 
+/** The label as drawn under the node (topics get a #, long names are cut). */
+const labelText = (n: GNode) =>
+  n.kind === "topic" ? `#${n.label}` : n.label.length > 28 ? n.label.slice(0, 27) + "…" : n.label;
+const labelOffset = (n: SimNode) => n.r + (n.kind === "project" ? 16 : 13);
+const labelSize = (n: GNode) => (n.kind === "project" ? 14 : 11);
+
+/** Box around a node and its label, relative to the node's centre (label width estimated from its length). */
+function nodeBox(n: SimNode) {
+  const charW = n.kind === "project" ? 6.6 : 6;
+  const half = Math.max(n.r, (labelText(n).length * charW) / 2) + 4;
+  return { left: -half, right: half, top: -n.r - 3, bottom: labelOffset(n) + labelSize(n) * 0.35 + 3 };
+}
+
+/** Pushes nodes apart until their boxes (circle plus label) no longer overlap, so labels stay readable. */
+function forceLabelBoxes(strength = 0.9) {
+  let nodes: SimNode[] = [];
+  let boxes: ReturnType<typeof nodeBox>[] = [];
+  const force = () => {
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      const ba = boxes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        const bb = boxes[j];
+        const ax = (a.x ?? 0) + (a.vx ?? 0);
+        const ay = (a.y ?? 0) + (a.vy ?? 0);
+        const bx = (b.x ?? 0) + (b.vx ?? 0);
+        const by = (b.y ?? 0) + (b.vy ?? 0);
+        const ox = Math.min(ax + ba.right, bx + bb.right) - Math.max(ax + ba.left, bx + bb.left);
+        if (ox <= 0) continue;
+        const oy = Math.min(ay + ba.bottom, by + bb.bottom) - Math.max(ay + ba.top, by + bb.top);
+        if (oy <= 0) continue;
+        const k = strength * 0.5;
+        // Separate along the axis that needs the smaller move.
+        if (ox < oy) {
+          const d = (ax < bx ? -1 : 1) * ox * k;
+          a.vx = (a.vx ?? 0) + d;
+          b.vx = (b.vx ?? 0) - d;
+        } else {
+          const d = (ay < by ? -1 : 1) * oy * k;
+          a.vy = (a.vy ?? 0) + d;
+          b.vy = (b.vy ?? 0) - d;
+        }
+      }
+    }
+  };
+  force.initialize = (n: SimNode[]) => {
+    nodes = n;
+    boxes = n.map(nodeBox);
+  };
+  return force;
+}
+
 const radius = (n: GNode) =>
   n.kind === "project" ? 14 + Math.sqrt(n.weight) * 3.2 : n.kind === "person" ? 9 + Math.sqrt(n.weight) * 2.2 : 6 + Math.sqrt(n.weight) * 1.8;
 
@@ -102,6 +155,7 @@ export function Graph({
       )
       .force("charge", forceManyBody<SimNode>().strength((d) => (d.kind === "project" ? -1100 : -320)).distanceMax(420))
       .force("collide", forceCollide<SimNode>().radius((d) => d.r + (d.kind === "topic" ? 22 : 16)).strength(0.9))
+      .force("labels", forceLabelBoxes())
       .force("center", forceCenter(0, 0))
       // Gravity keeps small, unconnected clusters (one project, one person) near the middle.
       .force("x", forceX(0).strength(0.045))
@@ -323,11 +377,11 @@ export function Graph({
                   )}
                   {showLabel && (
                     <text
-                      y={n.r + (n.kind === "project" ? 16 : 13)}
+                      y={labelOffset(n)}
                       textAnchor="middle"
                       style={{
                         fill: n.kind === "topic" ? "var(--ink-2)" : "var(--ink)",
-                        fontSize: n.kind === "project" ? 14 : 11,
+                        fontSize: labelSize(n),
                         fontWeight: n.kind === "project" ? 600 : n.kind === "person" ? 500 : 400,
                         fontStretch: n.kind === "project" ? "78%" : undefined,
                         paintOrder: "stroke",
@@ -337,7 +391,7 @@ export function Graph({
                         pointerEvents: "none",
                       }}
                     >
-                      {n.kind === "topic" ? `#${n.label}` : n.label.length > 28 ? n.label.slice(0, 27) + "…" : n.label}
+                      {labelText(n)}
                     </text>
                   )}
                 </g>

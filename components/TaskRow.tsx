@@ -31,7 +31,10 @@ export function TaskRow({
     <li
       data-row={triage ? "" : undefined}
       tabIndex={triage ? -1 : undefined}
-      className="group @container -mx-2 flex min-h-9 items-center gap-2.5 rounded-md px-2 transition-colors outline-none hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:ring-2 focus-visible:ring-accent/60 pointer-coarse:min-h-11"
+      className={clsx(
+        "group @container -mx-2 flex min-h-9 items-center gap-2.5 rounded-md px-2 transition-colors outline-none hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:ring-2 focus-visible:ring-accent/60 pointer-coarse:min-h-11",
+        triage && "flex-wrap",
+      )}
     >
       <form action={toggleDone} className="flex">
         <input type="hidden" name="id" value={task.id} />
@@ -113,7 +116,8 @@ export function TaskRow({
       </TaskOpen>
 
       {triage && (
-        <div className="flex shrink-0 items-center gap-1">
+        // On a narrow row the buttons move under the title, so the title keeps the full width.
+        <div className="flex shrink-0 items-center gap-1 @max-sm:-mt-1.5 @max-sm:basis-full @max-sm:pb-2 @max-sm:pl-[26px]">
           <form action={keepTask}>
             <input type="hidden" name="id" value={task.id} />
             <button data-act="keep" className="inline-flex h-6 items-center rounded-md bg-primary px-2 text-[12px] font-medium text-primary-ink transition hover:brightness-110 pointer-coarse:h-9 pointer-coarse:px-3">
