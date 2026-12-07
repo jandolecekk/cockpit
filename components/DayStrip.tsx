@@ -19,7 +19,7 @@ function nowMinutes(timezone: string) {
 
 /**
  * Today's meetings on a time ruler, like a flight strip: the elapsed part of the day is hatched,
- * a magenta needle marks now. The one memorable element of the design (docs/design.md).
+ * a red line marks now, as in Calendar. The signature element of the design (docs/design.md).
  */
 export function DayStrip({ events, now: serverNow, timezone }: { events: CalEvent[]; now: number; timezone: string }) {
   const { t } = useI18n();
@@ -69,23 +69,23 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
   const nowIn = now >= from && now <= to;
   // The now badge (~40px wide, centred on the needle) hides an hour label it would cover.
   const pxPerMin = Math.max(width, 1) / span;
-  const underBadge = (h: number) => nowIn && h + 6 / pxPerMin < now + 24 / pxPerMin && h + 26 / pxPerMin > now - 24 / pxPerMin;
+  const underBadge = (h: number) => nowIn && Math.abs(h - now) < 36 / pxPerMin;
 
   return (
-    <section aria-label={t("dayPlan")} className="relative overflow-hidden rounded-panel border border-line bg-panel">
-      <div ref={ref} className="relative mx-4 sm:mx-5" style={{ height: 30 + laneCount * 46 + 12 }}>
-        {/* flown part of the day */}
-        {now > from && <div aria-hidden className="flown absolute inset-y-0 left-0" style={{ width: pct(now) }} />}
+    <section aria-label={t("dayPlan")} className="relative overflow-hidden rounded-panel bg-panel-2">
+      <div ref={ref} className="relative mx-3 sm:mx-4" style={{ height: 26 + laneCount * 32 + 8 }}>
+        {/* the part of the day already gone, a shade darker */}
+        {now > from && <div aria-hidden className="flown absolute inset-y-0 -left-4" style={{ width: `calc(${pct(now)} + 1rem)` }} />}
 
         {/* hour ruler */}
         {hours.map((h, i) => (
           <div key={h} aria-hidden className="absolute top-0 bottom-0" style={{ left: pct(h) }}>
-            <div className={clsx("h-full border-l", i % 2 ? "border-line/60" : "border-line")} />
+            <div className="absolute top-6 bottom-0 border-l border-line" />
             <span
               className={clsx(
-                "clock absolute top-2 left-1.5 text-[10.5px] text-ink-3",
+                "clock absolute top-1.5 -translate-x-1/2 text-[11px] text-ink-3",
                 i % 2 === 1 && "max-sm:hidden",
-                (i === hours.length - 1 || underBadge(h)) && "hidden",
+                (i === 0 || i === hours.length - 1 || underBadge(h)) && "hidden",
               )}
             >
               {String(h / 60).padStart(2, "0")}
@@ -93,7 +93,7 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
           </div>
         ))}
 
-        {/* meetings */}
+        {/* meetings: a tinted block with a bar on the leading edge, as in Calendar */}
         <ol>
           {placed.map(({ e, s, end, lane, reserve }) => {
             const past = end <= now;
@@ -102,40 +102,39 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
               <li
                 key={e.id}
                 title={`${fmt(s)}–${fmt(end)} ${e.title}${e.attendees ? `\n${e.attendees}` : ""}`}
-                className="absolute"
-                style={{ left: pct(s), width: `calc(${pct(Math.min(reserve, to))} - ${pct(s)} - 6px)`, top: 30 + lane * 46, height: 40 }}
+                className={clsx(
+                  "absolute flex items-center overflow-hidden rounded-md",
+                  live ? "bg-accent-fill text-accent-ink" : past ? "bg-panel-3/70 text-ink-3" : "bg-accent-soft text-ink",
+                )}
+                style={{ left: pct(s), width: `calc(${pct(Math.min(reserve, to))} - ${pct(s)} - 4px)`, top: 26 + lane * 32, height: 28 }}
               >
-                {/* left tick + true-duration bar along the bottom, like a route segment */}
-                <span aria-hidden className={clsx("absolute top-0 bottom-0 left-0 w-0.5", live ? "bg-accent" : past ? "bg-line-strong" : "bg-ink")} />
+                {/* the true duration, under the label */}
                 <span
                   aria-hidden
-                  className={clsx("absolute bottom-0 left-0 h-1 rounded-r-sm", live ? "bg-accent" : past ? "bg-line-strong" : "bg-ink")}
-                  style={{ width: `max(6px, ${((end - s) / (Math.min(reserve, to) - s)) * 100}%)` }}
+                  className={clsx("absolute inset-y-0 left-0", live ? "bg-white/15" : past ? "bg-ink-3/10" : "bg-accent/12")}
+                  style={{ width: `max(4px, ${((end - s) / (Math.min(reserve, to) - s)) * 100}%)` }}
                 />
-                <span className="absolute top-0 bottom-1 left-0.5 flex max-w-[calc(100%-2px)] min-w-0 flex-col justify-center rounded-r bg-panel pr-2 pl-2">
-                  <span className={clsx("clock truncate text-[10.5px] leading-tight", live ? "font-bold text-accent" : "text-ink-3")}>
-                    {fmt(s)}–{fmt(end)}
-                  </span>
-                  <span className={clsx("truncate text-[12.5px] leading-tight font-medium", past ? "text-ink-2" : "text-ink")}>{e.title}</span>
+                <span aria-hidden className={clsx("absolute inset-y-0 left-0 w-[3px]", live ? "bg-white/70" : past ? "bg-ink-3/50" : "bg-accent")} />
+                <span className="relative flex min-w-0 items-baseline gap-1.5 pr-2 pl-2.5 text-[12px] leading-4">
+                  <span className={clsx("clock shrink-0 text-[11px]", live ? "text-accent-ink/85" : "text-ink-3")}>{fmt(s)}</span>
+                  <span className="truncate font-medium">{e.title}</span>
                 </span>
               </li>
             );
           })}
         </ol>
 
-        {/* now needle */}
+        {/* now: a red line with the time, as in Calendar */}
         {nowIn && (
           <div aria-hidden className="pointer-events-none absolute inset-y-0 z-10" style={{ left: pct(now) }}>
-            <div className="absolute inset-y-0 -left-px w-0.5 bg-accent" />
-            <span className="clock absolute top-1.5 left-0 -translate-x-1/2 rounded bg-accent px-1 py-px text-[10.5px] font-bold text-accent-ink">
+            <div className="absolute top-5 bottom-0 -left-px w-0.5 bg-now" />
+            <span className="clock absolute top-1 left-0 -translate-x-1/2 rounded-full bg-now px-1.5 text-[11px] leading-4 font-semibold text-white">
               {fmt(now)}
             </span>
           </div>
         )}
       </div>
-      {!timed.length && (
-        <p className="absolute right-5 bottom-3 text-[12.5px] text-ink-3">{t("noEvents")}</p>
-      )}
+      {!timed.length && <p className="absolute right-4 bottom-2.5 text-[12px] text-ink-3">{t("noEvents")}</p>}
     </section>
   );
 }

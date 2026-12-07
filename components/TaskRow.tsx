@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { CalendarClock, Check, CheckCheck, Hourglass, StickyNote, X } from "lucide-react";
+import { Check, Hourglass, StickyNote } from "lucide-react";
 import type { Task } from "@/lib/db";
 import { ageLabel, dueLabel } from "@/lib/format";
 import { projectColor } from "@/lib/ui-format";
@@ -31,171 +31,164 @@ export function TaskRow({
   const aged = age ? ageLabel(age === "created" ? task.created_at : task.updated_at, age) : null;
   const done = task.status === "done" || task.status === "dropped";
   const projectName = task.project ? projectNames?.[task.project] || task.project : null;
+  const btn =
+    "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9 pointer-coarse:px-3";
+  const secondary = clsx(btn, "bg-panel text-ink-2 shadow-btn ring-1 ring-line-strong/60 ring-inset hover:bg-panel-3 hover:text-ink");
   return (
     <li
       data-row={keys ? "" : undefined}
       tabIndex={keys ? -1 : undefined}
       className={clsx(
-        "group @container -mx-2 flex min-h-9 items-center gap-2.5 rounded-md px-2 transition-colors outline-none hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:ring-2 focus-visible:ring-accent/60 pointer-coarse:min-h-11",
-        triage && "flex-wrap",
-        plan && "relative pointer-coarse:flex-wrap",
+        "group @container -mx-2 flex items-start gap-3 rounded-lg px-2 transition-colors outline-none hover:bg-panel-2/70 focus-visible:bg-panel-2 focus-visible:ring-2 focus-visible:ring-accent/50",
+        plan && "relative",
       )}
     >
-      <form action={toggleDone} className="flex">
+      <form action={toggleDone} className="flex pt-[11px] pointer-coarse:pt-[13px]">
         <input type="hidden" name="id" value={task.id} />
         <button
           title={done ? t("undo") : t("done")}
           aria-label={`${done ? t("undo") : t("done")}: ${task.title}`}
           className={clsx(
-            "relative grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] transition before:absolute before:-inset-2.5 before:content-[''] pointer-coarse:before:-inset-3.5",
+            "relative grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px] transition before:absolute before:-inset-2.5 before:content-[''] pointer-coarse:before:-inset-3.5",
             done
               ? "border-done bg-done text-white"
               : task.priority === 1
                 ? "border-danger hover:bg-danger-soft"
-                : "border-ink-3/70 hover:border-ok hover:bg-ok-soft",
+                : "border-ink-3/60 hover:border-accent hover:bg-accent-soft",
           )}
         >
-          {done && <Check className="size-2.5" strokeWidth={3.5} />}
+          {done && <Check className="size-3" strokeWidth={3} />}
         </button>
       </form>
 
-      <TaskOpen id={task.id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded py-2">
-        <span className="flex min-w-0 flex-col">
-          <span
-            title={task.title}
-            className={clsx("min-w-0 truncate text-[13.5px]", done ? "text-ink-3 line-through" : "text-ink")}
-          >
-            {task.title}
-          </span>
-          {triage && task.source && (
-            <span title={task.source} className="min-w-0 truncate text-[11.5px] leading-4 text-ink-3">
-              {task.source}
-            </span>
-          )}
-        </span>
-        {task.reviewed === 0 && !triage && (
-          <span title={t("newBadge")} className="size-1.5 shrink-0 rounded-full bg-accent" />
+      {/* Separator under the text only, so it starts after the checkbox (an inset separator). */}
+      <div
+        className={clsx(
+          "flex min-w-0 flex-1 items-center gap-x-3 border-b border-line [li:last-child>&]:border-transparent",
+          triage ? "@max-3xl:flex-wrap" : plan && "pointer-coarse:flex-wrap",
         )}
-        {task.notes && <StickyNote className="size-3 shrink-0 text-ink-3" aria-label={t("notes")} />}
-
-        <span className="ml-auto flex shrink-0 items-center gap-3 pl-2 text-[11.5px] text-ink-3">
-          {task.waiting_on && (
-            <span className="hidden max-w-24 items-center gap-1 truncate @lg:inline-flex">
-              <Hourglass className="size-3 shrink-0" />
-              <span className="truncate">{task.waiting_on}</span>
+      >
+        <TaskOpen id={task.id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded py-2.5">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span title={task.title} className={clsx("min-w-0 truncate text-[14px] leading-5", done ? "text-ink-3 line-through" : "text-ink")}>
+              {task.priority === 1 && !done && (
+                <span className="mr-1.5 font-semibold text-danger" aria-label={t("priorityHigh")}>
+                  !!!
+                </span>
+              )}
+              {task.title}
             </span>
-          )}
-          {showProject && projectName && (
-            <span className="hidden max-w-32 items-center gap-1.5 @md:inline-flex" title={projectName}>
+            {triage && task.source && (
+              <span title={task.source} className="min-w-0 truncate text-[12px] leading-4 text-ink-3">
+                {task.source}
+              </span>
+            )}
+          </span>
+          {task.reviewed === 0 && !triage && <span title={t("newBadge")} className="size-2 shrink-0 rounded-full bg-accent" />}
+          {task.notes && <StickyNote className="size-3.5 shrink-0 text-ink-3" aria-label={t("notes")} />}
+
+          <span className="ml-auto flex shrink-0 items-center gap-3 pl-2 text-[12px] text-ink-3">
+            {task.waiting_on && (
+              <span className="hidden max-w-28 items-center gap-1 truncate @lg:inline-flex">
+                <Hourglass className="size-3 shrink-0" aria-hidden />
+                <span className="truncate">{task.waiting_on}</span>
+              </span>
+            )}
+            {showProject && projectName && (
+              <span className="hidden max-w-36 items-center gap-1.5 @md:inline-flex" title={projectName}>
+                <span className="size-2 shrink-0 rounded-full" style={{ background: projectColor(task.project!) }} />
+                <span className="truncate">{projectName}</span>
+              </span>
+            )}
+            {aged && !done && (
               <span
-                className="size-1.5 shrink-0 rounded-full"
-                style={{ background: projectColor(task.project!) }}
-              />
-              <span className="truncate">{projectName}</span>
-            </span>
-          )}
-          {aged && !done && (
-            <span
-              title={age === "updated" ? `${t("waitingDays")} ${aged.days} d` : undefined}
-              className={clsx(
-                "whitespace-nowrap tabular-nums",
-                aged.tone === "danger" && "font-medium text-danger",
-                aged.tone === "warn" && "text-warn",
-              )}
-            >
-              {aged.text}
-            </span>
-          )}
-          {due && !done && (
-            <span
-              className={clsx(
-                "text-right whitespace-nowrap tabular-nums @md:w-16",
-                due.tone === "danger" && "font-medium text-danger",
-                due.tone === "warn" && "font-medium text-warn",
-              )}
-            >
-              {due.text}
-            </span>
-          )}
-        </span>
-      </TaskOpen>
-
-      {triage && (
-        // On a narrow row the buttons move under the title, so the title keeps the full width.
-        <div className="flex shrink-0 items-center gap-1 @max-sm:-mt-1.5 @max-sm:basis-full @max-sm:pb-2 @max-sm:pl-[26px]">
-          <form action={keepTask}>
-            <input type="hidden" name="id" value={task.id} />
-            <button data-act="keep" className="inline-flex h-6 items-center rounded-md bg-primary px-2 text-[12px] font-medium text-primary-ink transition hover:brightness-110 pointer-coarse:h-9 pointer-coarse:px-3">
-              {t("keep")}
-            </button>
-          </form>
-          <form action={snoozeTask}>
-            <input type="hidden" name="id" value={task.id} />
-            <button
-              data-act="snooze"
-              title={t("snooze")}
-              aria-label={`${t("snooze")}: ${task.title}`}
-              className="grid size-6 place-items-center rounded-md text-ink-3 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:size-9"
-            >
-              <CalendarClock className="size-3.5" />
-            </button>
-          </form>
-          <form action={doneAtTriage}>
-            <input type="hidden" name="id" value={task.id} />
-            <button
-              data-act="done"
-              title={t("alreadyDone")}
-              aria-label={`${t("alreadyDone")}: ${task.title}`}
-              className="grid size-6 place-items-center rounded-md text-ink-3 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:size-9"
-            >
-              <CheckCheck className="size-3.5" />
-            </button>
-          </form>
-          <form action={dropTask}>
-            <input type="hidden" name="id" value={task.id} />
-            <button
-              data-act="drop"
-              title={t("drop")}
-              aria-label={`${t("drop")}: ${task.title}`}
-              className="grid size-6 place-items-center rounded-md text-ink-3 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:size-9"
-            >
-              <X className="size-3.5" />
-            </button>
-          </form>
-        </div>
-      )}
-
-      {plan && (
-        // With a mouse: over the row's right edge on hover or keyboard focus. On touch: always, under the title.
-        <div
-          className={clsx(
-            "flex shrink-0 items-center gap-1",
-            "pointer-coarse:-mt-1.5 pointer-coarse:basis-full pointer-coarse:pb-2 pointer-coarse:pl-[26px]",
-            "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:right-1 pointer-fine:-translate-y-1/2 pointer-fine:rounded-md pointer-fine:bg-panel-2 pointer-fine:pl-3 pointer-fine:opacity-0",
-            "pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 pointer-fine:group-focus:pointer-events-auto pointer-fine:group-focus:opacity-100 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100",
-          )}
-        >
-          {(
-            [
-              ["today", "today", t("planToday")],
-              ["tomorrow", "snooze", t("snooze")],
-              ...(plan.week ? [["week", "week", t("planWeek")]] : []),
-            ] as const
-          ).map(([when, act, label]) => (
-            <form key={when} action={planTask}>
-              <input type="hidden" name="id" value={task.id} />
-              <input type="hidden" name="when" value={when} />
-              <button
-                data-act={act}
-                aria-label={`${label}: ${task.title}`}
-                className="inline-flex h-6 items-center rounded-md border border-line bg-panel px-2 text-[12px] font-medium text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:h-9 pointer-coarse:px-3"
+                title={age === "updated" ? `${t("waitingDays")} ${aged.days} d` : undefined}
+                className={clsx(
+                  "whitespace-nowrap tabular-nums",
+                  aged.tone === "danger" && "font-medium text-danger",
+                  aged.tone === "warn" && "text-warn",
+                )}
               >
-                {label}
+                {aged.text}
+              </span>
+            )}
+            {due && !done && (
+              <span
+                className={clsx(
+                  "text-right whitespace-nowrap tabular-nums @md:min-w-14",
+                  due.tone === "danger" && "font-medium text-danger",
+                  due.tone === "warn" && "font-medium text-warn",
+                )}
+              >
+                {due.text}
+              </span>
+            )}
+          </span>
+        </TaskOpen>
+
+        {triage && (
+          // Labelled buttons, keys in the tooltip. On a narrow row they move under the title.
+          <div className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:pb-2.5">
+            <form action={keepTask}>
+              <input type="hidden" name="id" value={task.id} />
+              <button data-act="keep" title={`${t("keep")} (E)`} className={clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110")}>
+                {t("keep")}
               </button>
             </form>
-          ))}
-        </div>
-      )}
+            <form action={snoozeTask}>
+              <input type="hidden" name="id" value={task.id} />
+              <button data-act="snooze" title={`${t("snooze")} (S)`} aria-label={`${t("snooze")}: ${task.title}`} className={secondary}>
+                {t("snooze")}
+              </button>
+            </form>
+            <form action={doneAtTriage}>
+              <input type="hidden" name="id" value={task.id} />
+              <button data-act="done" title={`${t("alreadyDone")} (D)`} aria-label={`${t("alreadyDone")}: ${task.title}`} className={secondary}>
+                {t("alreadyDone")}
+              </button>
+            </form>
+            <form action={dropTask}>
+              <input type="hidden" name="id" value={task.id} />
+              <button
+                data-act="drop"
+                title={`${t("drop")} (X)`}
+                aria-label={`${t("drop")}: ${task.title}`}
+                className={clsx(btn, "text-ink-3 hover:bg-panel-3 hover:text-danger")}
+              >
+                {t("drop")}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {plan && (
+          // With a mouse: at the row's right edge on hover or keyboard focus. On touch: always, under the title.
+          <div
+            className={clsx(
+              "flex shrink-0 items-center gap-1.5",
+              "pointer-coarse:-mt-1 pointer-coarse:basis-full pointer-coarse:pb-2.5",
+              "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:right-2 pointer-fine:-translate-y-1/2 pointer-fine:rounded-md pointer-fine:bg-panel-2 pointer-fine:pl-3 pointer-fine:opacity-0",
+              "pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 pointer-fine:group-focus:pointer-events-auto pointer-fine:group-focus:opacity-100 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100",
+            )}
+          >
+            {(
+              [
+                ["today", "today", t("planToday"), "T"],
+                ["tomorrow", "snooze", t("snooze"), "S"],
+                ...(plan.week ? [["week", "week", t("planWeek"), "W"]] : []),
+              ] as const
+            ).map(([when, act, label, key]) => (
+              <form key={when} action={planTask}>
+                <input type="hidden" name="id" value={task.id} />
+                <input type="hidden" name="when" value={when} />
+                <button data-act={act} title={`${label} (${key})`} aria-label={`${label}: ${task.title}`} className={secondary}>
+                  {label}
+                </button>
+              </form>
+            ))}
+          </div>
+        )}
+      </div>
     </li>
   );
 }

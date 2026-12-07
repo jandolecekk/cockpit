@@ -14,13 +14,13 @@ import {
 } from "lucide-react";
 import { projectColor } from "@/lib/ui-format";
 
-/** Primer "Counter": small rounded count next to a title or tab. */
+/** Small count next to a title or tab. */
 export function Counter({ children, tone = "muted" }: { children: React.ReactNode; tone?: "muted" | "accent" }) {
   return (
     <span
       className={clsx(
         "inline-block min-w-5 rounded-full px-1.5 text-center text-[12px] leading-5 font-medium tabular-nums",
-        tone === "muted" ? "bg-panel-3 text-ink" : "bg-accent text-accent-ink",
+        tone === "muted" ? "bg-panel-2 text-ink-3" : "bg-accent-fill text-accent-ink",
       )}
     >
       {children}
@@ -28,7 +28,7 @@ export function Counter({ children, tone = "muted" }: { children: React.ReactNod
   );
 }
 
-/** Section heading, 14px semibold as in a GitHub Box header. */
+/** Section heading: 17px semibold (macOS Title 2), the count in secondary text after it. */
 export function SectionTitle({
   children,
   count,
@@ -41,14 +41,14 @@ export function SectionTitle({
   className?: string;
 }) {
   return (
-    <Tag className={clsx("flex items-center gap-2 text-[14px] leading-5 font-semibold text-ink", className)}>
+    <Tag className={clsx("flex items-baseline gap-2 text-[17px] leading-[22px] font-semibold tracking-[-0.01em] text-ink", className)}>
       {children}
-      {count !== undefined && count > 0 && <Counter>{count}</Counter>}
+      {count !== undefined && count > 0 && <span className="text-[15px] font-normal text-ink-3 tabular-nums">{count}</span>}
     </Tag>
   );
 }
 
-/** Primer "Box": bordered panel with a grey header bar. */
+/** A section: a title row and its content on the window background, no box (as in Reminders). */
 export function Card({
   title,
   count,
@@ -65,9 +65,9 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={clsx("overflow-hidden rounded-panel border border-line bg-panel", className)}>
+    <section className={clsx("min-w-0", className)}>
       {title && (
-        <header className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-line bg-panel-2 px-4 py-2">
+        <header className="flex min-h-8 flex-wrap items-baseline gap-x-2 gap-y-0.5 pb-1">
           <SectionTitle count={count} className="whitespace-nowrap">
             {title}
           </SectionTitle>
@@ -75,7 +75,7 @@ export function Card({
           {action && <div className="ml-auto whitespace-nowrap">{action}</div>}
         </header>
       )}
-      <div className="px-4 py-2">{children}</div>
+      <div>{children}</div>
     </section>
   );
 }
@@ -110,12 +110,12 @@ export function Pill({
   return (
     <span
       className={clsx(
-        "inline-flex items-center gap-1 rounded-full border px-2 text-[12px] leading-[18px] font-medium whitespace-nowrap",
-        tone === "muted" && "border-line text-ink-3",
-        tone === "accent" && "border-accent text-accent",
-        tone === "ok" && "border-ok text-ok",
-        tone === "warn" && "border-warn text-warn",
-        tone === "danger" && "border-danger text-danger",
+        "inline-flex items-center gap-1 rounded-full px-2 text-[12px] leading-5 font-medium whitespace-nowrap",
+        tone === "muted" && "bg-panel-2 text-ink-3",
+        tone === "accent" && "bg-accent-soft text-accent",
+        tone === "ok" && "bg-ok-soft text-ok",
+        tone === "warn" && "bg-warn-soft text-warn",
+        tone === "danger" && "bg-danger-soft text-danger",
       )}
     >
       {children}
@@ -132,12 +132,12 @@ export function Markdown({ children, className }: { children: string; className?
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="py-3 text-sm text-ink-3">{children}</p>;
+  return <p className="py-2.5 text-[13px] text-ink-3">{children}</p>;
 }
 
-/** Page title, GitHub-style: semibold, 24px. */
+/** Page title: 26px bold with tight tracking, as a macOS large title. */
 export function PageTitle({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <h1 className={clsx("text-[24px] leading-tight font-semibold text-ink", className)}>{children}</h1>;
+  return <h1 className={clsx("text-[26px] leading-8 font-bold tracking-[-0.02em] text-ink", className)}>{children}</h1>;
 }
 
 export const KIND_ICON: Record<string, LucideIcon> = {
