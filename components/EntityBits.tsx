@@ -8,14 +8,16 @@ export function initials(name: string): string {
   return ((parts[0]?.[0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
+/** Monogram avatar as in Contacts; the name always sits next to it, so it is hidden from screen readers. */
 export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
   return (
     <span
+      aria-hidden
       className={clsx(
-        "grid shrink-0 place-items-center rounded-full font-semibold text-white",
-        size === "sm" && "size-5 text-[9px]",
-        size === "md" && "size-9 text-xs",
-        size === "lg" && "size-14 text-lg",
+        "grid shrink-0 place-items-center rounded-full font-semibold tracking-[-0.02em] text-white select-none",
+        size === "sm" && "size-5 text-[11px] tracking-[-0.06em]",
+        size === "md" && "size-9 text-[13px]",
+        size === "lg" && "size-16 text-[24px]",
       )}
       style={{ background: avatarColor(name) }}
     >
@@ -24,16 +26,21 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md"
   );
 }
 
+/** A person or topic as a neutral capsule (blue is kept for interaction and selection). */
 export function EntityChip({ id, kind, name }: { id: number; kind: string; name: string }) {
   return (
     <Link
       href={`/people/${id}`}
       className={clsx(
-        "inline-flex items-center gap-1 rounded-full py-0.5 pr-2.5 text-[12px] font-medium transition-colors",
-        kind === "topic" ? "bg-accent-soft pl-2 text-accent hover:bg-accent hover:text-accent-ink" : "bg-panel-3 pl-0.5 text-ink hover:text-accent",
+        "inline-flex h-6 items-center gap-1 rounded-full bg-panel-2 pr-2.5 text-[12px] font-medium text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink",
+        kind === "topic" ? "pl-2" : "pl-0.5",
       )}
     >
-      {kind === "topic" ? <Hash className="size-3" /> : <Avatar name={name} size="sm" />}
+      {kind === "topic" ? (
+        <Hash className="size-3 text-ink-3" aria-hidden />
+      ) : (
+        <Avatar name={name} size="sm" />
+      )}
       {name}
     </Link>
   );
