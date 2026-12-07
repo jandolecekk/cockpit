@@ -61,6 +61,17 @@ test("a bare first name resolves to the one full name, two full names stay two p
   assert.notEqual(db.findEntity("person", "Martin Novak")?.id, db.findEntity("person", "Martin Svoboda")?.id);
 });
 
+test("a person first saved by first name is found by the full name later", () => {
+  // Saved as "Petra" (slug "petra"), later the full name becomes the display name.
+  const first = db.upsertEntity({ kind: "person", name: "Petra" });
+  db.upsertEntity({ kind: "person", name: "Petra Lindqvist" });
+  assert.equal(db.getEntity(first.id)?.name, "Petra Lindqvist");
+  // A later sync tags "Petra Lindqvist" again: same person, not a second one.
+  const again = db.upsertEntity({ kind: "person", name: "Petra Lindqvist" });
+  assert.equal(again.id, first.id);
+  assert.equal(db.findEntity("person", "Petra Lindqvist")?.id, first.id);
+});
+
 test("context items are tagged with people, topics and related projects", () => {
   const { item, links } = db.pushContext({
     project: "website",
