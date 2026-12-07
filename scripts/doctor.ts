@@ -1,0 +1,80 @@
+// Checks that the cockpit is set up and running. Read-only.
+//   npm run doctor
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+const REPO = path.resolve(import.meta.dirname, "..");
+process.env.COCKPIT_HOME ||= REPO;
+const HOME = os.homedir();
+const tilde = (p: string) => (p.startsWith(HOME) ? "~" + p.slice(HOME.length) : p);
+let problems = 0;
+const pass = (s: string) => console.log(`  \x1b[32m✓\x1b[0m ${s}`);
+const fail = (s: string, fix: string) => {
+  problems++;
+  console.log(`  \x1b[31m✗\x1b[0m ${s}\n      \x1b[2m→ ${fix}\x1b[0m`);
+};
+const note = (s: string, fix: string) => console.log(`  \x1b[33m!\x1b[0m ${s}\n      \x1b[2m→ ${fix}\x1b[0m`);
+
+console.log("\ncockpit doctor\n");
+
+const [major, minor] = process.versions.node.split(".").map(Number);
+major > 22 || (major === 22 && minor >= 18)
+  ? pass(`Node ${process.versions.node}`)
+  : fail(`Node ${process.versions.node}`, "install Node 22.18 or newer");
+
+fs.existsSync(path.join(REPO, "node_modules", "next")) ? pass("dependencies installed") : fail("dependencies missing", "npm install");
+
+const configFile = path.join(REPO, "cockpit.config.json");
+const { getConfig, expandHome } = await import("../lib/config.ts");
+const cfg = getConfig();
+fs.existsSync(configFile) ? pass(`config: ${cfg.userName}, ${cfg.language}, ${cfg.timezone}`) : fail("no cockpit.config.json", "npm run setup");
+const root = expandHome(cfg.projectsRoot);
+fs.existsSync(root) ? pass(`projects root ${tilde(root)}`) : fail(`projects root ${tilde(root)} does not exist`, "create it or change projectsRoot in cockpit.config.json");
+
+const db = await import("../lib/db.ts");
+if (fs.existsSync(db.dbPath())) {
+  const projects = db.listProjects().length;
+  const open = db.listTasks().length;
+  pass(`database ${tilde(db.dbPath())}: ${projects} projects, ${open} open tasks`);
+  const last = db.getLastSync();
+  if (!last) note("no sync yet", "open Claude Code in this folder and run /sync");
+  else {
+    const days = (Date.now() - Date.parse(last.started_at)) / 864e5;
+    days > 3
+      ? note(`last sync ${Math.floor(days)} days ago`, "check the morning scheduled task, or run /sync")
+      : pass(`last sync ${days < 1 ? "today" : `${Math.floor(days)} day(s) ago`}`);
+  }
+} else fail("no database yet", "npm run setup (or npm run seed)");
+
+const claude = spawnSync("sh", ["-c", "command -v claude"], { encoding: "utf8" }).stdout.trim();
+claude ? pass(`Claude Code ${tilde(claude)}`) : fail("Claude Code not on PATH", "install it from https://claude.com/claude-code");
+
+let userMcp: any;
+try {
+  userMcp = JSON.parse(fs.readFileSync(path.join(HOME, ".claude.json"), "utf8")).mcpServers?.cockpit;
+} catch {}
+const serverPath = path.join(REPO, "mcp", "server.ts");
+if (!userMcp) note("MCP server only inside this folder (.mcp.json)", "npm run setup, step 3, to use it from every session");
+else if (!JSON.stringify(userMcp).includes(serverPath)) fail("user MCP server \"cockpit\" points to another folder", "claude mcp remove --scope user cockpit, then npm run setup");
+else pass("MCP server registered for your user");
+
+let settings: any = {};
+try {
+  settings = JSON.parse(fs.readFileSync(path.join(HOME, ".claude", "settings.json"), "utf8"));
+} catch {}
+const hooks = JSON.stringify(settings.hooks?.SessionStart ?? []);
+if (!hooks.includes("session-start.sh")) note("SessionStart hook not installed", "npm run setup, step 4");
+else if (!hooks.includes(path.join(REPO, "scripts"))) fail("SessionStart hook points to another folder", "fix the path in ~/.claude/settings.json");
+else pass("SessionStart hook installed");
+
+try {
+  const res = await fetch("http://127.0.0.1:3333/", { signal: AbortSignal.timeout(3000) });
+  res.ok ? pass("app answers on http://localhost:3333") : fail(`app on :3333 returned ${res.status}`, "see logs/app.log, then npm run app:update");
+} catch {
+  note("app is not running on :3333", process.platform === "darwin" ? "npm run app:install (or npm run dev for :3334)" : "npm run build && npm start");
+}
+
+console.log(problems ? `\n${problems} problem(s) found.\n` : "\nAll good.\n");
+process.exit(problems ? 1 : 0);
