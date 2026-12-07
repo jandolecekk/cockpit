@@ -38,8 +38,8 @@ const KEY = {
   sent: (kind: NotifyKind) => `notify.sent.${kind}`, // date a scheduled notification last went out
 };
 
-/** New tasks wait until Claude has been quiet this long, so a burst becomes one notification. */
-export const SETTLE_MS = 3 * 60 * 1000;
+/** New tasks wait until Claude has been quiet this long, so a burst becomes one notification (checked every 30 s, they come 1–1.5 minutes after the last one). */
+export const SETTLE_MS = 60 * 1000;
 /** A scheduled notification still goes out this long after its time (the Mac was asleep). */
 const CATCH_UP_MIN = 180;
 const MAX_LINES = 4;
@@ -206,12 +206,18 @@ export function planNotifications(now: Date = new Date(), cfg: NotifyConfig = no
             .at(-1)
             ?.replace(/^\[[^\]]*\]\s*/, "") || "";
         if (synced) {
+          // The whole sync, also what an earlier notification already showed while it ran.
+          const activity = db.getSyncActivity(synced);
+          const byId = <T extends { id: number }>(rows: T[]) => [...new Map(rows.map((r) => [r.id, r])).values()];
+          const isOpen = (t: Task) => t.status === "todo" || t.status === "doing" || t.status === "waiting";
+          const syncAdded = byId([...(activity?.created ?? []).filter(isOpen), ...added]);
+          const syncClosed = byId([...(activity?.closed ?? []), ...closed]);
           const parts = [
-            added.length ? L.toTriage(added.length) : L.nothingNew,
-            ...(closed.length ? [L.closedN(closed.length)] : []),
+            syncAdded.length ? L.toTriage(syncAdded.length) : L.nothingNew,
+            ...(syncClosed.length ? [L.closedN(syncClosed.length)] : []),
             ...(db.getBrief(today) ? [L.briefReady] : []),
           ];
-          notes.push({ kind: "sync", title: L.syncDone, subtitle: parts.join(" · "), body: bullets(added.map((t) => t.title)), path: "/" });
+          notes.push({ kind: "sync", title: L.syncDone, subtitle: parts.join(" · "), body: bullets(syncAdded.map((t) => t.title)), path: "/" });
         } else {
           if (added.length === 1) {
             const t = added[0];

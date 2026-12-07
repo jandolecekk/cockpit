@@ -60,8 +60,8 @@ test("a single new task opens that task and names its project", () => {
 test("a burst still in progress waits until Claude has been quiet for a while", () => {
   const off = { ...cfg, morningAt: null, afternoonAt: null, syncCheckAt: null, weeklyReviewAt: null, quietHours: null };
   db.createTask({ title: "Draft the launch post", project: "website" });
-  assert.deepEqual(run(new Date(Date.now() + 60_000), off), []);
-  assert.deepEqual(kinds(run(new Date(Date.now() + 5 * 60_000), off)), ["tasks"]);
+  assert.deepEqual(run(new Date(Date.now() + 30_000), off), []);
+  assert.deepEqual(kinds(run(new Date(Date.now() + 2 * 60_000), off)), ["tasks"]);
 });
 
 test("nothing shows in the quiet hours; it comes when they end", () => {
@@ -92,6 +92,20 @@ test("a finished sync becomes one summary instead of separate notifications", ()
   assert.deepEqual(kinds(notes), ["sync"]);
   assert.equal(notes[0].title, "Sync done");
   assert.match(notes[0].subtitle!, /1 new to triage/);
+});
+
+test("a sync's summary counts the whole sync, also what was announced while it ran", () => {
+  // The sync started (window_end) after the previous one, before it created its tasks.
+  const start = new Date(Date.now() + 1).toISOString();
+  while (new Date().toISOString() <= start);
+  db.createTask({ title: "Reply to the agency", project: "events" });
+  db.createTask({ title: "Check the catering offer", project: "events" });
+  assert.deepEqual(kinds(run(at(thu, "07:36"))), ["tasks"]);
+  db.recordSync({ window_start: start, window_end: start });
+  const notes = run(at(thu, "07:38"));
+  assert.deepEqual(kinds(notes), ["sync"]);
+  assert.match(notes[0].subtitle!, /2 new to triage/);
+  assert.match(notes[0].body, /Reply to the agency/);
 });
 
 test("the morning summary lists what is due and the follow-ups, once a day", () => {

@@ -79,6 +79,11 @@ export function expandHome(p: string): string {
 
 let cached: CockpitConfig | null = null;
 
+/** Read cockpit.config.json again on the next getConfig() (long-running processes). */
+export function reloadConfig() {
+  cached = null;
+}
+
 export function getConfig(): CockpitConfig {
   if (cached) return cached;
   const file = process.env.COCKPIT_CONFIG || path.join(cockpitHome(), "cockpit.config.json");

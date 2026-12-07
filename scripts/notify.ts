@@ -1,6 +1,7 @@
 // Shows the macOS notifications that are due (lib/notify.ts says which) and records them, so each shows once.
-// A launchd agent runs it every 2 minutes (npm run notify:install). By hand:
-//   npm run notify                  what is due now (needs "notifications": {"enabled": true})
+// A launchd agent keeps it running with --watch (npm run notify:install). By hand:
+//   npm run notify                  show what is due now (needs "notifications": {"enabled": true})
+//   npm run notify -- --watch       check every 30 seconds until stopped (what the agent runs)
 //   npm run notify -- --dry-run     print what is due, show and record nothing
 //   npm run notify -- --test        one test notification
 //   npm run notify -- --samples     one example of every kind
@@ -17,7 +18,7 @@ process.env.COCKPIT_HOME ||= REPO;
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
 
-const { notifyConfig, cockpitHome } = await import("../lib/config.ts");
+const { notifyConfig, cockpitHome, reloadConfig } = await import("../lib/config.ts");
 
 if (flag("enable") || flag("disable")) {
   const file = process.env.COCKPIT_CONFIG || path.join(cockpitHome(), "cockpit.config.json");
@@ -32,6 +33,8 @@ const { planNotifications, commitPlan, sampleNotes } = await import("../lib/noti
 type Note = import("../lib/notify.ts").Note;
 
 const cfg = notifyConfig();
+/** How often --watch checks the database. With SETTLE_MS (1 min) a burst shows 1–1.5 min after its last task. */
+const WATCH_MS = 30_000;
 const HELPER = path.join(os.homedir(), "Applications", "Cockpit Notifier.app", "Contents", "MacOS", "cockpit-notifier");
 
 /** The browser the Dock launcher (scripts/app/dock.sh) opens the cockpit in, so a click opens the same window style. */
@@ -45,7 +48,7 @@ function dockBrowser(): string {
 }
 
 function deliver(note: Note): boolean {
-  const url = cfg.url.replace(/\/$/, "") + note.path;
+  const url = notifyConfig().url.replace(/\/$/, "") + note.path;
   if (fs.existsSync(HELPER)) {
     const argv = ["--title", note.title, "--body", note.body, "--url", url, "--group", note.kind];
     if (note.subtitle) argv.push("--subtitle", note.subtitle);
@@ -95,18 +98,39 @@ if (flag("samples")) {
   process.exit(0);
 }
 
-if (!cfg.enabled && !flag("dry-run")) process.exit(0);
+/** Show what is due now and record it. Returns how many notifications could not be shown. */
+function runOnce(): number {
+  const plan = planNotifications(new Date(), notifyConfig());
+  let failed = 0;
+  for (const n of plan.notes) {
+    if (deliver(n)) console.log(`${new Date().toISOString()} ${n.kind}: ${n.title}`);
+    else failed++;
+  }
+  // Record even when delivery failed: a broken notifier must not replay the same notifications on every check.
+  commitPlan(plan);
+  return failed;
+}
 
-const plan = planNotifications();
 if (flag("dry-run")) {
+  const plan = planNotifications();
   plan.notes.length ? plan.notes.forEach(print) : console.log("nothing to notify now");
   process.exit(0);
 }
-let failed = 0;
-for (const n of plan.notes) {
-  if (deliver(n)) console.log(`${new Date().toISOString()} ${n.kind}: ${n.title}`);
-  else failed++;
+
+if (flag("watch")) {
+  // The launchd agent: one long-running process, so checks never depend on launchd's interval timer.
+  // The config is read again on every check, so changes apply without a restart.
+  console.log(`${new Date().toISOString()} watching every ${WATCH_MS / 1000} s`);
+  for (;;) {
+    try {
+      reloadConfig();
+      if (notifyConfig().enabled) runOnce();
+    } catch (e) {
+      console.error(`${new Date().toISOString()} check failed: ${(e as Error).message}`);
+    }
+    await new Promise((r) => setTimeout(r, WATCH_MS));
+  }
 }
-// Record even when delivery failed: a broken notifier must not replay the same notifications every 2 minutes.
-commitPlan(plan);
-process.exit(failed ? 1 : 0);
+
+if (!cfg.enabled) process.exit(0);
+process.exit(runOnce() ? 1 : 0);

@@ -3,7 +3,8 @@
 #   1. builds ~/Applications/Cockpit Notifier.app, a tiny helper that shows notifications under the
 #      cockpit's name and icon and opens the cockpit on a click (needs Xcode Command Line Tools:
 #      xcode-select --install; without it notifications still come, through osascript, without both),
-#   2. installs a launchd agent that runs scripts/notify.ts every 2 minutes,
+#   2. installs a launchd agent that keeps scripts/notify.ts --watch running (it checks every 30 s;
+#      launchd's own interval timer proved unreliable), starts it at login and restarts it if it stops,
 #   3. sets "notifications": {"enabled": true} in cockpit.config.json.
 # macOS asks once whether Cockpit may show notifications: allow it.
 # Re-run after moving the repo or switching Node. Undo: scripts/app/notify-uninstall.sh
@@ -79,13 +80,15 @@ cat > "$PLIST" <<EOF
     <string>$NODE</string>
     <string>--no-warnings</string>
     <string>$REPO/scripts/notify.ts</string>
+    <string>--watch</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key><string>${NODE:h}:/usr/bin:/bin</string>
   </dict>
-  <key>StartInterval</key><integer>120</integer>
   <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
   <key>StandardOutPath</key><string>$REPO/logs/notify.log</string>
   <key>StandardErrorPath</key><string>$REPO/logs/notify.log</string>
 </dict>
@@ -97,5 +100,6 @@ for _ in {1..20}; do launchctl print "gui/$UID/$LABEL" >/dev/null 2>&1 || break;
 # ---------- 3. config ----------
 "$NODE" --no-warnings scripts/notify.ts --enable
 launchctl bootstrap "gui/$UID" "$PLIST"
-echo "installed $PLIST (every 2 minutes, log: logs/notify.log)"
+launchctl kickstart "gui/$UID/$LABEL"
+echo "installed $PLIST (checks every 30 s, log: logs/notify.log)"
 echo "try it: npm run notify -- --test   (all kinds: npm run notify -- --samples)"
