@@ -22,6 +22,34 @@ type Item = { href: keyof typeof ICONS; label: string; badge?: number };
 type Group = { title?: string; items: Item[] };
 type ProjectItem = { slug: string; name: string; count: number };
 
+const CONTEXT = ["/projects", "/people", "/graph", "/timeline"] as const;
+
+/** Phones and tablets: Projects / People / Graph / Timeline as a segmented control on those pages. */
+export function ContextSwitcher({ labels }: { labels: Record<(typeof CONTEXT)[number], string> }) {
+  const path = usePathname();
+  if (!CONTEXT.some((c) => path.startsWith(c))) return null;
+  return (
+    <nav aria-label="Context" className="mb-5 flex rounded-md bg-ink/[0.06] p-0.5 lg:hidden">
+      {CONTEXT.map((href) => {
+        const active = path.startsWith(href);
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={clsx(
+              "flex h-8 flex-1 items-center justify-center rounded-[5px] text-[13px] font-medium transition-colors",
+              active ? "bg-segment text-ink shadow-btn" : "text-ink-3 hover:text-ink",
+            )}
+          >
+            {labels[href]}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 const openPalette = () => window.dispatchEvent(new Event("cockpit:palette"));
 
 /**
@@ -45,6 +73,9 @@ export function Nav({
   const path = usePathname();
   const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const items = groups.flatMap((g) => g.items);
+  // On phones the Projects tab stands for the whole Context group (ContextSwitcher moves between them).
+  const tabActive = (href: string) =>
+    href === "/projects" ? CONTEXT.some((c) => path.startsWith(c)) : isActive(href);
   const tabs = (["/", "/tasks", "/review", "/projects"] as const).map((h) => items.find((i) => i.href === h)!).filter(Boolean);
   return (
     <>
@@ -130,7 +161,7 @@ export function Nav({
         <ul className="glass grid grid-cols-5 rounded-full px-1">
           {tabs.map(({ href, label, badge }) => {
             const Icon = ICONS[href];
-            const active = isActive(href);
+            const active = tabActive(href);
             return (
               <li key={href}>
                 <Link

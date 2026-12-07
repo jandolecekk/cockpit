@@ -37,7 +37,7 @@ export function Appearance({ initial }: { initial: Theme }) {
           onClick={() => choose(value)}
           className={clsx(
             "flex h-6 flex-1 items-center justify-center gap-1 rounded-[5px] text-[11px] font-medium transition-colors",
-            theme === value ? "bg-panel text-ink shadow-btn" : "text-ink-3 hover:text-ink",
+            theme === value ? "bg-segment text-ink shadow-btn" : "text-ink-3 hover:text-ink",
           )}
         >
           <Icon className="size-3.5" aria-hidden />

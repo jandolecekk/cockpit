@@ -62,7 +62,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const seg = (active: boolean) =>
     clsx(
       "inline-flex h-6 items-center gap-1.5 rounded-[5px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-8",
-      active ? "bg-panel text-ink shadow-btn" : "text-ink-2 hover:text-ink",
+      active ? "bg-segment text-ink shadow-btn" : "text-ink-2 hover:text-ink",
     );
   // Capsule filter: the chosen one filled with the accent.
   const tag = (active: boolean) =>

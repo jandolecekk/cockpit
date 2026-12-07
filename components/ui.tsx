@@ -86,17 +86,17 @@ export function ProjectDot({ slug, className }: { slug: string; className?: stri
 
 export function ProjectChip({ slug, name, link = true }: { slug: string; name?: string; link?: boolean }) {
   const inner = (
-    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-ink-2">
+    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs">
       <ProjectDot slug={slug} />
       <span className="truncate">{name || slug}</span>
     </span>
   );
   return link ? (
-    <Link href={`/projects/${slug}`} className="min-w-0 hover:text-accent">
+    <Link href={`/projects/${slug}`} className="min-w-0 text-ink-2 hover:text-accent">
       {inner}
     </Link>
   ) : (
-    inner
+    <span className="min-w-0 text-ink-2">{inner}</span>
   );
 }
 

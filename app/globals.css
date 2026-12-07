@@ -9,7 +9,8 @@
   --bg: light-dark(#ffffff, #1e1e1e);
   --panel: light-dark(#ffffff, #1e1e1e);
   --panel-2: light-dark(#f5f5f7, #2a2a2c); /* fill: hover, inputs, the triage tray */
-  --panel-3: light-dark(#e8e8ed, #3a3a3c); /* selection, pressed, segmented track */
+  --panel-3: light-dark(#e8e8ed, #3a3a3c); /* selection, pressed */
+  --segment: light-dark(#ffffff, #5a5a5e); /* the selected segment, lighter than its track in both appearances */
   --sidebar: light-dark(#f3f3f5, #262628);
   --line: light-dark(#e5e5ea, #38383a); /* separators */
   --line-strong: light-dark(#c7c7cc, #545458);
@@ -94,6 +95,7 @@
   --color-sidebar: var(--sidebar);
   --color-now: var(--now);
   --color-glass-solid: var(--glass-solid);
+  --color-segment: var(--segment);
   --color-primary: var(--primary);
   --color-primary-ink: var(--primary-ink);
   --color-ok: var(--ok);

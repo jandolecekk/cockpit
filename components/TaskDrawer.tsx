@@ -236,7 +236,7 @@ export function TaskDrawer() {
                     aria-pressed={active}
                     className={clsx(
                       "inline-flex h-6 flex-1 items-center justify-center gap-1.5 rounded-[5px] px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-8 sm:flex-none sm:px-2.5",
-                      active ? "bg-panel text-ink shadow-btn" : "text-ink-2 hover:text-ink",
+                      active ? "bg-segment text-ink shadow-btn" : "text-ink-2 hover:text-ink",
                     )}
                   >
                     <Icon className={clsx("size-3.5 max-sm:hidden", active ? s.tone : "text-ink-3")} aria-hidden />
@@ -315,7 +315,7 @@ export function TaskDrawer() {
                         className={clsx(
                           "inline-flex h-6 items-center rounded-[5px] px-2.5 text-[12px] font-medium transition-colors pointer-coarse:h-8",
                           task.priority === p
-                            ? clsx("bg-panel shadow-btn", p === 1 ? "text-danger" : "text-ink")
+                            ? clsx("bg-segment shadow-btn", p === 1 ? "text-danger" : "text-ink")
                             : "text-ink-2 hover:text-ink",
                         )}
                       >

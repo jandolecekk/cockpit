@@ -3,7 +3,7 @@ import "./globals.css";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { THEME_COOKIE, type Theme } from "@/lib/theme";
-import { Nav } from "@/components/Nav";
+import { ContextSwitcher, Nav } from "@/components/Nav";
 import { I18nProvider } from "@/components/I18n";
 import { TaskDrawer } from "@/components/TaskDrawer";
 import { CommandPalette } from "@/components/CommandPalette";
@@ -56,7 +56,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               theme={theme}
             />
             <main className="min-w-0 flex-1 px-5 pt-6 pb-28 sm:px-8 lg:px-10 lg:pt-8 lg:pb-12">
-              <div className="mx-auto max-w-[1180px]">{children}</div>
+              <div className="mx-auto max-w-[1180px]">
+                <ContextSwitcher
+                  labels={{ "/projects": t("projects"), "/people": t("people"), "/graph": t("graph"), "/timeline": t("timeline") }}
+                />
+                {children}
+              </div>
             </main>
           </div>
           <Suspense>
