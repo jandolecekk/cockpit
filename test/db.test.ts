@@ -123,3 +123,12 @@ test("Today's later list puts priority first, then the oldest", () => {
   const ids = db.getToday().later.filter((t) => t.project === "plan-test").map((t) => t.id);
   assert.deepEqual(ids, [urgent.id, old.id, low.id]);
 });
+
+test("missed sync mornings count working days only", async () => {
+  const { missedWorkdays } = await import("../lib/dates.ts");
+  assert.equal(missedWorkdays("2026-12-07", "2026-12-07"), 0); // same day
+  assert.equal(missedWorkdays("2026-12-07", "2026-12-08"), 0); // yesterday's sync, today's not due yet
+  assert.equal(missedWorkdays("2026-12-04", "2026-12-07"), 0); // Friday → Monday
+  assert.equal(missedWorkdays("2026-12-03", "2026-12-07"), 1); // Thursday → Monday: Friday missed
+  assert.equal(missedWorkdays("2026-11-25", "2026-12-02"), 4);
+});
