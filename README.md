@@ -138,6 +138,7 @@ The SessionStart hook (`scripts/hooks/session-start.sh`) runs when a Claude Code
 | `exclude` | `[]` | Folder names that never enter the cockpit |
 | `timezone` | system timezone | Used for "today", the calendar and the brief |
 | `syncTools` | `[]` | Extra tools for the headless `/sync` and `/backfill` runs, e.g. `"mcp__claude_ai_Granola__list_meetings"` |
+| `guard.block` / `guard.allow` | `[]` | Extra terms the git guard blocks, and texts it lets through (see [Before you commit / push](#before-you-commit--push)) |
 
 Environment variables:
 - `COCKPIT_DB` and `COCKPIT_CONFIG` point to another database or config file.
@@ -149,7 +150,8 @@ Environment variables:
 | Command | What it does |
 |---|---|
 | `npm run setup` | Guided install, safe to re-run |
-| `npm run doctor` | Checks config, database, MCP, hook and app |
+| `npm run doctor` | Checks config, database, MCP, hook, app and git guard |
+| `npm run guard` | Scans every tracked file for names, home paths, e-mails and secrets |
 | `npm run demo` | Sample data on http://localhost:3335 |
 | `npm run dev` | Development server on http://localhost:3334 |
 | `npm run seed` | Adds a project for every new folder in the projects root |
@@ -191,7 +193,7 @@ app/          Next.js pages and server actions
 components/   UI
 lib/          db.ts (schema and data access, shared by the app, the MCP server and the scripts), config, i18n
 mcp/          MCP server (stdio)
-scripts/      setup, doctor, demo, collect (read-only digest), seed, headless runners, hooks/, app/ (launchd)
+scripts/      setup, doctor, guard, demo, collect (read-only digest), seed, headless runners, hooks/, git-hooks/, app/ (launchd)
 .claude/      /sync and /backfill skills
 docs/         architecture, design notes, prior art, screenshots
 ```
@@ -204,6 +206,23 @@ Issues and pull requests are welcome.
 - Run `npm run typecheck` and `npm run build` before you open a pull request.
 - Use `npm run demo` for UI work, so screenshots never show real data.
 - Never hard-code paths or names; read them from the config.
+
+### Before you commit / push
+
+Your cockpit knows the names of the people and projects you work with, and Claude edits this repo with that context at hand. The git guard keeps them out of public commits. `npm run setup` (step 6) turns it on for your clone with `git config core.hooksPath scripts/git-hooks`; `npm run doctor` shows whether it is on.
+
+On every commit and push it checks added lines, file names and commit messages, and blocks:
+- full names of people and project names from your `data/cockpit.db`, folders in `exclude` and terms in `guard.block` (read at run time, never stored in the repo);
+- home paths such as `/Users/<name>`, e-mail addresses other than noreply or example ones, and secrets (API keys, tokens, private keys);
+- an author or committer e-mail that is not a noreply address. Set yours with `git config user.email <id>+<user>@users.noreply.github.com`.
+
+Single first names are not checked, so made-up examples like Anna or Ben are fine.
+
+- **False positive:** add the exact text to [`scripts/git-hooks/allowlist.txt`](scripts/git-hooks/allowlist.txt) if it is generic, or to `guard.allow` in `cockpit.config.json` if it is personal.
+- **Extra terms** (a company or client name): add them to `guard.block` in `cockpit.config.json`.
+- **Work on branches:** `npm run setup -- --protect-main` (or `git config --add cockpit.protectedBranch main`) makes the guard refuse direct pushes to `main`, so changes go through pull requests.
+- **Check the whole tree:** `npm run guard`.
+- **Bypass once**, only when you are sure: `git commit --no-verify` or `git push --no-verify`.
 
 ## License
 
