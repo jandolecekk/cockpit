@@ -11,7 +11,7 @@ Read `cockpit.config.json` first: `userName`, `language` (write titles and bodie
 
 ## 0. Tools
 
-Load with ToolSearch in one call: the cockpit tools (`list_projects`, `list_tasks`, `create_task`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `search_context`) and the meeting tools (Fyxer `search_meetings` / `get_meeting`, Claude Meetings `list_meetings` / `get_meeting`). A missing connector: skip it and say so at the end.
+Load with ToolSearch in one call: the cockpit tools (`list_projects`, `list_tasks`, `create_task`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `search_context`) and the meeting tools of every connected notetaker (e.g. Claude Meetings `list_meetings` / `get_meeting`, Fyxer `search_meetings` / `get_meeting`, or any other meeting connector). A missing connector: skip it and say so at the end.
 
 ## 1. Read what exists
 
@@ -28,7 +28,7 @@ For each project (skip `exclude`; skip sessions that are personal, throwaway or 
 
 ## 3. Meetings
 
-Meetings that started inside the window and that the user attended (Fyxer and Claude Meetings; keep one per meeting). Summary and action items only. `push_context` kind `meeting` with people, topics, `source_ref` = meeting id or link, `ts` = start, `project` when it clearly belongs to one.
+Meetings that started inside the window and that the user attended (every connected notetaker; the same meeting may be in several, keep one). Summary and action items only. `push_context` kind `meeting` with people, topics, `source_ref` = meeting id or link, `ts` = start, `project` when it clearly belongs to one.
 
 ## 4. Projects
 

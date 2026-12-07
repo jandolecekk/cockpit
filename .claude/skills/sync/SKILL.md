@@ -11,7 +11,7 @@ Read `cockpit.config.json` first: `userName`, `language` (write task titles, con
 
 ## 0. Tools
 
-Load with ToolSearch in one call: the cockpit tools (`get_last_sync`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `set_events`, `write_brief`, `record_sync`), the calendar `list_events`, the meeting tools (Fyxer `search_meetings` / `get_meeting`, Claude Meetings `list_meetings` / `get_meeting`), and Slack search. If a connector is missing or fails, skip it, carry on, and name it in the sync summary.
+Load with ToolSearch in one call: the cockpit tools (`get_last_sync`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `set_events`, `write_brief`, `record_sync`), the calendar `list_events`, the meeting tools of every connected notetaker (e.g. Claude Meetings `list_meetings` / `get_meeting`, Fyxer `search_meetings` / `get_meeting`, or any other meeting connector), and Slack search. If a connector is missing or fails, skip it, carry on, and name it in the sync summary.
 
 ## 1. Window and local work
 
@@ -33,14 +33,14 @@ Every `push_context` call also carries the graph links:
 
 ## 3. Meetings in the window
 
-Search meetings that started inside the window (Fyxer and Claude Meetings; the same meeting may be in both, keep one). For each, read the summary and action items (not the full transcript).
+Search meetings that started inside the window (every connected notetaker; the same meeting may be in several, keep one). For each, read the summary and action items (not the full transcript).
 - `push_context` kind `meeting`: title, 3–6 bullet body (decisions, what was agreed, numbers), people, `source_ref` = meeting id or link, `ts` = start, `project` when it clearly belongs to one.
 - Action items the user owns → `create_task` (`created_by: "claude"`, `source: "meeting <date> <title>"`, `source_ref`, `due` only if a date was said).
 - Things someone else promised the user → `create_task` with `waiting_on: "<name>"`.
 
 ## 4. Slack
 
-Search messages in the window that mention the user or are DMs to the user, plus the user's own messages that promise something ("I'll send", "pošlu", "udělám"). Ignore bots, channel joins, emoji-only replies and the user's own daily-log posts.
+Search messages in the window that mention the user or are DMs to the user, plus the user's own messages that promise something ("I'll send", "pošlu", "udělám"). Ignore bots, channel joins, emoji-only replies and automated posts (bots, digests, status logs).
 - Something the user needs to answer or do → `create_task` (`source: "slack #channel / DM <name>"`, `source_ref` = message link).
 - An important thread (decision, new request, blocker) → `push_context` kind `slack`.
 
