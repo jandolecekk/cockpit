@@ -18,7 +18,7 @@ Personal notes, status and private docs go in `CLAUDE.local.md` and `private/`; 
 - `scripts/`: collector, setup, doctor, git guard (`guard.ts`, `git-hooks/`), demo data, headless runners, SessionStart hook, macOS app install.
 
 ## Checks
-- `npm run typecheck` and `npm run build` before committing.
+- `npm test`, `npm run typecheck` and `npm run build` before committing (CI runs all three on every pull request). Tests live in `test/` and use the built-in `node:test`; each file gets its own temporary database.
 - `npm run demo` serves fictional data on http://localhost:3335 for UI work and screenshots.
 
 ## Before you commit / push
