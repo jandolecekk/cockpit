@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 process.env.COCKPIT_HOME ||= path.resolve(import.meta.dirname, "..");
 const { getConfig, expandHome, localTime, localDate } = await import("../lib/config.ts");
 const { getLastSync } = await import("../lib/db.ts");
+const { projectOf: projectOfCwd, promptText, isCockpitRun } = await import("../lib/sessions.ts");
 
 const cfg = getConfig();
 const HOME = os.homedir();
@@ -52,30 +53,7 @@ const clip = (s: string, n: number) => {
 // macOS folders are case-insensitive, so exclusions match case-insensitively.
 const excluded = (slug: string) => cfg.exclude.some((x) => x.toLowerCase() === slug.toLowerCase());
 
-function projectOf(cwd: string): string {
-  if (cwd.startsWith(ROOT + path.sep)) return cwd.slice(ROOT.length + 1).split(path.sep)[0];
-  if (cwd === HOME) return "home";
-  if (cwd.includes("scratch-workspaces")) return "scratch";
-  return path.basename(cwd);
-}
-
-/** Text the user actually typed, or null for tool results, meta and system lines. */
-function promptText(m: any): string | null {
-  if (m.isMeta || m.isSidechain) return null;
-  const c = m.message?.content;
-  let text = "";
-  if (typeof c === "string") text = c;
-  else if (Array.isArray(c)) text = c.filter((x: any) => x?.type === "text").map((x: any) => x.text).join("\n");
-  text = text.trim();
-  if (!text) return null;
-  const cmd = text.match(/<command-name>([^<]+)<\/command-name>/);
-  if (cmd) {
-    const a = text.match(/<command-args>([^<]*)<\/command-args>/);
-    return `${cmd[1]} ${a?.[1] ?? ""}`.trim();
-  }
-  if (text.startsWith("<") || text.startsWith("[Request interrupted")) return null;
-  return text;
-}
+const projectOf = (cwd: string) => projectOfCwd(cwd, ROOT, HOME);
 
 async function readSession(file: string): Promise<Session | null> {
   const s: Session = { id: path.basename(file, ".jsonl"), title: null, project: "", cwd: "", start: "", end: "", prompts: [], replies: [] };
@@ -95,7 +73,7 @@ async function readSession(file: string): Promise<Session | null> {
       const t0 = promptText(m);
       if (t0) {
         firstPromptSeen = true;
-        if (/^\/(sync|backfill)\b/.test(t0)) return null;
+        if (isCockpitRun(t0)) return null;
       }
     }
     if (!m.timestamp) continue;

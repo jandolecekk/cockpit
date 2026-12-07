@@ -89,6 +89,20 @@ export type GraphNode = {
 export type GraphEdge = { source: string; target: string; weight: number };
 
 export type Brief = { date: string; markdown: string; created_at: string };
+/** A Claude Code session as the Stop hook last saw it: where it ended, and the state of its git folder. */
+export type SessionRow = {
+  id: string;
+  project: string | null;
+  cwd: string;
+  branch: string | null;
+  dirty_files: number | null;
+  unpushed: number | null;
+  last_message: string | null;
+  turns: number;
+  started_at: string;
+  updated_at: string;
+};
+
 export type SyncRun = { id: number; started_at: string; window_start: string | null; window_end: string; summary: string | null };
 
 const SCHEMA = `
@@ -180,6 +194,19 @@ CREATE TABLE IF NOT EXISTS sync_runs (
   window_end TEXT NOT NULL,
   summary TEXT
 );
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  project TEXT,
+  cwd TEXT NOT NULL,
+  branch TEXT,
+  dirty_files INTEGER,
+  unpushed INTEGER,
+  last_message TEXT,
+  turns INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project, updated_at);
 `;
 
 const g = globalThis as unknown as { __cockpitDb?: DatabaseSync; __cockpitSchema?: string };
@@ -1107,6 +1134,58 @@ export function getToday(date: string = localDate()) {
     lastSync: getLastSync(),
     open,
   };
+}
+
+// ---------- sessions (Stop hook) ----------
+
+const MESSAGE_CHARS = 2000;
+
+/** Upsert a session after one of its turns: the last reply and the git state replace the earlier ones. */
+export function recordSessionTurn(r: {
+  id: string;
+  project?: string | null;
+  cwd: string;
+  branch?: string | null;
+  dirty_files?: number | null;
+  unpushed?: number | null;
+  last_message?: string | null;
+  at?: string;
+}): SessionRow {
+  const db = getDb();
+  const at = r.at || now();
+  const msg = r.last_message?.trim() ? r.last_message.trim().slice(0, MESSAGE_CHARS) : null;
+  db.prepare(
+    `INSERT INTO sessions (id, project, cwd, branch, dirty_files, unpushed, last_message, turns, started_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET project = excluded.project, cwd = excluded.cwd, branch = excluded.branch,
+       dirty_files = excluded.dirty_files, unpushed = excluded.unpushed,
+       last_message = COALESCE(excluded.last_message, sessions.last_message),
+       turns = sessions.turns + 1, updated_at = excluded.updated_at`,
+  ).run(r.id, n(r.project), r.cwd, n(r.branch), r.dirty_files ?? null, r.unpushed ?? null, msg, at, at);
+  return plain<SessionRow>(db.prepare(`SELECT * FROM sessions WHERE id = ?`).get(r.id))!;
+}
+
+/** The latest sessions, newest first; per project, or the newest one of each project (latestPerProject). */
+export function listSessions(o: { project?: string; exceptId?: string; since?: string; limit?: number; latestPerProject?: boolean } = {}): SessionRow[] {
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (o.project) where.push("project = ?"), args.push(o.project);
+  if (o.exceptId) where.push("id <> ?"), args.push(o.exceptId);
+  if (o.since) where.push("updated_at >= ?"), args.push(o.since);
+  if (o.latestPerProject)
+    where.push("updated_at = (SELECT MAX(s2.updated_at) FROM sessions s2 WHERE s2.project IS sessions.project)");
+  const sql = `SELECT * FROM sessions ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC LIMIT ?`;
+  return plainAll<SessionRow>(getDb().prepare(sql).all(...args, o.limit ?? 20));
+}
+
+/** How to reopen a session: its own folder if the hook saw it, else the project's folder. */
+export function resumeCommand(sessionId: string, project?: string | null): string {
+  const s = getDb().prepare(`SELECT cwd FROM sessions WHERE id = ?`).get(sessionId) as { cwd: string } | undefined;
+  const dir = s?.cwd || (project ? getProject(project)?.folder : null);
+  // Single quotes keep the shell from expanding anything; a leading ~/ stays outside them so it still expands.
+  const quote = (x: string) => `'${x.replace(/'/g, `'\\''`)}'`;
+  const shellDir = dir ? (dir.startsWith("~/") ? `~/${quote(dir.slice(2))}` : quote(dir)) : null;
+  return `${shellDir ? `cd ${shellDir} && ` : ""}claude --resume ${sessionId}`;
 }
 
 // ---------- task detail & search (UI) ----------

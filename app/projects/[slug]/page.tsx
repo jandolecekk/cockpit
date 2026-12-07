@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CheckCircle2, ListTodo, MapPin, History, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, ListTodo, MapPin, History, SquareTerminal, Users } from "lucide-react";
 import { EntityChip } from "@/components/EntityBits";
-import { entitiesForContext, getProject, listContext, listEntities, listProjects, listTasks } from "@/lib/db";
+import { entitiesForContext, getProject, listContext, listEntities, listProjects, listSessions, listTasks, resumeCommand, type SessionRow } from "@/lib/db";
 import { relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { QuickAdd } from "@/components/QuickAdd";
@@ -10,6 +10,7 @@ import { TaskList } from "@/components/TaskRow";
 import { Card, Empty, Pill, ProjectDot } from "@/components/ui";
 import { ContextFeed } from "@/components/ContextFeed";
 import { ActivityCard } from "@/components/ActivityCard";
+import { CopyCommand } from "@/components/CopyCommand";
 
 export default async function ProjectPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -20,6 +21,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   const context = listContext({ project: slug, limit: 40 });
   const around = listEntities({ project: slug });
   const names = Object.fromEntries(listProjects({ includeDone: true }).map((x) => [x.slug, x.name]));
+  const sessions = listSessions({ project: slug, limit: 5 });
 
   return (
     <div className="flex flex-col gap-6">
@@ -47,6 +49,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           <p className="text-[14px] leading-relaxed text-ink">{p.next_step || "–"}</p>
         </Card>
       </div>
+
+      {sessions.length > 0 && <SessionsCard sessions={sessions} />}
 
       <ActivityCard project={slug} />
 
@@ -97,5 +101,38 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
         </Card>
       </div>
     </div>
+  );
+}
+
+/** The latest Claude Code sessions in this project, as the Stop hook saw their end. */
+function SessionsCard({ sessions }: { sessions: SessionRow[] }) {
+  return (
+    <Card title={t("lastSessions")} icon={SquareTerminal} count={sessions.length}>
+      <ul className="divide-y divide-line">
+        {sessions.map((s) => (
+          <li key={s.id} className="flex flex-col gap-1.5 py-2.5 first:pt-1 last:pb-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-3">
+              <span className="font-medium text-ink-2">{relTime(s.updated_at)}</span>
+              <span>
+                {s.turns} {t("turns")}
+              </span>
+              {s.branch && <span className="font-mono">{s.branch}</span>}
+              {!!s.dirty_files && (
+                <Pill tone="warn">
+                  {s.dirty_files} {t("uncommitted")}
+                </Pill>
+              )}
+              {!!s.unpushed && (
+                <Pill tone="warn">
+                  {s.unpushed} {t("unpushed")}
+                </Pill>
+              )}
+              <CopyCommand command={resumeCommand(s.id)} label={t("resume")} copied={t("copied")} className="ml-auto" />
+            </div>
+            {s.last_message && <p className="line-clamp-3 text-[13px] leading-relaxed text-ink">{s.last_message}</p>}
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
-import { getSyncActivity, getToday, listProjects, type Task } from "@/lib/db";
+import { getSyncActivity, getToday, listProjects, listSessions, type SessionRow, type Task } from "@/lib/db";
 import { getConfig, localDate, localTime } from "@/lib/config";
 import { fridayAhead, missedWorkdays } from "@/lib/dates";
 import { briefLead, capitalize, daysSince, durationLabel, greeting, longDate, relTime } from "@/lib/format";
@@ -170,7 +170,12 @@ export default function TodayPage() {
         </div>
       </div>
 
-      <ProjectsBox projects={allProjects.filter((p) => p.status === "active")} open={d.open} today={d.date} />
+      <ProjectsBox
+        projects={allProjects.filter((p) => p.status === "active")}
+        open={d.open}
+        today={d.date}
+        lastSession={Object.fromEntries(listSessions({ latestPerProject: true, limit: 200 }).map((x) => [x.project, x]))}
+      />
     </div>
   );
 }
@@ -269,10 +274,13 @@ function ProjectsBox({
   projects,
   open,
   today,
+  lastSession,
 }: {
   projects: ReturnType<typeof listProjects>;
   open: Task[];
   today: string;
+  /** The newest session of each project: its uncommitted files are work in progress. */
+  lastSession: Record<string, SessionRow>;
 }) {
   return (
     <section className="overflow-hidden rounded-panel border border-line bg-panel">
@@ -313,6 +321,11 @@ function ProjectsBox({
                     {late > 0 && (
                       <Pill tone="danger">
                         {late} {t("overdueCount")}
+                      </Pill>
+                    )}
+                    {!!lastSession[p.slug]?.dirty_files && (
+                      <Pill tone="warn">
+                        {lastSession[p.slug].dirty_files} {t("uncommitted")}
                       </Pill>
                     )}
                     {quiet >= 7 && (

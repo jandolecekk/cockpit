@@ -1,9 +1,14 @@
 import { Activity, ChevronRight } from "lucide-react";
-import type { ContextItem } from "@/lib/db";
+import { resumeCommand, type ContextItem } from "@/lib/db";
+import { t } from "@/lib/i18n";
+import { CopyCommand } from "./CopyCommand";
 import { localDate, localTime } from "@/lib/config";
 import { dayHeading } from "@/lib/format";
 import { KIND_ICON, Markdown, ProjectChip, ProjectDot } from "./ui";
 import { EntityChip } from "./EntityBits";
+
+// A session item's source_ref: "<session uuid>@<date>".
+const SESSION_REF = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(@|$)/i;
 
 export function ContextFeed({
   items,
@@ -80,6 +85,13 @@ export function ContextFeed({
                               <a href={c.source_ref} target="_blank" className="underline underline-offset-2 hover:text-ink">
                                 source
                               </a>
+                            ) : c.kind === "session" && SESSION_REF.test(c.source_ref) ? (
+                              <CopyCommand
+                                command={resumeCommand(c.source_ref.match(SESSION_REF)![1], c.project)}
+                                label={t("resume")}
+                                copied={t("copied")}
+                                className="align-middle"
+                              />
                             ) : (
                               <span className="font-mono">{c.source_ref.slice(0, 40)}</span>
                             ))}

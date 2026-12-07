@@ -126,7 +126,9 @@ for (let d = 1; d <= 60; d++) {
     items.push({ days: d, project, kind, title, body: "- Routine work" });
   }
 }
-for (const it of items) {
+for (const [i, it] of items.entries()) {
+  // Session items carry "<session id>@<date>" like real ones, so the UI shows its resume command.
+  const sessionRef = `${(i + 1).toString(16).padStart(8, "0")}-0000-4000-8000-000000000000@${at(it.days).slice(0, 10)}`;
   db.pushContext({
     ts: at(it.days),
     project: it.project,
@@ -136,7 +138,7 @@ for (const it of items) {
     people: it.people ?? [],
     topics: it.topics ?? [],
     related_projects: it.related ?? [],
-    source_ref: `demo:${it.kind}:${it.days}:${it.title.slice(0, 20)}`,
+    source_ref: it.kind === "session" ? sessionRef : `demo:${it.kind}:${it.days}:${it.title.slice(0, 20)}`,
   });
 }
 
@@ -206,6 +208,21 @@ db.writeBrief(
     "- **A/B test:** subject line B leads 31% vs 26%; decide with David at 14:00.",
   ].join("\n"),
 );
+// Sessions as the Stop hook saves them: where each ended and the state of its folder.
+const demoSessions = [
+  { id: "3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b01", project: "website", branch: "feat/pricing-page", dirty_files: 3, unpushed: 2, hours: 1, turns: 14,
+    last_message: "The pricing page now reads the tiers from the calculator. Lighthouse is 92 on mobile. Next: wire the Stripe price IDs once they exist, then open the PR." },
+  { id: "8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e04", project: "website", branch: "main", dirty_files: 0, unpushed: 0, hours: 27, turns: 6,
+    last_message: "Merged the nav accessibility fixes. Focus rings and skip link are in." },
+  { id: "5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9", project: "data-pipeline", branch: "fix/allowlist", dirty_files: 1, unpushed: 1, hours: 50, turns: 9,
+    last_message: "The allowlist fix is pushed for review. One file left uncommitted: the runbook draft." },
+];
+for (const s of demoSessions) {
+  const t = new Date(now - s.hours * 3600e3).toISOString();
+  db.recordSessionTurn({ ...s, cwd: `~/projects/${s.project}`, at: t });
+  for (let i = 1; i < s.turns; i++) db.recordSessionTurn({ ...s, cwd: `~/projects/${s.project}`, at: t });
+}
+
 db.recordSync({ window_start: at(1, 7), window_end: new Date(now - 2 * 3600e3).toISOString(), summary: "17 context items, 3 new tasks, 1 task closed, brief written" });
 
 console.log(`demo data written to ${path.relative(process.cwd(), file) || file}`);
