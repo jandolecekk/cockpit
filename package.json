@@ -1,6 +1,8 @@
 {
   "name": "cockpit",
   "version": "0.1.0",
+  "description": "A local work manager that Claude fills with your context every morning and that Claude can control over MCP.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {
