@@ -19,7 +19,9 @@
     "mcp": "node --no-warnings mcp/server.ts",
     "collect": "node --no-warnings scripts/collect.ts",
     "seed": "node --no-warnings scripts/seed.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "demo:data": "node --no-warnings scripts/demo.ts",
+    "demo": "node --no-warnings scripts/demo.ts && COCKPIT_DB=data/demo.db COCKPIT_CONFIG=data/demo.config.json next dev -H 127.0.0.1 -p 3335"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

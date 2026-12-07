@@ -1,0 +1,204 @@
+// Demo data: a fictional person's last six weeks, in data/demo.db (your own data/cockpit.db is never touched).
+//   node scripts/demo.ts            (re)create data/demo.db
+//   npm run demo                    create it and serve it on http://localhost:3335
+// Every person, project and company here is made up.
+import fs from "node:fs";
+import path from "node:path";
+
+const home = path.resolve(import.meta.dirname, "..");
+process.env.COCKPIT_HOME ||= home;
+const file = path.join(home, "data", "demo.db");
+process.env.COCKPIT_DB = file;
+process.env.COCKPIT_CONFIG = path.join(home, "data", "demo.config.json");
+fs.mkdirSync(path.dirname(file), { recursive: true });
+fs.writeFileSync(
+  process.env.COCKPIT_CONFIG,
+  JSON.stringify({ userName: "Alex", language: process.env.COCKPIT_DEMO_LANG || "en", projectsRoot: "~/projects", exclude: [] }, null, 2) + "\n",
+);
+for (const f of [file, `${file}-wal`, `${file}-shm`]) fs.rmSync(f, { force: true });
+
+const db = await import("../lib/db.ts");
+const { localDate } = await import("../lib/config.ts");
+
+// Deterministic pseudo-random numbers, so every run gives the same demo.
+let seed = 42;
+const rand = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+const pick = <T>(xs: T[]) => xs[Math.floor(rand() * xs.length)];
+
+const DAY = 864e5;
+const now = Date.now();
+/** ISO time `days` ago at roughly `hour` o'clock (weekends shift to Friday). */
+const at = (days: number, hour = 10 + Math.floor(rand() * 7)) => {
+  const d = new Date(now - days * DAY);
+  if (d.getDay() === 0) d.setDate(d.getDate() - 2);
+  if (d.getDay() === 6) d.setDate(d.getDate() - 1);
+  d.setHours(hour, Math.floor(rand() * 60), 0, 0);
+  return d.toISOString();
+};
+
+const projects = [
+  {
+    slug: "website",
+    name: "Website relaunch",
+    summary: "New marketing site on Next.js, launching with the spring campaign.",
+    left_off: "Pricing page is built behind a flag; the hero copy is still waiting on marketing. Lighthouse is at 92 on mobile.",
+    next_step: "Ship the pricing page to staging and ask Chloe for the final hero copy.",
+  },
+  {
+    slug: "pricing-calc",
+    name: "Pricing calculator",
+    summary: "Interactive calculator that turns usage into a monthly price.",
+    left_off: "Annual discount logic is done and tested. The Stripe price IDs for the new tiers are not created yet.",
+    next_step: "Create the Stripe prices and wire them into the checkout link.",
+  },
+  {
+    slug: "onboarding",
+    name: "Onboarding emails",
+    summary: "Five-email onboarding sequence for new trial users.",
+    left_off: "Emails 1–3 are approved. The A/B test on the subject line of email 2 has run for 9 days.",
+    next_step: "Read the A/B result with David and pick the winner.",
+  },
+  {
+    slug: "data-pipeline",
+    name: "Data pipeline",
+    summary: "Nightly export of product events into the warehouse.",
+    left_off: "The nightly job failed twice last week on a schema change; a fix with a column allowlist is in review.",
+    next_step: "Merge the allowlist fix after Ben's review and watch the next two runs.",
+  },
+  {
+    slug: "hiring",
+    name: "Frontend hire",
+    summary: "Hiring a senior frontend engineer.",
+    left_off: "Three candidates in the final loop; the take-home was updated to 2 hours.",
+    next_step: "Send interview feedback for the Thursday candidate.",
+  },
+];
+for (const p of projects) db.upsertProject({ ...p, folder: `~/projects/${p.slug}`, last_activity: at(0, 9) });
+
+const people = [
+  ["Anna Novak", "Product designer, owns the website design system."],
+  ["Ben Carter", "Engineering lead, reviews the pipeline and the website."],
+  ["Chloe Martin", "Marketing, writes the website and email copy."],
+  ["David Kim", "Data analyst, runs the A/B tests."],
+  ["Eva Horvat", "Recruiter for the frontend role."],
+] as const;
+for (const [name, notes] of people) db.upsertEntity({ kind: "person", name, notes });
+
+type Item = { days: number; project: string; kind: string; title: string; body: string; people?: string[]; topics?: string[]; related?: string[] };
+const items: Item[] = [
+  { days: 41, project: "website", kind: "decision", title: "Website: Next.js + Tailwind, content in MDX", body: "- Decided against a headless CMS for v1\n- Marketing edits MDX through pull requests", people: ["Ben Carter", "Anna Novak"], topics: ["design system"] },
+  { days: 38, project: "pricing-calc", kind: "session", title: "Pricing calculator: first working version", body: "- Usage slider and tier table\n- Prices still hard-coded", topics: ["Stripe"] },
+  { days: 35, project: "data-pipeline", kind: "meeting", title: "Pipeline kickoff with Ben and David", body: "- Nightly export at 02:00 UTC\n- David owns the event dictionary", people: ["Ben Carter", "David Kim"], topics: ["analytics events"] },
+  { days: 31, project: "onboarding", kind: "meeting", title: "Onboarding sequence review", body: "- Five emails over 14 days\n- Chloe writes copy, Alex builds the flows", people: ["Chloe Martin"], topics: ["A/B test"] },
+  { days: 28, project: "hiring", kind: "slack", title: "Eva: role is approved, posting Monday", body: "- Senior frontend, remote in EU time zones", people: ["Eva Horvat"], topics: ["interview loop"] },
+  { days: 24, project: "website", kind: "commit", title: "website: component library from the design system", body: "- Buttons, cards, nav, footer\n- Storybook on every pull request", people: ["Anna Novak"], topics: ["design system"] },
+  { days: 21, project: "pricing-calc", kind: "decision", title: "Annual plans get 2 months free", body: "- Shown as a toggle, monthly is the default", people: ["Chloe Martin"], topics: ["Stripe"], related: ["website"] },
+  { days: 17, project: "data-pipeline", kind: "session", title: "Pipeline: retries and alerting", body: "- Three retries with backoff\n- Alert to #data-alerts on the final failure", topics: ["analytics events"] },
+  { days: 14, project: "onboarding", kind: "commit", title: "onboarding: emails 1–3 live for 10% of trials", body: "- A/B test on the subject line of email 2", people: ["David Kim"], topics: ["A/B test"] },
+  { days: 10, project: "hiring", kind: "meeting", title: "Hiring sync: take-home too long", body: "- Cut the take-home from 4 to 2 hours\n- Three candidates moved to the final loop", people: ["Eva Horvat", "Ben Carter"], topics: ["interview loop"] },
+  { days: 7, project: "data-pipeline", kind: "slack", title: "Nightly job failed on a new column", body: "- The events table got a column the warehouse did not expect\n- Ben suggests an allowlist", people: ["Ben Carter"], topics: ["analytics events"] },
+  { days: 6, project: "website", kind: "session", title: "Website: pricing page behind a flag", body: "- Uses the calculator component\n- Lighthouse 92 on mobile", topics: ["design system"], related: ["pricing-calc"] },
+  { days: 4, project: "pricing-calc", kind: "session", title: "Calculator: annual discount logic and tests", body: "- 14 unit tests\n- Rounding matches the invoice", topics: ["Stripe"] },
+  { days: 3, project: "data-pipeline", kind: "commit", title: "pipeline: column allowlist (in review)", body: "- Unknown columns are logged, not loaded", people: ["Ben Carter"], topics: ["analytics events"] },
+  { days: 2, project: "onboarding", kind: "slack", title: "David: subject line B is ahead after 9 days", body: "- B opens 31% vs 26%, not yet significant", people: ["David Kim"], topics: ["A/B test"] },
+  { days: 1, project: "website", kind: "slack", title: "Chloe: hero copy by Friday", body: "- Two options, she wants a quick vote first", people: ["Chloe Martin"], related: ["onboarding"] },
+  { days: 1, project: "hiring", kind: "meeting", title: "Final interview: candidate C", body: "- Strong on accessibility and testing\n- Feedback due within 24 hours", people: ["Eva Horvat", "Anna Novak"], topics: ["interview loop"] },
+];
+// Background activity so the heatmap looks like real weeks.
+const fillers = [
+  ["website", "session", "Website: layout fixes"],
+  ["pricing-calc", "commit", "pricing-calc: refactor tier table"],
+  ["data-pipeline", "commit", "pipeline: tidy logging"],
+  ["onboarding", "session", "Onboarding: email templates"],
+  ["website", "commit", "website: image optimisation"],
+] as const;
+for (let d = 1; d <= 60; d++) {
+  const n = Math.floor(rand() * 4);
+  for (let i = 0; i < n; i++) {
+    const [project, kind, title] = pick([...fillers]);
+    items.push({ days: d, project, kind, title, body: "- Routine work" });
+  }
+}
+for (const it of items) {
+  db.pushContext({
+    ts: at(it.days),
+    project: it.project,
+    kind: it.kind,
+    title: it.title,
+    body: it.body,
+    people: it.people ?? [],
+    topics: it.topics ?? [],
+    related_projects: it.related ?? [],
+    source_ref: `demo:${it.kind}:${it.days}:${it.title.slice(0, 20)}`,
+  });
+}
+
+type T = { title: string; project: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; reviewed?: boolean; doneDaysAgo?: number; createdDaysAgo: number; notes?: string };
+const tasks: T[] = [
+  { title: "Send interview feedback for candidate C", project: "hiring", priority: 1, due: 0, source: "meeting Final interview: candidate C", createdDaysAgo: 1 },
+  { title: "Vote on Chloe's two hero copy options", project: "website", source: "slack #website / Chloe Martin", createdDaysAgo: 1 },
+  { title: "Pick the winning subject line with David", project: "onboarding", source: "slack DM David Kim", createdDaysAgo: 2 },
+  { title: "Create Stripe prices for the new tiers", project: "pricing-calc", status: "doing", priority: 1, source: "session pricing-calc", reviewed: true, createdDaysAgo: 4 },
+  { title: "Ship the pricing page to staging", project: "website", priority: 1, due: 1, source: "session website", reviewed: true, createdDaysAgo: 6 },
+  { title: "Review of the allowlist fix", project: "data-pipeline", status: "waiting", waiting_on: "Ben Carter", source: "commit pipeline: column allowlist", reviewed: true, createdDaysAgo: 3 },
+  { title: "Final hero copy", project: "website", status: "waiting", waiting_on: "Chloe Martin", source: "slack #website", reviewed: true, createdDaysAgo: 8 },
+  { title: "Write email 4 (case study)", project: "onboarding", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 12 },
+  { title: "Add the pipeline runbook to the wiki", project: "data-pipeline", priority: 3, source: "session data-pipeline", reviewed: true, createdDaysAgo: 15 },
+  { title: "Accessibility pass on the nav", project: "website", source: "session website", reviewed: true, createdDaysAgo: 9 },
+  { title: "Shorten the take-home to 2 hours", project: "hiring", status: "done", source: "meeting Hiring sync", reviewed: true, createdDaysAgo: 10, doneDaysAgo: 8 },
+  { title: "Retries and alerting for the nightly job", project: "data-pipeline", status: "done", source: "meeting Pipeline kickoff", reviewed: true, createdDaysAgo: 30, doneDaysAgo: 17 },
+  { title: "Launch emails 1–3 for 10% of trials", project: "onboarding", status: "done", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 28, doneDaysAgo: 14 },
+  { title: "Annual discount logic", project: "pricing-calc", status: "done", source: "decision Annual plans", reviewed: true, createdDaysAgo: 21, doneDaysAgo: 4 },
+  { title: "Component library from the design system", project: "website", status: "done", source: "decision Website stack", reviewed: true, createdDaysAgo: 40, doneDaysAgo: 24 },
+];
+const raw = db.getDb();
+for (const t of tasks) {
+  const { task } = db.createTask({
+    title: t.title,
+    project: t.project,
+    status: t.status === "done" ? "todo" : t.status,
+    priority: t.priority,
+    due: t.due === undefined ? undefined : localDate(new Date(now + t.due * DAY)),
+    waiting_on: t.waiting_on,
+    source: t.source,
+    created_by: "claude",
+    allow_similar: true,
+  });
+  raw
+    .prepare("UPDATE tasks SET created_at = ?, updated_at = ?, reviewed = ? WHERE id = ?")
+    .run(at(t.createdDaysAgo), at(t.createdDaysAgo), t.reviewed ? 1 : 0, task.id);
+  if (t.status === "done") {
+    const done = at(t.doneDaysAgo ?? 0);
+    raw.prepare("UPDATE tasks SET status = 'done', done_at = ?, updated_at = ? WHERE id = ?").run(done, done, task.id);
+  }
+}
+// A few more finished tasks spread over the weeks, for the heatmap and weekly review.
+for (let i = 0; i < 18; i++) {
+  const [project] = pick([...fillers]);
+  const { task } = db.createTask({ title: `Small fix #${i + 1}`, project, source: "session", created_by: "claude", allow_similar: true });
+  const done = at(1 + Math.floor(rand() * 50));
+  raw.prepare("UPDATE tasks SET status = 'done', reviewed = 1, created_at = ?, done_at = ?, updated_at = ? WHERE id = ?").run(done, done, done, task.id);
+}
+
+const today = localDate();
+db.setEvents(today, [
+  { start: "09:30", end: "09:45", title: "Team standup", attendees: ["Ben", "Anna", "David"] },
+  { start: "11:00", end: "11:30", title: "Hero copy review", attendees: ["Chloe", "Anna"] },
+  { start: "14:00", end: "14:45", title: "A/B test readout", attendees: ["David"] },
+  { start: "16:00", end: "16:30", title: "Hiring debrief", attendees: ["Eva", "Ben"] },
+]);
+
+db.writeBrief(
+  today,
+  [
+    "**Today is about the website launch and closing the hiring loop.**",
+    "",
+    "- **Due today:** interview feedback for candidate C (hiring debrief at 16:00).",
+    "- **Pricing page** goes to staging tomorrow; Stripe prices for the new tiers are the blocker.",
+    "- **Waiting on:** Ben's review of the pipeline allowlist fix (3 days), Chloe's hero copy (8 days, ask at 11:00).",
+    "- **A/B test:** subject line B leads 31% vs 26%; decide with David at 14:00.",
+  ].join("\n"),
+);
+db.recordSync({ window_start: at(1, 7), window_end: new Date(now - 2 * 3600e3).toISOString(), summary: "17 context items, 3 new tasks, 1 task closed, brief written" });
+
+console.log(`demo data written to ${path.relative(process.cwd(), file) || file}`);

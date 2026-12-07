@@ -34,7 +34,7 @@ let cached: CockpitConfig | null = null;
 
 export function getConfig(): CockpitConfig {
   if (cached) return cached;
-  const file = path.join(cockpitHome(), "cockpit.config.json");
+  const file = process.env.COCKPIT_CONFIG || path.join(cockpitHome(), "cockpit.config.json");
   let fromFile: Partial<CockpitConfig> = {};
   try {
     fromFile = JSON.parse(fs.readFileSync(file, "utf8"));

@@ -9,3 +9,4 @@ logs/
 .omc/
 CLAUDE.local.md
 private/
+data/demo.config.json
