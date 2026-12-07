@@ -14,7 +14,7 @@ import {
 } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
 import { localDate } from "@/lib/config";
-import { addDays } from "@/lib/dates";
+import { addDays, fridayAhead } from "@/lib/dates";
 
 const refresh = () => revalidatePath("/", "layout");
 const idOf = (fd: FormData) => Number(fd.get("id"));
@@ -41,6 +41,25 @@ export async function keepTask(fd: FormData) {
 /** Triage "Tomorrow": keep the task but move its due date to tomorrow. */
 export async function snoozeTask(fd: FormData) {
   updateTask(idOf(fd), { due: addDays(localDate(), 1), reviewed: 1 });
+  refresh();
+}
+
+/** Plan a task: due today, tomorrow or by Friday ("week"). */
+export async function planTask(fd: FormData) {
+  const today = localDate();
+  const when = String(fd.get("when"));
+  const due = when === "today" ? today : when === "week" ? fridayAhead(today) : addDays(today, 1);
+  if (!due) return;
+  updateTask(idOf(fd), { due, reviewed: 1 });
+  refresh();
+}
+
+/** Triage "Already done": Claude found work that was finished before the task existed. Noted, so it can be counted. */
+export async function doneAtTriage(fd: FormData) {
+  const task = getTask(idOf(fd));
+  if (!task) return;
+  const line = `[done ${localDate()} at triage: already done]`;
+  updateTask(task.id, { status: "done", reviewed: 1, notes: task.notes ? `${task.notes}\n${line}` : line });
   refresh();
 }
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
 import { getSyncActivity, getToday, listProjects, type Task } from "@/lib/db";
 import { getConfig, localTime } from "@/lib/config";
+import { fridayAhead } from "@/lib/dates";
 import { briefLead, capitalize, daysSince, durationLabel, greeting, longDate, relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { keepAll } from "./actions";
@@ -37,10 +38,12 @@ export default function TodayPage() {
   // New tasks are triaged in their own section first, so they don't repeat in the lists below.
   const seen = (x: Task) => x.reviewed !== 0;
   const todayList = [...dueSorted, ...d.doing].filter(seen);
-  const laterTodo = d.open.filter((x) => x.status === "todo" && !(x.due && x.due <= d.date) && seen(x));
+  // Not planned yet, most important and oldest first (getToday sorts), with Today / Tomorrow / By Friday.
+  const laterTodo = d.later.filter(seen);
   const upNext = laterTodo.slice(0, 8);
   const overdue = d.open.filter((x) => x.due && x.due < d.date && x.status !== "waiting");
-  const waiting = [...d.waiting].sort((a, b) => (a.updated_at < b.updated_at ? -1 : 1));
+  const waiting = d.waiting; // follow-ups due first
+  const plan = { week: fridayAhead(d.date) !== null };
 
   const meetingMin = d.events.reduce((sum, e) => {
     const s = toMin(e.start);
@@ -128,7 +131,15 @@ export default function TodayPage() {
                 </Link>
               }
             >
-              <TaskList tasks={upNext} projectNames={names} age="created" />
+              <TriageKeys>
+                <TaskList tasks={upNext} projectNames={names} plan={plan} age="created" />
+              </TriageKeys>
+              {laterTodo.length > upNext.length && (
+                <p className="pt-1 text-[12px] text-ink-3">
+                  + {laterTodo.length - upNext.length} {t("moreInTasks")}
+                </p>
+              )}
+              <p className="hidden pt-1 pb-1 text-[11.5px] text-ink-3 pointer-fine:block">{t("planKeys")}</p>
             </Card>
           )}
 
@@ -152,6 +163,7 @@ export default function TodayPage() {
         <div className="flex min-w-0 flex-col gap-5">
           <Card title={t("waiting")} count={d.waiting.length}>
             {waiting.length ? <TaskList tasks={waiting} projectNames={names} age="updated" /> : <Empty>{t("nothing")}</Empty>}
+            {waiting.length > 0 && <p className="pt-1 text-[11.5px] text-ink-3">{t("followUpHint")}</p>}
           </Card>
 
           <SyncCard sync={sync} />

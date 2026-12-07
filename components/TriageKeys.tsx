@@ -3,10 +3,11 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Keyboard triage for the "New from Claude" list: J/K move between rows, E keep, S tomorrow,
- * X drop, Enter opens (handled by the row itself). Active when focus is in the list; J or K
- * from anywhere on the page (outside inputs) jumps into it. After an action the next row gets
- * focus once the list re-renders.
+ * Keyboard triage for a task list ("New from Claude", "Up next"): J/K move between rows, then
+ * E keep, D already done, X drop, T today, S tomorrow, W by Friday, whichever buttons the row
+ * has. Enter opens (handled by the row itself). Active when focus is in the list; J or K from
+ * anywhere on the page (outside inputs) jumps into the first list on the page. After an action
+ * the next row gets focus once the list re-renders.
  */
 export function TriageKeys({ children }: { children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -33,12 +34,14 @@ export function TriageKeys({ children }: { children: React.ReactNode }) {
 
       if (key === "j" || key === "k") {
         if (!r.length) return;
+        // From outside every list, only the first list on the page takes J/K.
+        if (idx === -1 && (target.closest("[data-triage]") || document.querySelector("[data-triage]") !== el)) return;
         e.preventDefault();
         focusAt(idx === -1 ? 0 : idx + (key === "j" ? 1 : -1));
         return;
       }
       if (idx === -1) return;
-      const act = { e: "keep", s: "snooze", x: "drop" }[key];
+      const act = ({ e: "keep", d: "done", x: "drop", t: "today", s: "snooze", w: "week" } as Record<string, string>)[key];
       if (!act) return;
       const btn = r[idx].querySelector<HTMLButtonElement>(`[data-act="${act}"]`);
       if (!btn) return;
@@ -62,5 +65,9 @@ export function TriageKeys({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  return <div ref={box}>{children}</div>;
+  return (
+    <div ref={box} data-triage="">
+      {children}
+    </div>
+  );
 }
