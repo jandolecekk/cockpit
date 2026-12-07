@@ -28,14 +28,15 @@ Run and report in one short list:
 - `node -v`: must be 22.18 or newer. If it is missing or older, offer the fix that fits their machine (`nvm install 22` if `~/.nvm` exists, else `brew install node` on macOS if Homebrew exists, else the download page https://nodejs.org). Install only after they say yes. Continue only with a good Node.
 - `git --version` and `claude --version` (or `command -v claude`). Without Claude Code, the MCP, hook and sync steps are skipped; say so.
 - `uname`: macOS gets the always-on app and Dock icon; elsewhere the app runs with `npm run build && npm start`.
+- **An existing cockpit**: check for a user-scope `cockpit` MCP server in `~/.claude.json`, a `session-start.sh` SessionStart hook in `~/.claude/settings.json`, and (macOS) a running app: `launchctl print gui/$(id -u)/local.cockpit.app` shows its `working directory`. If any of them belongs to another folder, say so and ask: update that install instead (stop here and work there), or install this one side by side with MCP, hook and app turned off. Never remove or repoint the other install's MCP server, hook or app unless they explicitly ask.
 
 ## 2. Ask the questions (one message)
 
 Detect first, then ask, showing your guesses as defaults:
 - **First name** for the greeting (guess from `git config user.name` or the OS user name).
 - **Language**: English or Czech (`en` / `cs`). Guess from the language they write in.
-- **Projects folder**: the folder with one subfolder per project. Look for likely candidates (`~/projects`, `~/code`, `~/dev`, `~/src`, `~/Developer`, `~/Projects`, `~/Claude`, `~/GitHub`) and for folders that hold many git repos or Claude Code sessions (`ls ~/.claude/projects` shows the folders where they used Claude Code, with `/` written as `-`). Offer the best 2–3 with how many subfolders each has.
-- **Folders to keep out** (optional): private or unrelated folders inside it.
+- **Projects folder**: the folder with one subfolder per project. Look for likely candidates (`~/projects`, `~/code`, `~/dev`, `~/src`, `~/Developer`, `~/Projects`, `~/Claude`, `~/GitHub`) and for folders that hold many git repos or Claude Code sessions (`ls ~/.claude/projects` shows the folders where they used Claude Code, with `/` written as `-`). Offer the best 2–3 with how many subfolders each has. Tell them that Claude Code sessions in folders outside it still show up, as projects named after their folder; they can keep those out with the next question.
+- **Folders to keep out** (optional): private or unrelated folders, inside the projects folder or elsewhere (folder names).
 - **What to turn on** (all recommended, multi-select):
   - MCP server for every Claude Code session
   - SessionStart hook (each session starts with the project's status)
@@ -52,19 +53,19 @@ cd <repo> && npm run setup -- --yes --name "<name>" --lang <en|cs> --root "<proj
 
 Add a `--no-…` flag for every part they turned off. `--yes` accepts the defaults for everything else; the installer itself never overwrites an existing `cockpit.config.json` and skips what is already in place. Folders to keep out go in `--exclude` as folder names, not paths, so they are never turned into projects. If `cockpit.config.json` already existed, add them to its `"exclude"` list instead, before anything else runs.
 
-Then run `cd <repo> && npm run doctor` and show its result. Fix what it reports, with their OK.
+Then run `cd <repo> && npm run doctor` and show its result. Fix what it reports, with their OK, except anything that belongs to another cockpit install (step 1): doctor checks the user-wide MCP server, hook and port 3333, whichever folder they belong to.
 
 If they want a Dock icon on macOS: `cd <repo> && npm run app:dock` (Google Chrome by default; pass another Chromium browser name after `--`), or tell them to open http://localhost:3333 in Safari and use **File → Add to Dock**.
 
 ## 4. Connectors
 
-`/sync` reads calendar, meeting notes and Slack through the connectors in their Claude account. Check which ones this session has (ToolSearch for `calendar list_events`, `slack search`, `meetings`). Tell them in one short list what is connected and what is missing, and that they add missing ones in Claude under **Settings → Connectors** (Google Calendar, Slack, and a meeting notetaker such as Claude Meetings). Everything works without them; sessions and git are always read.
+`/sync` reads calendar, meeting notes and Slack through the connectors in their Claude account. Check which ones this session has (ToolSearch for `calendar list_events`, `slack search`, `meetings`), and check each one works with one small read: today's calendar events, a Slack search for their own messages today, meetings from today. Approving these reads here also shows them what the sync will read. Tell them in one short list what is connected and what is missing, and that they add missing ones in Claude under **Settings → Connectors** (Google Calendar, Slack, and a meeting notetaker such as Claude Meetings). Everything works without them; sessions and git are always read.
 
 If they use a connector whose tools are not in the headless runners' list, its tool names go into `"syncTools"` in `cockpit.config.json`.
 
 ## 5. First sync
 
-Ask: "Run the first sync now? It reads the last 24 hours of your Claude Code sessions, git commits and connectors, and takes a few minutes." On yes, follow `<repo>/.claude/skills/sync/SKILL.md` step by step, running its commands from `<repo>`. When it is done, open the app (`open http://localhost:3333` on macOS) and tell them what landed: the counts from the sync summary.
+Ask: "Run the first sync now? It reads the last 24 hours of your Claude Code sessions, git commits and connectors, and takes a few minutes." On yes, run it headless, in the background: `cd <repo> && scripts/run_sync.sh`. Do not run `/sync` in this session: the cockpit MCP server registered a minute ago is not loaded here (or, with another cockpit installed, this session's `cockpit` tools belong to that one), while the runner starts a fresh Claude with `<repo>/.mcp.json` and the connector tools allowed. It waits for the network, then takes a few minutes; the log is `<repo>/logs/sync_*.log`, and its last lines are the sync summary. When it is done, open the app (`open http://localhost:3333` on macOS, if the always-on app is installed) and tell them what landed. If another cockpit is installed side by side (step 1), skip the first sync and the morning sync and say why: both MCP servers are called `cockpit`, so a sync could write into the other one.
 
 ## 6. History (optional)
 
