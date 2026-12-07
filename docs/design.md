@@ -1,56 +1,69 @@
-# Cockpit visual design — GitHub style
+# Cockpit visual design: native macOS
 
-Design call (2026-11-25): the app should look like GitHub — clean, familiar, no decorative accent.
-The colours are GitHub's Primer functional palette (primer/primitives, MIT); the typeface is Mona Sans (OFL, Google Fonts).
-An earlier "Night chart" direction (chart paper + magenta) was dropped: the magenta read as odd.
+Design call (2026-12-07): cockpit runs as a Dock app next to Reminders, Notes and Calendar, so it should feel like one of them.
+Navigation and controls follow platform conventions; identity lives in the project colours, the day strip and the triage tray.
+Earlier directions, both dropped: "Night chart" (chart paper + magenta) and a GitHub/Primer look (read as a website, eight equal boxes with no focus).
+
+Reviewed against Apple's Human Interface Guidelines (principles, accessibility, colour, typography, layout, dark mode, materials). No Apple fonts, symbols or text are shipped: the system font comes from the OS, icons are lucide.
 
 ## Tokens (`app/globals.css`)
 
-| Token | Light | Dark | Primer equivalent |
+Every colour is `light-dark(light, dark)`. It follows the system appearance, or the one chosen at the foot of the sidebar (System / Light / Dark, `components/Appearance.tsx`, cookie `cockpit-theme`, `data-theme` on `<html>`). Apple advises against an app-level appearance switch; System is the default and the switch is a convenience.
+
+| Token | Light | Dark | Use |
 |---|---|---|---|
-| `--bg`, `--panel` | `#ffffff` | `#0d1117` | bgColor-default |
-| `--panel-2` | `#f6f8fa` | `#151b23` | bgColor-muted (header bar, Box headers, inputs) |
-| `--panel-3` | `#eff2f5` | `#212830` | neutral-muted (Counter, active nav item, segmented track) |
-| `--line` | `#d1d9e0` | `#3d444d` | borderColor-default |
-| `--ink` / `--ink-2` / `--ink-3` | `#1f2328` / `#424a53` / `#59636e` | `#f0f6fc` / `#c9d1d9` / `#9198a1` | fgColor-default / – / fgColor-muted |
-| `--accent` | `#0969da` | `#4493f8` | accent (links, focus, active nav bar, now-needle, topics) |
-| `--primary` | `#1f883d` | `#238636` | primary button ("Keep") |
-| `--done` | `#8250df` | `#ab7df8` | done (closed/completed, like a closed issue) |
-| ok / warn / danger | Primer success / attention / danger | | |
+| `--bg`, `--panel` | `#ffffff` | `#1e1e1e` | window and content |
+| `--panel-2` | `#f5f5f7` | `#2a2a2c` | fill: hover, inputs, tinted groups |
+| `--panel-3` | `#e8e8ed` | `#3a3a3c` | selection, pressed |
+| `--line` / `--line-strong` | `#e5e5ea` / `#c7c7cc` | `#38383a` / `#545458` | separators, control borders |
+| `--ink` / `--ink-2` / `--ink-3` | `#1d1d1f` / `#3a3a3c` / `#6c6c70` | `#f5f5f7` / `#d1d1d6` / `#a1a1a6` | label / body / secondary |
+| `--accent` | `#0062cc` | `#4aa3ff` | links, icons, selection, "new" |
+| `--accent-fill` | `#0062cc` | `#0a72e0` | filled buttons with white text |
+| `--accent-soft` | `#e8f1fc` | `#1b2a3d` | the triage tray, tinted capsules |
+| `--danger` / `--warn` / `--ok` | `#d70015` / `#b25000` / `#1f7a35` | `#ff6961` / `#ffb340` / `#34c759` | overdue + high priority / ageing, uncommitted / success |
+| `--now` | `#e0242b` | `#d9302a` | the current-time line, as in Calendar |
+| `--heat-0…4` | accent in five steps | | activity heatmap and week strip |
 
-All text tokens are ≥ 4.5:1 on every surface in both themes.
+Contrast (WCAG): text ≥ 4.5:1 everywhere. Secondary text 5.1:1 on white, 4.7:1 on the sidebar, 6.5:1 in dark. Accent text 5.8:1 / 6.3:1. White on `--accent-fill` 5.8:1 / 4.7:1, on `--now` 4.7:1 / 4.8:1. Apple's system blue `#007aff` is only 4.0:1 on white, so small text uses the deeper `#0062cc`. CSS system colours (`AccentColor`, `-apple-system-blue`) are not available in Chromium, so the values are ours.
 
-## Components (Primer patterns, in Tailwind)
+One colour, one meaning: blue = interactive, selection, new. Red = overdue, high priority and now (all "time-critical"). Orange = ageing and uncommitted work. Project colours (OKLCH hue from the slug, `projectColor`) identify projects; project names stay in the text colour.
 
-- **Header**: grey bar with the logo, a search field that opens the ⌘K palette, and the last sync.
-- **NavList** (sidebar, ≥ lg): active item on a neutral background with a 4px blue bar on the left; bottom tab bar below lg.
-- **Box** (`Card`): bordered, 6px radius, grey header with a 14px semibold title and a `Counter`.
-- **Label** (`Pill`): rounded-full outline label. **Topic tags**: blue pills, as GitHub topics.
-- **SegmentedControl**: grey track, the selected option white with a border.
-- **Repo-card** for projects: blue semibold name, grey description, meta row.
-- Task checkbox turns purple when done; new items carry a blue dot.
+## Type
 
-## Activity heatmap and weekly review (2026-11-25)
+System font stack `-apple-system, BlinkMacSystemFont, system-ui, …` (SF Pro on a Mac, nothing bundled). Numbers that line up use `tabular-nums`.
 
-- **Heatmap** (`components/Heatmap.tsx`, on Projects and each project page): GitHub's contribution graph — 26 weeks as columns, Monday first, 11px squares 3px apart, month and weekday labels, "Less ■■■■■ More" legend. Count per day = context items + completed tasks (`done_at`); for a project only items whose primary project it is (same as its timeline). Five levels relative to the busiest day, colours from Primer `contribution-default-bgColor-0…4` (`--heat-0…4`). Tooltip is the Primer dark tooltip (`--tip`). Click (touch: second tap) or Enter opens that week in the review; arrow keys move between days.
-- **Weekly review** (`/review?w=YYYY-MM-DD`, nav "Week"): Primer BtnGroup for previous / this / next week, a stats row with a 7-day strip in the same greens, then one Box per project (context items, tasks done, tasks added, current "where I left off"). "Where I left off" is only stored as the latest value, so past weeks say so. Quiet active projects are listed at the end.
+| Style | Size / line | Weight |
+|---|---|---|
+| Large title (`PageTitle`) | 26 / 32, −0.02em | bold |
+| Section (`SectionTitle`, `Card`) | 17 / 22 | semibold, count in secondary 15 regular |
+| Lead | 15 / 22 | regular |
+| Row | 14 / 20 | regular |
+| Secondary | 13 / 18 and 12 / 16 | regular, `--ink-3` |
+| Caption (keyboard hints, hours) | 11 / 14 | the floor, never smaller |
 
-## Kept from the first pass
+## Layout and components
 
-- The day strip on Today (meetings on a time ruler, elapsed time hatched, now-needle — now blue).
-- Project colours from a fixed OKLCH hue set (`chartColor` in `lib/ui-format.ts`).
-- One focus-visible style, reduced motion respected, larger touch targets on coarse pointers.
+- **Sidebar** (≥ lg): floating Liquid Glass panel inset from the window edge. Search (⌘K), Today / Tasks / Week, a Context group (Projects, People, Graph, Timeline), then the active projects with colour and open count, as lists in Reminders. Appearance control at the foot.
+- **Tab bar** (< lg): floating glass capsule with five tabs: Today, Tasks, Week, Projects, Search. The Projects tab stands for the Context group: on those pages a segmented control switches between Projects, People, Graph and Timeline (`ContextSwitcher`).
+- **Sections, not boxes**: a section is a 17px title on the window. A tinted surface (`rounded-panel bg-panel-2` or `bg-accent-soft`) only where grouping needs it; on Today that is the triage tray alone.
+- **Rows**: inset separators (under the text, not under the checkbox), hover fill, 18px round checkbox, `!!!` for high priority so it is not shown by colour alone, meta in 12px secondary.
+- **Buttons**: macOS push buttons, 24px (36px on touch). Filled accent for the primary action, white with a hairline ring for the rest. Every action has a text label; its key is in the tooltip.
+- **Segmented control**: `bg-ink/[0.06]` track, selected segment `--segment` (white; `#5a5a5e` in dark, lighter than the track as on macOS) with a shadow.
+- **Liquid Glass** (`.glass`): only on the floating layer (sidebar, tab bar, ⌘K palette, task drawer), never in content. Blur 28px, saturation 1.5, a hairline edge and a top highlight. With Reduce Transparency or Increase Contrast it turns opaque with a stronger border.
+- **Focus**: one focus-visible style, a 3px accent halo like macOS. Reduced motion is respected; there is no decorative animation.
 
-## Today page, reworked (2026-11-25)
+## Today page
 
-Ordered as a morning: triage first, then today, the day, waiting on, the last sync, projects. Rationale and sources: `docs/prior-art.md`, "UI: the Today page".
+Ordered as a morning: date and sync status, greeting, the brief's lead (`briefLead`), the day strip, then triage, today, up next, the full brief; waiting on and the last sync on the right; where I left off below. Rationale and prior art: `docs/prior-art.md`, "UI: the Today page".
 
-- **Header**: date, greeting, the brief's first paragraph as the lead (`briefLead` in `lib/format.ts`); stats: meetings (count · total time), new from Claude, overdue, waiting.
-- **New from Claude** (only when there are any): blue-edged Box, each row shows its source on a second line and Keep / Tomorrow (due → tomorrow) / Already done (closed with a note, so false positives can be counted) / Drop. Keyboard: J/K move, E keep, S tomorrow, D already done, X drop, Enter open (`components/TriageKeys.tsx`). New tasks don't repeat in the lists below.
-- **Today**: one list, overdue and due first, then in progress; rows carry "since Mon" once a task is 2+ days old (warn after a week).
-- **Up next**: open tasks with no date yet, by priority, then oldest; on hover (always on touch) Today / Tomorrow / By Friday (Monday–Thursday), keys T, S, W. J/K from outside any list enter the first list on the page.
-- **Waiting on**: follow-up date first, then the longest silent; days without change (warn 4+, red 14+). Parking a task without a date sets a follow-up date 3 working days ahead (`updateTask` / `createTask` in `lib/db.ts`).
-- **Last sync** replaces the Calendar card (the day strip already shows the meetings) and Recent activity (Timeline has it): created (and how many are still new), closed by Claude with the evidence line from the MCP close guard, context items, the run's summary, a warning when a working morning went by without a sync (`missedWorkdays` in `lib/dates.ts`; a Friday sync is fine on Monday). The same check runs in `npm run doctor` and in the SessionStart hook, which asks Claude to suggest a catch-up.
-- **Sessions** (Stop hook, `scripts/session-stop.ts` → `sessions` table): each project page has a "Last sessions" card (when, turns, branch, uncommitted / unpushed, Claude's last reply, a copy button for `claude --resume`); session items in any timeline get the same button (`resumeCommand` in `lib/db.ts`, folder from the session or the project); Today's project rows flag uncommitted work from the newest session. The SessionStart hook tells a new session how the previous one in the project ended.
-- **Full morning brief**: collapsed `details` at the end of the left column.
-- **Where I left off**: all active projects as rows: name + last activity, status + next step, pills for overdue tasks, quiet 7+ days and open count.
+- **Day strip** (signature element): meetings as Calendar blocks (tint + leading bar, the true duration a shade darker under the label), the elapsed part of the day a shade darker, a red now line with the time. About 90px tall for one lane.
+- **New from Claude**: the one tinted surface. Rows show their source, then Keep / Tomorrow / Already done / Drop. Keyboard: J/K move, E keep, S tomorrow, D already done, X drop, Enter open (`components/TriageKeys.tsx`).
+- **Today**: overdue and due first, then in progress; "since Mon" once a task is 2+ days old (orange after a week). **Up next**: undated open tasks; on hover (always on touch) Today / Tomorrow / By Friday, keys T, S, W.
+- **Waiting on**: follow-up date first, then the longest silent. **Last sync**: created (and still new), closed by Claude with evidence, context items as label/value rows, the run's summary, a warning when a working morning went by without a sync (`missedWorkdays`).
+- **Where I left off**: active projects as rows: colour, name, last activity, status, next step, tags only for exceptions (overdue, uncommitted, quiet 7+ days), open count in plain text.
+
+## Activity, weekly review, sessions
+
+- **Heatmap** (`components/Heatmap.tsx`): 26 weeks, Monday first, five levels relative to the busiest day in the `--heat` scale; tooltip, click or Enter opens that week in the review, arrow keys move between days.
+- **Weekly review** (`/review?w=YYYY-MM-DD`): previous / this / next week, stats, a 7-day strip, one section per project. An empty week says so and points to the previous one.
+- **Sessions** (Stop hook, `scripts/session-stop.ts`): each project page has "Last sessions" with the resume command; Today's project rows flag uncommitted work from the newest session.

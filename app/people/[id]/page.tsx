@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FolderKanban, Hash, History, Link2, ListTodo } from "lucide-react";
+import { ChevronLeft, Hash } from "lucide-react";
 import { entitiesForContext, entityDetail, listProjects } from "@/lib/db";
 import { t } from "@/lib/i18n";
 import { Avatar, EntityChip } from "@/components/EntityBits";
 import { ContextFeed } from "@/components/ContextFeed";
 import { TaskList } from "@/components/TaskRow";
-import { Card, Empty, Pill, ProjectChip } from "@/components/ui";
+import { Card, Empty, PageTitle, ProjectDot } from "@/components/ui";
 
 export default async function EntityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -17,40 +17,58 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
   const links = entitiesForContext(d.items.map((i) => i.id));
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-3 pt-1">
-        <Link href="/people" className="inline-flex w-fit items-center gap-1 text-xs text-ink-3 hover:text-ink">
-          <ArrowLeft className="size-3" /> {t("peopleAndTopics")}
+    <div className="flex flex-col gap-10">
+      <header className="flex flex-col gap-4">
+        <Link href="/people" className="-ml-1 inline-flex w-fit items-center gap-0.5 rounded text-[13px] text-accent hover:underline">
+          <ChevronLeft className="size-4" aria-hidden /> {t("peopleAndTopics")}
         </Link>
+        {/* As a Contacts card: large monogram, name, then kind and role in secondary text. */}
         <div className="flex items-center gap-4">
           {e.kind === "person" ? (
             <Avatar name={e.name} size="lg" />
           ) : (
-            <span className="grid size-14 place-items-center rounded-panel border border-line bg-panel text-ink-2">
-              <Hash className="size-6" />
+            <span className="grid size-16 shrink-0 place-items-center rounded-full bg-panel-2 text-ink-3">
+              <Hash className="size-7" aria-hidden />
             </span>
           )}
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-[24px] leading-tight font-semibold">{e.name}</h1>
-              <Pill>{t(e.kind)}</Pill>
-            </div>
-            {e.notes && <p className="text-sm text-ink-2">{e.notes}</p>}
-            {e.aliases && <p className="text-xs text-ink-3">aka {e.aliases}</p>}
+            <PageTitle className="truncate">{e.name}</PageTitle>
+            <p className="mt-0.5 text-[15px] leading-[22px] text-ink-2">
+              <span className="text-ink-3">{t(e.kind)}</span>
+              {e.notes && (
+                <>
+                  <span className="text-ink-3" aria-hidden>
+                    {" · "}
+                  </span>
+                  {e.notes}
+                </>
+              )}
+            </p>
+            {e.aliases && <p className="text-[13px] leading-[18px] text-ink-3">aka {e.aliases}</p>}
           </div>
         </div>
       </header>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card title={t("appearsIn")} icon={FolderKanban}>
+      <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
+        <Card title={t("appearsIn")} count={d.projects.length}>
           {d.projects.length ? (
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col">
               {d.projects.map((p) => (
-                <li key={p.project} className="flex items-center justify-between">
-                  <ProjectChip slug={p.project} name={names[p.project]} />
-                  <span className="text-xs text-ink-3 tabular-nums">
-                    {t("mentions")}: {p.n}
-                  </span>
+                <li key={p.project} className="group/row">
+                  <Link
+                    href={`/projects/${p.project}`}
+                    className="-mx-2 flex items-center gap-3 rounded-lg px-2 transition-colors hover:bg-panel-2/70"
+                  >
+                    <span aria-hidden className="grid w-3 shrink-0 place-items-center">
+                      <ProjectDot slug={p.project} className="size-2.5" />
+                    </span>
+                    <span className="flex min-w-0 flex-1 items-baseline gap-3 border-b border-line py-2.5 group-last/row:border-transparent">
+                      <span className="min-w-0 flex-1 truncate text-[14px] leading-5 text-ink">{names[p.project] || p.project}</span>
+                      <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">
+                        {t("mentions")}: {p.n}
+                      </span>
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -58,9 +76,9 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
             <Empty>{t("nothing")}</Empty>
           )}
         </Card>
-        <Card title={t("relatedTo")} icon={Link2}>
+        <Card title={t("relatedTo")} count={d.related.length}>
           {d.related.length ? (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 pt-1">
               {d.related.map((r) => (
                 <EntityChip key={r.id} id={r.id} kind={r.kind} name={r.name} />
               ))}
@@ -71,11 +89,11 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-5">
-        <Card title={t("tasksMentioning")} icon={ListTodo} count={d.tasks.length} className="lg:col-span-2">
+      <div className="grid gap-x-10 gap-y-8 lg:grid-cols-5">
+        <Card title={t("tasksMentioning")} count={d.tasks.length} className="lg:col-span-2">
           {d.tasks.length ? <TaskList tasks={d.tasks} projectNames={names} /> : <Empty>{t("nothing")}</Empty>}
         </Card>
-        <Card title={t("timeline")} icon={History} className="lg:col-span-3">
+        <Card title={t("timeline")} className="lg:col-span-3">
           {d.items.length ? (
             <ContextFeed items={d.items} projectNames={names} entities={links} hideEntity={e.id} />
           ) : (

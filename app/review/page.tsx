@@ -1,6 +1,6 @@
 import Link from "next/link";
 import clsx from "clsx";
-import { Activity, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { Activity, ArrowRight, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { activityByDay, firstActivityDate, weekActivity } from "@/lib/activity";
 import { localDate, localTime } from "@/lib/config";
 import { addDays, fmtDate, isDate, isoWeek, mondayOf } from "@/lib/dates";
@@ -9,7 +9,7 @@ import { listProjects } from "@/lib/db";
 import { locale, t } from "@/lib/i18n";
 import { capitalize } from "@/lib/format";
 import { TaskList } from "@/components/TaskRow";
-import { Counter, Empty, KIND_ICON, Markdown, PageTitle, ProjectChip, ProjectDot } from "@/components/ui";
+import { Empty, KIND_ICON, Markdown, PageTitle, ProjectChip, ProjectDot, SectionTitle } from "@/components/ui";
 
 const FIRST_ITEMS = 8;
 
@@ -61,142 +61,166 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const dayMax = Math.max(0, ...days.map((d) => d.context + d.done));
   const level = (n: number) => (n === 0 || dayMax === 0 ? 0 : Math.min(4, Math.ceil((4 * n) / dayMax)));
 
+  // An empty week reads as a state, not as a table of zeros: say why, and offer last week.
+  const empty = list.length === 0;
+  const lastWeek = empty && isCurrent && hasPrev ? weekActivity(prev) : null;
+
   return (
-    <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-10">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <PageTitle>{t("weekReview")}</PageTitle>
-          <p className="mt-1.5 text-sm text-ink-3">
-            <span className="font-semibold text-ink">
-              {t("week")} {week}
-            </span>{" "}
-            · {range}
+          <p className="text-[13px] text-ink-3">
+            {t("week")} {week}
+            <span aria-hidden> · </span>
+            {range}
           </p>
+          <PageTitle className="mt-0.5">{t("weekReview")}</PageTitle>
         </div>
-        <nav aria-label={t("weekReview")} className="flex shrink-0 self-start overflow-hidden rounded-md border border-line bg-panel-2 shadow-btn sm:self-auto">
+        {/* A push-button group as in Calendar: previous, this week, next. */}
+        <nav
+          aria-label={t("weekReview")}
+          className="flex shrink-0 self-start overflow-hidden rounded-md bg-panel shadow-btn ring-1 ring-line-strong/60 ring-inset sm:self-auto"
+        >
           <WeekLink href={hasPrev ? `/review?w=${prev}` : null} label={t("prevWeek")}>
-            <ChevronLeft className="size-4" />
+            <ChevronLeft className="size-4" aria-hidden />
           </WeekLink>
           <WeekLink href={isCurrent ? null : "/review"} label={t("thisWeek")} wide>
             {t("thisWeek")}
           </WeekLink>
           <WeekLink href={hasNext ? `/review?w=${next}` : null} label={t("nextWeek")}>
-            <ChevronRight className="size-4" />
+            <ChevronRight className="size-4" aria-hidden />
           </WeekLink>
         </nav>
       </header>
 
-      <section className="flex flex-col gap-4 rounded-panel border border-line bg-panel p-4 md:flex-row md:items-center md:justify-between md:gap-8">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4 md:flex md:gap-8">
-          {stats.map((s) => (
-            <div key={s.label} className="flex flex-col">
-              <dt className="order-2 text-[12px] text-ink-3">{s.label}</dt>
-              <dd className="order-1 text-[20px] leading-7 font-semibold">{s.value}</dd>
+      {empty ? (
+        <section className="flex flex-col items-center gap-1 py-12 text-center">
+          <CalendarDays className="mb-2 size-9 text-ink-3/70" strokeWidth={1.5} aria-hidden />
+          <p className="text-[17px] leading-[22px] font-semibold text-ink">{t("weekEmpty")}</p>
+          {isCurrent && <p className="max-w-[44ch] text-[13px] leading-[18px] text-ink-3">{hasPrev ? t("weekEmptyNow") : t("runSync")}</p>}
+          {lastWeek && (
+            <div className="mt-4 flex flex-col items-center gap-1.5">
+              <Link
+                href={`/review?w=${prev}`}
+                className="inline-flex h-7 items-center gap-1 rounded-md bg-accent-fill pr-3 pl-2 text-[13px] font-medium text-accent-ink transition hover:brightness-110 pointer-coarse:h-9"
+              >
+                <ChevronLeft className="size-4" aria-hidden />
+                {t("lastWeek")}
+              </Link>
+              <span className="text-[12px] text-ink-3 tabular-nums">
+                {t("contextItems")} {lastWeek.context.length} · {t("tasksDone")} {lastWeek.done.length} · {t("tasksAdded")}{" "}
+                {lastWeek.added.length}
+              </span>
             </div>
-          ))}
-        </dl>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[12px] text-ink-3">{t("perDay")}</span>
-          <ol className="grid grid-cols-7 gap-1.5 sm:gap-2">
-            {days.map((d) => {
-              const n = d.context + d.done;
-              const future = d.date > today;
-              return (
-                <li
-                  key={d.date}
-                  className="flex flex-col items-center gap-1"
-                  title={`${capitalize(fmtDate(d.date, lc, { weekday: "long", day: "numeric", month: "long" }))}: ${t("contextItems")} ${d.context} · ${t("tasksDone")} ${d.done}`}
-                >
-                  <span className={clsx("text-[11px]", d.date === today ? "font-semibold text-ink" : "text-ink-3")}>
-                    {capitalize(fmtDate(d.date, lc, { weekday: "short" }))}
-                  </span>
-                  <span
-                    aria-hidden
-                    className={clsx("size-7 rounded-[4px]", future ? "border border-dashed border-line" : "outline outline-1 -outline-offset-1 outline-[var(--heat-edge)]")}
-                    style={future ? undefined : { background: `var(--heat-${level(n)})` }}
-                  />
-                  <span className="text-[11px] text-ink-3">{future ? "–" : n}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      </section>
-
-      {list.length === 0 ? (
-        <section className="rounded-panel border border-line bg-panel px-4 py-2">
-          <Empty>{t("weekEmpty")}</Empty>
+          )}
         </section>
       ) : (
-        list.map((g) => {
-          const p = g.slug ? byslug.get(g.slug) : null;
-          return (
-            <section
-              key={g.slug ?? "-"}
-              id={g.slug ? `p-${g.slug}` : "p-none"}
-              className="scroll-mt-20 overflow-hidden rounded-panel border border-line bg-panel target:border-accent"
-            >
-              <header className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line bg-panel-2 px-4 py-2">
-                {g.slug ? (
-                  <Link href={`/projects/${g.slug}`} className="flex min-w-0 items-center gap-2 text-[14px] font-semibold text-accent hover:underline">
+        <section className="grid gap-x-12 gap-y-6 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)]" aria-label={t("weekHint")}>
+          {/* Quiet label/value rows, as in the Last sync card on Today. */}
+          <dl className="flex flex-col text-[13px]">
+            {stats.map((s) => (
+              <div key={s.label} className="flex items-baseline gap-2 border-b border-line py-1.5 last:border-0">
+                <dt className="text-ink-2">{s.label}</dt>
+                <dd className="ml-auto font-semibold tabular-nums">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex min-w-0 flex-col gap-2">
+            <span className="text-[12px] text-ink-3">{t("perDay")}</span>
+            <ol className="grid max-w-md grid-cols-7 gap-1.5 sm:gap-2">
+              {days.map((d) => {
+                const n = d.context + d.done;
+                const future = d.date > today;
+                return (
+                  <li
+                    key={d.date}
+                    className="flex flex-col items-center gap-1"
+                    title={`${capitalize(fmtDate(d.date, lc, { weekday: "long", day: "numeric", month: "long" }))}: ${t("contextItems")} ${d.context} · ${t("tasksDone")} ${d.done}`}
+                  >
+                    <span className={clsx("text-[11px]", d.date === today ? "font-semibold text-accent" : "text-ink-3")}>
+                      {capitalize(fmtDate(d.date, lc, { weekday: "short" }))}
+                    </span>
+                    <span
+                      aria-hidden
+                      className={clsx(
+                        "h-8 w-full rounded-md",
+                        future ? "border border-dashed border-line-strong/70" : "outline outline-1 -outline-offset-1 outline-[var(--heat-edge)]",
+                      )}
+                      style={future ? undefined : { background: `var(--heat-${level(n)})` }}
+                    />
+                    <span className="text-[11px] text-ink-3 tabular-nums">{future ? "–" : n}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </section>
+      )}
+
+      {list.map((g) => {
+        const p = g.slug ? byslug.get(g.slug) : null;
+        return (
+          <section key={g.slug ?? "-"} id={g.slug ? `p-${g.slug}` : "p-none"} className="group/sec scroll-mt-20">
+            <header className="flex min-h-8 flex-wrap items-baseline gap-x-4 gap-y-0.5 pb-2">
+              {g.slug ? (
+                <h2 className="min-w-0 self-center text-[17px] leading-[22px] font-semibold tracking-[-0.01em] text-ink group-target/sec:text-accent">
+                  <Link href={`/projects/${g.slug}`} className="flex min-w-0 items-center gap-2 rounded hover:underline hover:decoration-ink-3/60 hover:underline-offset-4">
                     <ProjectDot slug={g.slug} className="size-2.5" />
                     <span className="truncate">{p?.name || g.slug}</span>
                   </Link>
-                ) : (
-                  <span className="text-[14px] font-semibold text-ink">{t("noProject")}</span>
-                )}
-                <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-3">
-                  <Stat label={t("contextItems")} value={g.context.length} />
-                  <Stat label={t("tasksDone")} value={g.done.length} />
-                  <Stat label={t("tasksAdded")} value={g.added.length} />
-                </span>
-              </header>
-              <div className="grid gap-x-8 gap-y-4 px-4 py-3 lg:grid-cols-5">
-                <div className={clsx("min-w-0", g.slug ? "lg:col-span-3" : "lg:col-span-5")}>
-                  <Sub title={t("contextItems")} />
-                  {g.context.length ? <WeekItems items={g.context} /> : <Empty>{t("noActivity")}</Empty>}
-                </div>
-                {(g.slug || g.done.length > 0 || g.added.length > 0) && (
-                  <div className={clsx("flex min-w-0 flex-col gap-4", g.slug ? "lg:col-span-2" : "lg:col-span-5")}>
-                    {g.done.length > 0 && (
-                      <div>
-                        <Sub title={t("tasksDone")} />
-                        <TaskList tasks={g.done} showProject={false} />
-                      </div>
-                    )}
-                    {g.added.length > 0 && (
-                      <div>
-                        <Sub title={t("tasksAdded")} />
-                        <TaskList tasks={g.added} showProject={false} />
-                      </div>
-                    )}
-                    {p && (
-                      <div>
-                        <Sub title={t("leftOffNow")} />
-                        <p className="text-[13.5px] leading-relaxed text-ink-2">{p.left_off || t("noLeftOff")}</p>
-                        {p.next_step && (
-                          <p className="mt-1.5 flex items-start gap-1.5 text-[13px] font-medium">
-                            <ArrowRight className="mt-0.5 size-3.5 shrink-0 text-ink-3" aria-hidden />
-                            <span>{p.next_step}</span>
-                          </p>
-                        )}
-                        {!isCurrent && <p className="mt-1.5 text-[12px] text-ink-3">{t("leftOffNowHint")}</p>}
-                      </div>
-                    )}
-                  </div>
-                )}
+                </h2>
+              ) : (
+                <SectionTitle>{t("noProject")}</SectionTitle>
+              )}
+              <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[12px] text-ink-3 sm:ml-auto">
+                <Stat label={t("contextItems")} value={g.context.length} />
+                <Stat label={t("tasksDone")} value={g.done.length} />
+                <Stat label={t("tasksAdded")} value={g.added.length} />
+              </span>
+            </header>
+            <div className="grid gap-x-10 gap-y-5 lg:grid-cols-5">
+              <div className={clsx("min-w-0", g.slug ? "lg:col-span-3" : "lg:col-span-5")}>
+                <Sub title={t("contextItems")} />
+                {g.context.length ? <WeekItems items={g.context} /> : <Empty>{t("noActivity")}</Empty>}
               </div>
-            </section>
-          );
-        })
-      )}
+              {(g.slug || g.done.length > 0 || g.added.length > 0) && (
+                <div className={clsx("flex min-w-0 flex-col gap-5", g.slug ? "lg:col-span-2" : "lg:col-span-5")}>
+                  {g.done.length > 0 && (
+                    <div>
+                      <Sub title={t("tasksDone")} />
+                      <TaskList tasks={g.done} showProject={false} />
+                    </div>
+                  )}
+                  {g.added.length > 0 && (
+                    <div>
+                      <Sub title={t("tasksAdded")} />
+                      <TaskList tasks={g.added} showProject={false} />
+                    </div>
+                  )}
+                  {p && (
+                    <div>
+                      <Sub title={t("leftOffNow")} />
+                      <p className="text-[14px] leading-5 text-ink-2">{p.left_off || t("noLeftOff")}</p>
+                      {p.next_step && (
+                        <p className="mt-1.5 flex items-start gap-1.5 text-[13px] leading-[18px] font-medium text-ink">
+                          <ArrowRight className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
+                          <span>{p.next_step}</span>
+                        </p>
+                      )}
+                      {!isCurrent && <p className="mt-1.5 text-[12px] leading-4 text-ink-3">{t("leftOffNowHint")}</p>}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      })}
 
       {quiet.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-[14px] font-semibold text-ink">
-            {t("quietProjects")} <Counter>{quiet.length}</Counter>
-          </h2>
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <SectionTitle count={quiet.length}>{t("quietProjects")}</SectionTitle>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
             {quiet.map((p) => (
               <ProjectChip key={p.slug} slug={p.slug} name={p.name} />
             ))}
@@ -209,15 +233,15 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
 
 function WeekLink({ href, label, wide, children }: { href: string | null; label: string; wide?: boolean; children: React.ReactNode }) {
   const cls = clsx(
-    "flex h-8 items-center justify-center border-line text-[13px] font-medium not-first:border-l",
-    wide ? "px-3" : "w-9",
+    "flex h-6 items-center justify-center text-[12px] font-medium not-first:border-l not-first:border-line-strong/50 pointer-coarse:h-9",
+    wide ? "px-2.5" : "w-7 pointer-coarse:w-10",
   );
   return href ? (
-    <Link href={href} aria-label={label} title={label} className={clsx(cls, "text-ink hover:bg-panel-3")}>
+    <Link href={href} aria-label={label} title={label} className={clsx(cls, "text-ink transition-colors hover:bg-panel-3")}>
       {children}
     </Link>
   ) : (
-    <span aria-disabled="true" aria-label={label} title={label} className={clsx(cls, "cursor-not-allowed text-ink-3/50")}>
+    <span aria-disabled="true" aria-label={label} title={label} className={clsx(cls, "cursor-default text-ink-3/50")}>
       {children}
     </span>
   );
@@ -225,15 +249,14 @@ function WeekLink({ href, label, wide, children }: { href: string | null; label:
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <span className={clsx("inline-flex items-center gap-1.5", value === 0 && "opacity-60")}>
-      {label}
-      <Counter>{value}</Counter>
+    <span className={clsx("whitespace-nowrap", value === 0 && "text-ink-3/70")}>
+      {label} <span className={clsx("tabular-nums", value > 0 && "font-semibold text-ink-2")}>{value}</span>
     </span>
   );
 }
 
 function Sub({ title }: { title: string }) {
-  return <h3 className="mb-1 text-[12px] font-semibold text-ink-3">{title}</h3>;
+  return <h3 className="pb-1 text-[13px] leading-[18px] font-semibold text-ink-3">{title}</h3>;
 }
 
 /** Compact, chronological list of the week's context items; each expands to its body. */
@@ -243,21 +266,25 @@ function WeekItems({ items }: { items: ContextItem[] }) {
     const Icon = KIND_ICON[c.kind] || Activity;
     const day = localDate(new Date(c.ts));
     return (
-      <li key={c.id} className="border-b border-line last:border-0">
-        <details className="group py-1.5">
-          <summary className="flex cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
-            <span className="w-6 shrink-0 text-[11.5px] text-ink-3">{capitalize(fmtDate(day, lc, { weekday: "short" }))}</span>
+      // Inset separator: starts under the title, after the day and the kind icon.
+      <li
+        key={c.id}
+        className="relative after:absolute after:right-0 after:bottom-0 after:left-[62px] after:h-px after:bg-line last:after:hidden"
+      >
+        <details className="group">
+          <summary className="-mx-2 flex min-h-10 cursor-pointer list-none items-center gap-2.5 rounded-lg px-2 py-2 transition-colors hover:bg-panel-2/70 [&::-webkit-details-marker]:hidden">
+            <span className="w-7 shrink-0 text-[12px] text-ink-3">{capitalize(fmtDate(day, lc, { weekday: "short" }))}</span>
             <Icon className="size-4 shrink-0 text-ink-3" aria-label={c.kind} />
-            <span className="min-w-0 flex-1 truncate text-[13.5px]">{c.title}</span>
-            <span className="clock hidden w-11 shrink-0 text-right text-[11.5px] text-ink-3 sm:inline">{localTime(c.ts)}</span>
-            <ChevronRight className="size-3.5 shrink-0 text-ink-3 transition group-open:rotate-90" />
+            <span className="min-w-0 flex-1 truncate text-[14px] leading-5 text-ink">{c.title}</span>
+            <span className="clock hidden shrink-0 text-right text-[12px] text-ink-3 sm:inline">{localTime(c.ts)}</span>
+            <ChevronRight className="size-3.5 shrink-0 text-ink-3 transition group-open:rotate-90" aria-hidden />
           </summary>
-          <div className="mt-1.5 mb-1 ml-[60px] flex flex-col gap-1.5">
+          <div className="mb-2.5 ml-[62px] flex flex-col gap-1.5">
             {c.body ? <Markdown className="text-[13px]">{c.body}</Markdown> : null}
             {c.source_ref && (
-              <p className="text-xs text-ink-3">
+              <p className="text-[12px] text-ink-3">
                 {c.source_ref.startsWith("http") ? (
-                  <a href={c.source_ref} target="_blank" className="underline underline-offset-2 hover:text-ink">
+                  <a href={c.source_ref} target="_blank" className="text-accent hover:underline">
                     {t("source")}
                   </a>
                 ) : (
@@ -275,10 +302,10 @@ function WeekItems({ items }: { items: ContextItem[] }) {
       <ul className="flex flex-col">{items.slice(0, FIRST_ITEMS).map(row)}</ul>
       {items.length > FIRST_ITEMS && (
         <details className="group/more">
-          <summary className="mt-1 inline-flex cursor-pointer list-none items-center gap-1 text-[12px] font-medium text-accent hover:underline group-open/more:hidden [&::-webkit-details-marker]:hidden">
+          <summary className="mt-1.5 inline-flex cursor-pointer list-none items-center gap-1 rounded text-[13px] text-accent hover:underline group-open/more:hidden [&::-webkit-details-marker]:hidden">
             {t("showAll")} ({items.length})
           </summary>
-          <ul className="flex flex-col border-t border-line">{items.slice(FIRST_ITEMS).map(row)}</ul>
+          <ul className="flex flex-col">{items.slice(FIRST_ITEMS).map(row)}</ul>
         </details>
       )}
     </>

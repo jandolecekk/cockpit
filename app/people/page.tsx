@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { Hash } from "lucide-react";
 import { listEntities, listProjects } from "@/lib/db";
 import { relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { Avatar } from "@/components/EntityBits";
-import { Empty, PageTitle, ProjectChip } from "@/components/ui";
-import { projectColor } from "@/lib/ui-format";
+import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
 
+/** People as a Contacts list (avatar, name, role, projects) and topics as neutral capsules. */
 export default function PeoplePage() {
   const people = listEntities({ kind: "person" });
   const topics = listEntities({ kind: "topic" });
@@ -14,66 +13,85 @@ export default function PeoplePage() {
   const projectsOf = (s: string | null) => (s ? s.split(",").filter(Boolean) : []);
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="pt-1">
+    <div className="flex flex-col gap-10">
+      <header>
         <PageTitle>{t("peopleAndTopics")}</PageTitle>
       </header>
 
       {!people.length && !topics.length && <Empty>{t("noPeople")}</Empty>}
 
       {people.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-[16px] font-semibold text-ink">{t("people")}</h2>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {people.map((p) => (
-              <Link
-                key={p.id}
-                href={`/people/${p.id}`}
-                className="group flex gap-3 rounded-panel border border-line bg-panel p-4"
-              >
-                <Avatar name={p.name} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-[15px] font-semibold text-accent group-hover:underline">{p.name}</span>
-                    <span className="shrink-0 text-xs text-ink-3">{relTime(p.last_seen)}</span>
-                  </div>
-                  {p.notes && <p className="mt-0.5 line-clamp-2 text-[13px] text-ink-2">{p.notes}</p>}
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-                    {projectsOf(p.projects).map((slug) => (
-                      <ProjectChip key={slug} slug={slug} name={names[slug]} link={false} />
-                    ))}
-                  </div>
-                  <div className="mt-1.5 text-xs text-ink-3">
-                    {t("mentions")}: {p.items}
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
+        <section className="flex flex-col">
+          <header className="flex min-h-8 items-baseline pb-1">
+            <SectionTitle count={people.length}>{t("people")}</SectionTitle>
+          </header>
+          <ul className="flex flex-col">
+            {people.map((p) => {
+              const projects = projectsOf(p.projects);
+              return (
+                <li key={p.id} className="group/row">
+                  <Link href={`/people/${p.id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 transition-colors hover:bg-panel-2/70">
+                    <Avatar name={p.name} />
+                    {/* Inset separator: starts after the avatar, as in Contacts. */}
+                    <div className="grid min-w-0 flex-1 gap-x-6 gap-y-1 border-b border-line py-2.5 group-last/row:border-transparent sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center">
+                      <div className="min-w-0">
+                        <p className="truncate text-[14px] leading-5 font-semibold text-ink">{p.name}</p>
+                        {p.notes && (
+                          <p title={p.notes} className="truncate text-[13px] leading-[18px] text-ink-3">
+                            {p.notes}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] leading-4 text-ink-3">
+                        {projects.map((slug) => (
+                          <span key={slug} className="inline-flex min-w-0 items-center gap-1.5">
+                            <ProjectDot slug={slug} />
+                            <span className="truncate">{names[slug] || slug}</span>
+                          </span>
+                        ))}
+                      </div>
+                      <div className="flex items-baseline gap-3 text-[12px] leading-4 text-ink-3 tabular-nums sm:flex-col sm:items-end sm:gap-0.5">
+                        <span>{relTime(p.last_seen)}</span>
+                        <span>
+                          {t("mentions")}: {p.items}
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 
       {topics.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-[16px] font-semibold text-ink">{t("topics")}</h2>
+        <section className="flex flex-col">
+          <header className="flex min-h-8 items-baseline pb-2">
+            <SectionTitle count={topics.length}>{t("topics")}</SectionTitle>
+          </header>
           <div className="flex flex-wrap gap-2">
             {topics.map((tp) => (
               <Link
                 key={tp.id}
                 href={`/people/${tp.id}`}
-                className="group inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full bg-panel-2 px-3 text-[13px] text-ink transition-colors hover:bg-panel-3 pointer-coarse:h-9"
               >
-                <Hash className="size-3.5" />
-                <span className="text-[12.5px] font-medium">{tp.name}</span>
-                <span className="text-[12px] opacity-80 tabular-nums">{tp.items}</span>
+                <span>
+                  <span className="text-ink-3" aria-hidden>
+                    #
+                  </span>
+                  {tp.name}
+                </span>
+                <span className="text-[12px] text-ink-3 tabular-nums">{tp.items}</span>
                 <span className="hidden gap-1 sm:flex">
                   {projectsOf(tp.projects)
                     .slice(0, 4)
-                    .map((slug) => {
-                      return (
-                        <span key={slug} title={names[slug] || slug} className="size-2 rounded-full" style={{ background: projectColor(slug) }} />
-                      );
-                    })}
+                    .map((slug) => (
+                      <span key={slug} title={names[slug] || slug} className="flex">
+                        <ProjectDot slug={slug} className="size-1.5" />
+                      </span>
+                    ))}
                 </span>
               </Link>
             ))}

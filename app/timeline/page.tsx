@@ -4,7 +4,8 @@ import { Search } from "lucide-react";
 import { entitiesForContext, listContext, listProjects } from "@/lib/db";
 import { t } from "@/lib/i18n";
 import { ContextFeed } from "@/components/ContextFeed";
-import { Card, Empty, KIND_ICON } from "@/components/ui";
+import { Empty, KIND_ICON, PageTitle } from "@/components/ui";
+import { capitalize } from "@/lib/format";
 
 const KINDS = ["session", "meeting", "slack", "email", "decision", "note", "commit"];
 
@@ -25,52 +26,50 @@ export default async function TimelinePage({
     return s ? `/timeline?${s}` : "/timeline";
   };
 
+  const chip = (on: boolean) =>
+    clsx(
+      "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors pointer-coarse:h-9",
+      on ? "bg-accent-fill text-accent-ink" : "bg-panel-2 text-ink-2 hover:bg-panel-3 hover:text-ink",
+    );
+
   return (
-    <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-4 pt-1">
-        <h1 className="text-[24px] leading-tight font-semibold">{t("timeline")}</h1>
-        <form className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3" />
+    <div className="flex flex-col gap-8">
+      <header className="flex flex-col gap-4">
+        <PageTitle>{t("timeline")}</PageTitle>
+        <form className="relative max-w-xl">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
           <input
             name="q"
+            type="search"
             defaultValue={q}
             placeholder={t("search")}
-            className="h-9 w-full rounded-md border border-line bg-panel-2 pr-4 pl-10 focus:bg-panel text-sm outline-none placeholder:text-ink-3 focus:border-line-strong"
+            aria-label={t("search")}
+            className="h-8 w-full rounded-lg bg-panel-2 pr-3 pl-8 text-[14px] text-ink placeholder:text-ink-3 pointer-coarse:h-10"
           />
           {kind && <input type="hidden" name="kind" value={kind} />}
           {project && <input type="hidden" name="project" value={project} />}
         </form>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href={href()}
-            className={clsx(
-              "rounded-full border px-2.5 py-0.5 text-[12px] font-medium transition-colors",
-              !kind ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-2 hover:border-line-strong hover:text-ink",
-            )}
-          >
+        {/* Filter by kind: one selected capsule, as the filter bar in Mail. */}
+        <nav aria-label={t("timeline")} className="flex flex-wrap gap-1.5">
+          <Link href={href()} aria-current={!kind ? "page" : undefined} className={chip(!kind)}>
             {t("all")}
           </Link>
           {KINDS.map((k) => {
             const Icon = KIND_ICON[k];
             return (
-              <Link
-                key={k}
-                href={href(k)}
-                className={clsx(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-medium transition-colors",
-                  kind === k ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-2 hover:border-line-strong hover:text-ink",
-                )}
-              >
-                <Icon className="size-3.5" />
-                {k}
+              <Link key={k} href={href(k)} aria-current={kind === k ? "page" : undefined} className={chip(kind === k)}>
+                <Icon className={clsx("size-3.5", kind === k ? "" : "text-ink-3")} aria-hidden />
+                {capitalize(k)}
               </Link>
             );
           })}
-        </div>
+        </nav>
       </header>
-      <Card>
-        {items.length ? <ContextFeed items={items} projectNames={names} entities={entitiesForContext(items.map((i) => i.id))} /> : <Empty>{q || kind || project ? t("nothing") : t("noContext")}</Empty>}
-      </Card>
+      {items.length ? (
+        <ContextFeed items={items} projectNames={names} entities={entitiesForContext(items.map((i) => i.id))} />
+      ) : (
+        <Empty>{q || kind || project ? t("nothing") : t("noContext")}</Empty>
+      )}
     </div>
   );
 }

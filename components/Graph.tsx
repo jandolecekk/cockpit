@@ -28,11 +28,11 @@ type SimLink = SimulationLinkDatum<SimNode> & { weight: number };
 const labelText = (n: GNode) =>
   n.kind === "topic" ? `#${n.label}` : n.label.length > 28 ? n.label.slice(0, 27) + "…" : n.label;
 const labelOffset = (n: SimNode) => n.r + (n.kind === "project" ? 16 : 13);
-const labelSize = (n: GNode) => (n.kind === "project" ? 14 : 11);
+const labelSize = (n: GNode) => (n.kind === "project" ? 13 : n.kind === "person" ? 12 : 11);
 
 /** Box around a node and its label, relative to the node's centre (label width estimated from its length). */
 function nodeBox(n: SimNode) {
-  const charW = n.kind === "project" ? 6.6 : 6;
+  const charW = n.kind === "project" ? 7 : 6.3;
   const half = Math.max(n.r, (labelText(n).length * charW) / 2) + 4;
   return { left: -half, right: half, top: -n.r - 3, bottom: labelOffset(n) + labelSize(n) * 0.35 + 3 };
 }
@@ -106,6 +106,7 @@ export function Graph({
   const [size, setSize] = useState({ w: 900, h: 640 });
   const [show, setShow] = useState<Record<Kind, boolean>>({ project: true, person: true, topic: true });
   const [hover, setHover] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const [, setTick] = useState(0);
   const simRef = useRef<ReturnType<typeof forceSimulation<SimNode>> | null>(null);
@@ -264,49 +265,54 @@ export function Graph({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {(["project", "person", "topic"] as Kind[]).map((k) => (
           <button
             key={k}
+            type="button"
             aria-pressed={show[k]}
             onClick={() => setShow((s) => ({ ...s, [k]: !s[k] }))}
-            className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs transition-colors ${
-              show[k] ? "border-line-strong bg-panel text-ink" : "border-dashed border-line text-ink-3 hover:text-ink-2"
+            className={`inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors pointer-coarse:h-9 pointer-coarse:px-3 ${
+              show[k]
+                ? "bg-panel text-ink shadow-btn ring-1 ring-line-strong/60 ring-inset hover:bg-panel-3"
+                : "text-ink-3 ring-1 ring-line ring-inset hover:text-ink-2"
             }`}
           >
             <span
-              className={`inline-block rounded-full ${k === "topic" ? "size-2 border-[1.5px] border-ink-3" : "size-2.5"}`}
+              aria-hidden
+              className={`inline-block rounded-full ${k === "topic" ? "size-2 border-[1.5px] border-ink-3" : "size-2"}`}
               style={{
                 background: k === "project" ? chartColor(7) : k === "person" ? "oklch(var(--avatar-l) var(--avatar-c) 60)" : "var(--panel)",
                 opacity: show[k] ? 1 : 0.4,
               }}
             />
             {labels[k]}
-            <span className="text-ink-3 tabular-nums">{nodes.filter((n) => n.kind === k).length}</span>
+            <span className="font-normal text-ink-3 tabular-nums">{nodes.filter((n) => n.kind === k).length}</span>
           </button>
         ))}
         <button
+          type="button"
           aria-label={t("fitGraph")}
           title={t("fitGraph")}
           onClick={() => {
             fitted.current = false;
             simRef.current?.alpha(0.3).restart();
           }}
-          className="ml-auto grid size-8 place-items-center rounded-md border border-line text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
+          className="ml-auto grid size-6 place-items-center rounded-md bg-panel text-ink-2 shadow-btn ring-1 ring-line-strong/60 ring-inset transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:size-9"
         >
-          <Maximize2 className="size-3.5" />
+          <Maximize2 className="size-3.5" aria-hidden />
         </button>
       </div>
 
       <div
         ref={wrap}
-        className="relative h-[calc(100vh-230px)] min-h-[480px] touch-none overflow-hidden rounded-panel border border-line bg-panel select-none"
+        className="relative h-[calc(100vh-230px)] min-h-[480px] touch-none overflow-hidden rounded-panel bg-panel-2 select-none"
         onPointerDown={(e) => onPointerDown(e)}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerLeave={onPointerUp}
         style={{
-          backgroundImage: "radial-gradient(var(--line) 1px, transparent 1px)",
+          backgroundImage: "radial-gradient(var(--line-strong) 0.75px, transparent 0.75px)",
           backgroundSize: `${22 * view.k}px ${22 * view.k}px`,
           backgroundPosition: `${view.x + size.w / 2}px ${view.y + size.h / 2}px`,
         }}
@@ -347,26 +353,36 @@ export function Graph({
                   tabIndex={0}
                   aria-label={`${labels[n.kind]}: ${n.label}`}
                   onKeyDown={(e) => e.key === "Enter" && router.push(n.href)}
-                  onFocus={() => setHover(n.id)}
-                  onBlur={() => setHover((h) => (h === n.id ? null : h))}
+                  onFocus={(e) => {
+                    setHover(n.id);
+                    if (e.currentTarget.matches(":focus-visible")) setFocused(n.id);
+                  }}
+                  onBlur={() => {
+                    setHover((h) => (h === n.id ? null : h));
+                    setFocused((f) => (f === n.id ? null : f));
+                  }}
                   onPointerDown={(e) => onPointerDown(e, n.id)}
                   onPointerEnter={() => setHover(n.id)}
                   onPointerLeave={() => setHover((h) => (h === n.id ? null : h))}
-                  style={{ cursor: "pointer", opacity: on ? 1 : 0.18, transition: "opacity 150ms" }}
+                  style={{ cursor: "pointer", opacity: on ? 1 : 0.18, transition: "opacity 150ms", outline: "none" }}
                 >
+                  {/* Keyboard focus: an accent ring, as the focus halo elsewhere in the app. */}
+                  {focused === n.id && (
+                    <circle r={n.r + (n.kind === "project" ? 8 : 5)} style={{ fill: "none", stroke: "var(--accent)", strokeOpacity: 0.6, strokeWidth: 3 / view.k }} />
+                  )}
                   {n.kind === "project" && (
                     <>
                       <circle r={n.r + 4} style={{ fill: "none", stroke: projectFill(n), strokeOpacity: 0.45, strokeWidth: 1.5 }} />
-                      <circle r={n.r} style={{ fill: projectFill(n), stroke: "var(--panel)", strokeWidth: 2 }} />
+                      <circle r={n.r} style={{ fill: projectFill(n), stroke: "var(--panel-2)", strokeWidth: 2 }} />
                     </>
                   )}
                   {n.kind === "person" && (
                     <>
-                      <circle r={n.r} style={{ fill: `oklch(var(--avatar-l) var(--avatar-c) ${nameHue(n.label)})`, stroke: "var(--panel)", strokeWidth: 2 }} />
+                      <circle r={n.r} style={{ fill: `oklch(var(--avatar-l) var(--avatar-c) ${nameHue(n.label)})`, stroke: "var(--panel-2)", strokeWidth: 2 }} />
                       <text
                         textAnchor="middle"
                         dy="0.35em"
-                        style={{ fill: "#fff", fontSize: Math.max(8, n.r * 0.75), fontWeight: 600, pointerEvents: "none" }}
+                        style={{ fill: "var(--accent-ink)", fontSize: Math.max(11, n.r * 0.75), fontWeight: 600, letterSpacing: "-0.03em", pointerEvents: "none" }}
                       >
                         {initials(n.label)}
                       </text>
@@ -377,15 +393,16 @@ export function Graph({
                   )}
                   {showLabel && (
                     <text
-                      y={labelOffset(n)}
+                      // Never smaller than 11px on screen, whatever the zoom.
+                      y={labelOffset(n) + (Math.max(labelSize(n), 11 / view.k) - labelSize(n)) * 0.7}
                       textAnchor="middle"
                       style={{
                         fill: n.kind === "topic" ? "var(--ink-2)" : "var(--ink)",
-                        fontSize: labelSize(n),
+                        fontSize: Math.max(labelSize(n), 11 / view.k),
                         fontWeight: n.kind === "project" ? 600 : n.kind === "person" ? 500 : 400,
-                        fontStretch: n.kind === "project" ? "78%" : undefined,
+                        letterSpacing: n.kind === "project" ? "-0.01em" : undefined,
                         paintOrder: "stroke",
-                        stroke: "var(--panel)",
+                        stroke: "var(--panel-2)",
                         strokeWidth: 4,
                         strokeLinejoin: "round",
                         pointerEvents: "none",

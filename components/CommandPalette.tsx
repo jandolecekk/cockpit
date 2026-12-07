@@ -100,18 +100,18 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
         role="dialog"
         aria-modal="true"
         aria-label={t("searchAndAdd")}
-        className="w-full max-w-xl overflow-hidden rounded-panel border border-line bg-panel shadow-float"
+        className="glass w-full max-w-xl overflow-hidden rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-line px-4">
-          <Search className="size-4 shrink-0 text-ink-3" />
+          <Search className="size-[18px] shrink-0 text-ink-3" aria-hidden />
           <input
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t("palettePlaceholder")}
             aria-label={t("palettePlaceholder")}
-            className="h-12 w-full bg-transparent text-[15px] outline-none placeholder:text-ink-3"
+            className="h-12 w-full bg-transparent text-[17px] text-ink outline-none placeholder:text-ink-3"
             onKeyDown={(e) => {
               if (e.key === "Escape") setOpen(false);
               else if (e.key === "ArrowDown") {
@@ -127,11 +127,11 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
               }
             }}
           />
-          <kbd className="rounded-md border border-line px-1.5 py-0.5 font-sans text-[11px] text-ink-3">esc</kbd>
+          <kbd className="rounded-[5px] bg-ink/[0.06] px-1.5 py-0.5 font-sans text-[11px] leading-[14px] text-ink-3">esc</kbd>
         </div>
 
         <ul className="max-h-[50vh] overflow-y-auto p-1.5">
-          {items.length === 0 && <li className="px-3 py-6 text-center text-sm text-ink-3">{t("noResults")}</li>}
+          {items.length === 0 && <li className="px-3 py-6 text-center text-[13px] text-ink-3">{t("noResults")}</li>}
           {items.map((item, i) => {
             const active = i === sel;
             if (item.kind === "create") {
@@ -141,17 +141,17 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                     onMouseEnter={() => setSel(i)}
                     onClick={() => run(item)}
                     className={clsx(
-                      "relative flex w-full flex-col gap-1 rounded-md px-3 py-2 text-left",
-                      active ? "bg-panel-3 before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-full before:bg-accent" : "hover:bg-panel-2",
+                      "flex w-full flex-col gap-1 rounded-lg px-3 py-2 text-left",
+                      active ? "bg-accent-fill text-accent-ink" : "text-ink",
                     )}
                   >
-                    <span className="flex items-center gap-2 text-[13.5px]">
-                      <Plus className="size-4 text-ink" />
-                      <span className="text-ink-3">{t("createTask")}:</span>
+                    <span className="flex min-w-0 items-center gap-2 text-[14px] leading-5">
+                      <Plus className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
+                      <span className={clsx("shrink-0", active ? "text-accent-ink/90" : "text-ink-3")}>{t("createTask")}:</span>
                       <span className="truncate font-medium">{parsed.title || item.label}</span>
-                      {active && <CornerDownLeft className="ml-auto size-3.5 text-ink-3" />}
+                      {active && <CornerDownLeft className="ml-auto size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
                     </span>
-                    <ParsedChips parsed={parsed} projects={projects} className="pl-6" />
+                    <ParsedChips parsed={parsed} projects={projects} onAccent={active} className="pl-6" />
                   </button>
                 </li>
               );
@@ -163,22 +163,26 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                   onMouseEnter={() => setSel(i)}
                   onClick={() => run(item)}
                   className={clsx(
-                    "relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-left",
-                    active ? "bg-panel-3 before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-full before:bg-accent" : "hover:bg-panel-2",
+                    "flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left",
+                    active ? "bg-accent-fill text-accent-ink" : "text-ink",
                   )}
                 >
-                  <Icon className={clsx("size-4 shrink-0", "text-ink-3")} />
+                  <Icon className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13.5px]">{item.hit.title}</span>
-                    {item.hit.subtitle && <span className="block truncate text-[11.5px] text-ink-3">{item.hit.subtitle}</span>}
+                    <span className="block truncate text-[14px] leading-5">{item.hit.title}</span>
+                    {item.hit.subtitle && (
+                      <span className={clsx("block truncate text-[12px] leading-4", active ? "text-accent-ink/90" : "text-ink-3")}>
+                        {item.hit.subtitle}
+                      </span>
+                    )}
                   </span>
-                  {active && <CornerDownLeft className="size-3.5 shrink-0 text-ink-3" />}
+                  {active && <CornerDownLeft className="size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
                 </button>
               </li>
             );
           })}
         </ul>
-        <div className="border-t border-line px-4 py-2 text-[11px] text-ink-3">{t("shortcutsHint")}</div>
+        <div className="border-t border-line px-4 py-2 text-[11px] leading-[14px] text-ink-3">{t("shortcutsHint")}</div>
       </div>
     </div>
   );

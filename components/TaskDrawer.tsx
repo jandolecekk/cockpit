@@ -32,6 +32,9 @@ import { useOpenTask } from "./TaskOpen";
 import { dueInfo, projectColor, relativeTime } from "@/lib/ui-format";
 import type { Key } from "@/lib/i18n";
 
+/** Section heading inside the drawer. */
+const h3 = "mb-1.5 px-1 text-[15px] leading-5 font-semibold text-ink";
+
 type Detail = NonNullable<Awaited<ReturnType<typeof loadTaskDetail>>>;
 type Task = Detail["task"];
 
@@ -52,17 +55,20 @@ const STATUSES: { value: Task["status"]; label: Key; icon: LucideIcon; tone: str
   { value: "done", label: "done", icon: CheckCircle2, tone: "text-ok" },
 ];
 
+/** One row of the grouped form: label on the left, control on the right, an inset separator below. */
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <>
-      <dt className="pt-1.5 text-[12px] text-ink-3">{label}</dt>
-      <dd className="min-w-0">{children}</dd>
-    </>
+    <div className="pl-3">
+      <div className="flex min-h-10 items-center gap-2 border-b border-line pr-1.5 [div:last-child>&]:border-transparent">
+        <dt className="w-24 shrink-0 text-[13px] text-ink-3">{label}</dt>
+        <dd className="flex min-w-0 flex-1 items-center">{children}</dd>
+      </div>
+    </div>
   );
 }
 
 const input =
-  "h-8 w-full rounded-lg border border-transparent bg-transparent px-2 text-[13px] text-ink outline-none transition hover:border-line focus:border-line-strong focus:bg-panel-2/60";
+  "h-7 w-full rounded-md bg-transparent px-2 text-[13px] text-ink transition-colors hover:bg-ink/[0.05] focus:bg-ink/[0.06]";
 
 function AutoTextarea({
   value,
@@ -109,7 +115,7 @@ function AutoTextarea({
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) (e.target as HTMLTextAreaElement).blur();
       }}
       className={clsx(
-        "w-full resize-none overflow-hidden rounded-lg border border-transparent bg-transparent px-2 py-1 outline-none transition placeholder:text-ink-3 hover:border-line focus:border-line-strong focus:bg-panel-2/60",
+        "w-full resize-none overflow-hidden rounded-lg transition-colors placeholder:text-ink-3 focus:bg-ink/[0.06]",
         className,
       )}
     />
@@ -212,51 +218,59 @@ export function TaskDrawer() {
         aria-modal="true"
         aria-label={task?.title || t("loading")}
         className={clsx(
-          "absolute top-0 right-0 flex h-full w-full flex-col border-l outline-none border-line bg-panel shadow-float transition duration-200 ease-out sm:w-[480px]",
+          "glass absolute inset-y-2 right-2 left-2 flex flex-col overflow-hidden rounded-2xl outline-none transition duration-200 ease-out sm:left-auto sm:w-[480px]",
           shown ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0",
         )}
       >
-        <header className="flex items-center gap-1 border-b border-line px-4 py-2.5">
-          {task &&
-            STATUSES.map((s) => {
-              const Icon = s.icon;
-              const active = task.status === s.value;
-              return (
-                <button
-                  key={s.value}
-                  onClick={() => save({ status: s.value })}
-                  className={clsx(
-                    "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] whitespace-nowrap transition-colors",
-                    active ? `bg-panel-3 font-semibold text-ink` : "text-ink-3 hover:bg-panel-2 hover:text-ink",
-                  )}
-                >
-                  <Icon className="size-3.5" />
-                  {t(s.label)}
-                </button>
-              );
-            })}
+        <header className="flex items-center gap-2 border-b border-line px-3 py-2.5">
+          {task && (
+            // Status as a macOS segmented control.
+            <div className="flex min-w-0 flex-1 rounded-md bg-ink/[0.06] p-0.5 sm:flex-none">
+              {STATUSES.map((s) => {
+                const Icon = s.icon;
+                const active = task.status === s.value;
+                return (
+                  <button
+                    key={s.value}
+                    onClick={() => save({ status: s.value })}
+                    aria-pressed={active}
+                    className={clsx(
+                      "inline-flex h-6 flex-1 items-center justify-center gap-1.5 rounded-[5px] px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-8 sm:flex-none sm:px-2.5",
+                      active ? "bg-segment text-ink shadow-btn" : "text-ink-2 hover:text-ink",
+                    )}
+                  >
+                    <Icon className={clsx("size-3.5 max-sm:hidden", active ? s.tone : "text-ink-3")} aria-hidden />
+                    {t(s.label)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <button
             onClick={() => open(null)}
             aria-label={t("close")}
             title={`${t("close")} (Esc)`}
-            className="ml-auto grid size-8 shrink-0 place-items-center rounded-md text-ink-3 transition-colors hover:bg-panel-2 hover:text-ink"
+            className="ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-ink/[0.06] text-ink-2 transition-colors hover:bg-ink/[0.1] hover:text-ink"
           >
-            <X className="size-4" />
+            <X className="size-3.5" />
           </button>
         </header>
 
         {!task ? (
-          <p className="p-6 text-sm text-ink-3">{state === "missing" ? t("taskNotFound") : t("loading")}</p>
+          <p className="p-6 text-[13px] text-ink-3">{state === "missing" ? t("taskNotFound") : t("loading")}</p>
         ) : (
           <div className="flex-1 overflow-y-auto">
-            <div className="flex flex-col gap-5 px-4 py-4">
+            <div className="flex flex-col gap-6 px-3 py-4">
               <AutoTextarea
                 value={task.title}
                 onCommit={(v) => save({ title: v })}
-                className={clsx("text-[20px] leading-snug font-semibold", task.status === "done" && "text-ink-3 line-through")}
+                className={clsx(
+                  "bg-transparent px-2 py-1 text-[20px] leading-[26px] font-semibold tracking-[-0.01em] hover:bg-ink/[0.04]",
+                  task.status === "done" ? "text-ink-3 line-through" : "text-ink",
+                )}
               />
 
-              <dl className="grid grid-cols-[96px_1fr] gap-x-2 gap-y-1 px-2">
+              <dl className="rounded-lg bg-ink/[0.04]">
                 <Field label={t("project")}>
                   <select
                     value={task.project || ""}
@@ -272,7 +286,7 @@ export function TaskDrawer() {
                   </select>
                 </Field>
                 <Field label={t("due")}>
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     <input
                       type="date"
                       value={task.due || ""}
@@ -292,18 +306,17 @@ export function TaskDrawer() {
                   </div>
                 </Field>
                 <Field label={t("priority")}>
-                  <div className="flex gap-1 px-1 pt-0.5">
+                  <div className="ml-2 flex rounded-md bg-ink/[0.06] p-0.5">
                     {([1, 2, 3] as const).map((p) => (
                       <button
                         key={p}
                         onClick={() => save({ priority: p })}
+                        aria-pressed={task.priority === p}
                         className={clsx(
-                          "rounded-md px-2.5 py-1 text-[12px] transition",
+                          "inline-flex h-6 items-center rounded-[5px] px-2.5 text-[12px] font-medium transition-colors pointer-coarse:h-8",
                           task.priority === p
-                            ? p === 1
-                              ? "bg-danger-soft font-medium text-danger"
-                              : "bg-panel-2 font-medium text-ink"
-                            : "text-ink-3 hover:bg-panel-2/60",
+                            ? clsx("bg-segment shadow-btn", p === 1 ? "text-danger" : "text-ink")
+                            : "text-ink-2 hover:text-ink",
                         )}
                       >
                         {t(p === 1 ? "priorityHigh" : p === 2 ? "priorityNormal" : "priorityLow")}
@@ -324,21 +337,22 @@ export function TaskDrawer() {
               </dl>
 
               <section>
-                <h3 className="mb-1 px-2 text-[14px] font-semibold text-ink">{t("notes")}</h3>
+                <h3 className={h3}>{t("notes")}</h3>
                 <AutoTextarea
                   value={task.notes || ""}
                   onCommit={(v) => save({ notes: v })}
                   placeholder={t("addNotes")}
-                  className="min-h-16 text-[13px] leading-relaxed text-ink-2"
+                  className="min-h-20 bg-ink/[0.04] px-3 py-2 text-[14px] leading-[21px] text-ink"
                 />
               </section>
 
-              <section className="rounded-panel border border-line bg-panel-2 p-3">
-                <h3 className="mb-2 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-                  {task.created_by === "claude" ? <Bot className="size-3.5" /> : <User className="size-3.5" />}
+              <section>
+                <h3 className={clsx(h3, "flex items-center gap-1.5")}>
+                  {task.created_by === "claude" ? <Bot className="size-4 text-ink-3" aria-hidden /> : <User className="size-4 text-ink-3" aria-hidden />}
                   {t("whyHere")}
                 </h3>
-                <p className="text-[12.5px] text-ink-2">
+                <div className="rounded-lg bg-ink/[0.04] px-3 py-2.5">
+                <p className="text-[13px] leading-[18px] text-ink-2">
                   {task.created_by === "claude" ? t("createdByClaude") : t("createdByMe")} · {relativeTime(task.created_at, locale)}
                   {task.source && (
                     <>
@@ -351,42 +365,43 @@ export function TaskDrawer() {
                   <a
                     href={task.source_ref!}
                     target="_blank"
-                    className="mt-1 inline-flex items-center gap-1 text-[12px] text-accent hover:underline"
+                    className="mt-1 inline-flex items-center gap-1 text-[13px] text-accent hover:underline"
                   >
                     {t("source")} <ExternalLink className="size-3" />
                   </a>
                 )}
                 {data!.source && (
-                  <div className="mt-3 border-t border-line pt-3">
-                    <div className="flex items-center gap-2 text-[13px] font-medium">
+                  <div className="mt-2.5 border-t border-line pt-2.5">
+                    <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
                       {(() => {
                         const Icon = KIND_ICON[data!.source.kind] || StickyNote;
                         return <Icon className="size-3.5 shrink-0 text-ink-3" />;
                       })()}
                       <span className="min-w-0 truncate">{data!.source.title}</span>
-                      <span className="ml-auto shrink-0 text-[11px] font-normal text-ink-3">
+                      <span className="ml-auto shrink-0 text-[12px] font-normal text-ink-3">
                         {relativeTime(data!.source.ts, locale)}
                       </span>
                     </div>
                     {data!.source.body && (
-                      <div className="md mt-2 text-[12.5px] text-ink-2">
+                      <div className="md mt-1.5 text-[13px] text-ink-2">
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>{data!.source.body}</ReactMarkdown>
                       </div>
                     )}
                   </div>
                 )}
+                </div>
               </section>
 
               {data!.entities.length > 0 && (
-                <section className="px-2">
-                  <h3 className="mb-2 text-[14px] font-semibold text-ink">{t("wherePeople")}</h3>
+                <section>
+                  <h3 className={h3}>{t("wherePeople")}</h3>
                   <div className="flex flex-wrap gap-1.5">
                     {data!.entities.map((e) => (
                       <Link
                         key={e.id}
                         href={`/people/${e.id}`}
                         className={clsx(
-                          "inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[12px] font-medium text-accent transition-colors hover:bg-accent hover:text-accent-ink",
+                          "inline-flex h-6 items-center gap-1 rounded-full bg-accent-soft px-2.5 text-[12px] font-medium text-accent transition-colors hover:bg-accent-fill hover:text-accent-ink",
                         )}
                       >
                         {e.kind === "topic" ? <Hash className="size-3" /> : <User className="size-3" />}
@@ -398,30 +413,30 @@ export function TaskDrawer() {
               )}
 
               {data!.project && (
-                <section className="px-2">
-                  <div className="mb-2 flex items-center justify-between">
-                    <h3 className="flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+                <section>
+                  <div className="mb-1.5 flex items-baseline justify-between gap-2 px-1">
+                    <h3 className="flex min-w-0 items-center gap-2 text-[15px] leading-5 font-semibold text-ink">
                       <span
-                        className="size-2 rounded-full"
+                        className="size-2.5 shrink-0 rounded-full"
                         style={{ background: projectColor(data!.project.slug) }}
                       />
                       {data!.project.name}
                     </h3>
                     <Link
                       href={`/projects/${data!.project.slug}`}
-                      className="text-[12px] text-accent hover:underline"
+                      className="shrink-0 text-[13px] text-accent hover:underline"
                     >
                       {t("openProject")}
                     </Link>
                   </div>
                   {data!.project.left_off && (
-                    <p className="text-[12.5px] leading-relaxed text-ink-2">
+                    <p className="px-1 text-[13px] leading-[19px] text-ink-2">
                       <span className="text-ink-3">{t("leftOff")}: </span>
                       {data!.project.left_off}
                     </p>
                   )}
                   {data!.project.next_step && (
-                    <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">
+                    <p className="mt-1 px-1 text-[13px] leading-[19px] text-ink-2">
                       <span className="text-ink-3">{t("nextStep")}: </span>
                       {data!.project.next_step}
                     </p>
@@ -430,21 +445,21 @@ export function TaskDrawer() {
               )}
 
               {data!.recent.length > 0 && (
-                <section className="px-2">
-                  <h3 className="mb-1 text-[14px] font-semibold text-ink">{t("relatedContext")}</h3>
-                  <ul>
+                <section>
+                  <h3 className={h3}>{t("relatedContext")}</h3>
+                  <ul className="rounded-lg bg-ink/[0.04] px-3">
                     {data!.recent.map((c) => {
                       const Icon = KIND_ICON[c.kind] || StickyNote;
                       return (
-                        <li key={c.id} className="border-b border-line last:border-0">
-                          <details className="group py-1.5">
-                            <summary className="flex cursor-pointer list-none items-center gap-2 text-[12.5px] [&::-webkit-details-marker]:hidden">
-                              <Icon className="size-3.5 shrink-0 text-ink-3" />
+                        <li key={c.id} className="flex gap-2.5">
+                          <Icon className="mt-[11px] size-3.5 shrink-0 text-ink-3" aria-hidden />
+                          <details className="group min-w-0 flex-1 border-b border-line py-2 [li:last-child_&]:border-transparent">
+                            <summary className="flex cursor-pointer list-none items-center gap-2 rounded text-[13px] leading-[18px] [&::-webkit-details-marker]:hidden">
                               <span className="min-w-0 flex-1 truncate text-ink-2 group-open:text-ink">{c.title}</span>
-                              <span className="shrink-0 text-[11px] text-ink-3">{relativeTime(c.ts, locale)}</span>
+                              <span className="shrink-0 text-[12px] text-ink-3">{relativeTime(c.ts, locale)}</span>
                             </summary>
                             {c.body && (
-                              <div className="md mt-1.5 mb-1 ml-5 text-[12px] text-ink-2">
+                              <div className="md mt-1.5 mb-0.5 text-[13px] text-ink-2">
                                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{c.body}</ReactMarkdown>
                               </div>
                             )}
@@ -460,7 +475,7 @@ export function TaskDrawer() {
         )}
 
         {task && (
-          <footer className="flex items-center justify-between border-t border-line px-4 py-2.5 text-[11.5px] text-ink-3">
+          <footer className="flex items-center justify-between gap-2 border-t border-line px-4 py-2 text-[12px] text-ink-3">
             <span>
               {t("created")} {relativeTime(task.created_at, locale)} · {t("updated")} {relativeTime(task.updated_at, locale)}
             </span>
@@ -470,9 +485,9 @@ export function TaskDrawer() {
                   save({ status: "dropped" });
                   open(null);
                 }}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-danger-soft hover:text-danger"
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger pointer-coarse:h-9"
               >
-                <Trash2 className="size-3.5" />
+                <Trash2 className="size-3.5" aria-hidden />
                 {t("drop")}
               </button>
             ) : (
