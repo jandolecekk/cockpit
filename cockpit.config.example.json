@@ -3,5 +3,6 @@
   "language": "en",
   "projectsRoot": "~/projects",
   "exclude": [],
-  "syncTools": []
+  "syncTools": [],
+  "backups": 14
 }

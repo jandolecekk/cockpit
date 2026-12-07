@@ -10,6 +10,8 @@ export type CockpitConfig = {
   language: string;
   /** Extra tools the headless /sync and /backfill runs may use (e.g. another meeting connector). */
   syncTools: string[];
+  /** Daily database backups to keep in data/backups (0 turns them off). */
+  backups: number;
   /** Git guard: extra terms to block, and matched texts to let through (scripts/guard.ts). */
   guard?: { block?: string[]; allow?: string[] };
 };
@@ -20,6 +22,7 @@ const DEFAULTS: CockpitConfig = {
   projectsRoot: "~/projects",
   exclude: [],
   syncTools: [],
+  backups: 14,
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 };
 

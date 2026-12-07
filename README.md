@@ -156,6 +156,7 @@ The SessionStart hook (`scripts/hooks/session-start.sh`) runs when a Claude Code
 | `projectsRoot` | `~/projects` | One folder per project |
 | `exclude` | `[]` | Folder names that never enter the cockpit |
 | `timezone` | system timezone | Used for "today", the calendar and the brief |
+| `backups` | `14` | Daily database backups to keep in `data/backups/`; `0` turns them off |
 | `syncTools` | `[]` | Extra tools for the headless `/sync` and `/backfill` runs, e.g. `"mcp__claude_ai_Granola__list_meetings"` |
 | `guard.block` / `guard.allow` | `[]` | Extra terms the git guard blocks, and texts it lets through (see [Before you commit / push](#before-you-commit--push)) |
 
@@ -169,7 +170,8 @@ Environment variables:
 | Command | What it does |
 |---|---|
 | `npm run setup` | Guided install, safe to re-run |
-| `npm run doctor` | Checks config, database, MCP, hook, app and git guard |
+| `npm run doctor` | Checks config, database, backups, MCP, hook, app and git guard |
+| `npm run backup` | Saves today's database backup now and lists the backups |
 | `npm run guard` | Scans every tracked file for names, home paths, e-mails and secrets |
 | `npm run demo` | Sample data on http://localhost:3335 |
 | `npm run demo:empty` | An empty cockpit, as right after install, on http://localhost:3335 |
@@ -197,6 +199,21 @@ Start with `npm run doctor`.
 - **A Claude Code session doesn't see the cockpit tools:** `claude mcp list` should show `cockpit`. If it doesn't, run setup step 3 again. Restart the session after registering.
 - **The morning sync didn't run:** the desktop app must be open and the Mac awake. The task's run history is under **Scheduled**; headless runs log to `logs/sync_*.log`.
 - **A project is missing:** create its folder in the projects root and run `npm run seed`, or let `/sync` find it from your sessions.
+
+## Backups
+
+Your whole cockpit is one SQLite file, `data/cockpit.db`. Every `/sync` ends by saving a copy of it in `data/backups/` (`cockpit-YYYY-MM-DD.db`, one per day, the newest 14 kept; change it with `backups` in the config). `npm run backup` saves one by hand, e.g. before an experiment. Backups stay on your machine, git-ignored like the rest of `data/`.
+
+To restore one, close your Claude Code sessions (their MCP server keeps the database open), then:
+
+```bash
+launchctl bootout gui/$UID/local.cockpit.app       # stop the always-on app (macOS)
+mkdir -p data/before-restore && mv data/cockpit.db* data/before-restore/
+cp data/backups/cockpit-2026-12-06.db data/cockpit.db
+npm run app:install                                 # start the app again
+```
+
+The database as it was before the restore stays in `data/before-restore/`.
 
 ## Uninstall
 
