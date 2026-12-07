@@ -173,6 +173,7 @@ Environment variables:
 | `npm run guard` | Scans every tracked file for names, home paths, e-mails and secrets |
 | `npm run demo` | Sample data on http://localhost:3335 |
 | `npm run dev` | Development server on http://localhost:3334 |
+| `npm test` | Tests: quick add, task rules, MCP server, collector, guard |
 | `npm run seed` | Adds a project for every new folder in the projects root |
 | `npm run app:install` / `app:update` / `app:uninstall` | Always-on app (macOS) |
 | `npm run collect -- --since <ISO>` | Prints the local digest that `/sync` reads |
@@ -222,7 +223,7 @@ Design notes: [`docs/architecture.md`](docs/architecture.md), [`docs/design.md`]
 ## Contributing
 
 Issues and pull requests are welcome.
-- Run `npm run typecheck` and `npm run build` before you open a pull request.
+- Run `npm test`, `npm run typecheck` and `npm run build` before you open a pull request; CI runs them too.
 - Use `npm run demo` for UI work, so screenshots never show real data.
 - Never hard-code paths or names; read them from the config.
 
