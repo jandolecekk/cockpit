@@ -27,7 +27,7 @@ major > 22 || (major === 22 && minor >= 18)
 fs.existsSync(path.join(REPO, "node_modules", "next")) ? pass("dependencies installed") : fail("dependencies missing", "npm install");
 
 const configFile = path.join(REPO, "cockpit.config.json");
-const { getConfig, expandHome } = await import("../lib/config.ts");
+const { getConfig, expandHome, localDate } = await import("../lib/config.ts");
 const cfg = getConfig();
 fs.existsSync(configFile) ? pass(`config: ${cfg.userName}, ${cfg.language}, ${cfg.timezone}`) : fail("no cockpit.config.json", "npm run setup");
 const root = expandHome(cfg.projectsRoot);
@@ -45,6 +45,15 @@ if (fs.existsSync(db.dbPath())) {
     days > 3
       ? note(`last sync ${Math.floor(days)} days ago`, "check the morning scheduled task, or run /sync")
       : pass(`last sync ${days < 1 ? "today" : `${Math.floor(days)} day(s) ago`}`);
+  }
+  const backups = db.listBackups();
+  if (!(cfg.backups > 0)) note("backups are off", 'set "backups" in cockpit.config.json (e.g. 14)');
+  else if (!backups.length) note("no backup yet", "every /sync saves one; npm run backup saves one now");
+  else {
+    const age = Math.floor((Date.parse(localDate()) - Date.parse(backups[0].date)) / 864e5);
+    age > 3
+      ? note(`last backup ${age} days old`, "every /sync saves one; npm run backup saves one now")
+      : pass(`backups: ${backups.length}, newest ${backups[0].date} (${tilde(path.dirname(backups[0].file))})`);
   }
 } else fail("no database yet", "npm run setup (or npm run seed)");
 

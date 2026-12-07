@@ -3,7 +3,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
-import { cockpitHome, localDate } from "./config.ts";
+import { cockpitHome, getConfig, localDate } from "./config.ts";
 
 export type TaskStatus = "todo" | "doing" | "waiting" | "done" | "dropped";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "waiting", "done", "dropped"];
@@ -993,6 +993,39 @@ export function recordSync(r: { window_start?: string; window_end?: string; summ
     .prepare("INSERT INTO sync_runs (started_at, window_start, window_end, summary) VALUES (?, ?, ?, ?)")
     .run(now(), toIso(r.window_start), toIso(r.window_end) || now(), n(r.summary));
   return plain<SyncRun>(getDb().prepare("SELECT * FROM sync_runs WHERE id = ?").get(Number(res.lastInsertRowid)));
+}
+
+/**
+ * A copy of the database in data/backups, one per local day (a second run the same day replaces
+ * it), keeping the newest `keep` (config "backups", default 14; 0 turns backups off).
+ * VACUUM INTO writes a consistent copy while the app and MCP servers keep the database open.
+ */
+export function backupDb(keep: number = getConfig().backups): string | null {
+  if (!(keep > 0)) return null;
+  const db = getDb();
+  const dir = path.join(path.dirname(dbPath()), "backups");
+  const base = path.basename(dbPath(), ".db");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${base}-${localDate()}.db`);
+  const tmp = `${file}.tmp`;
+  fs.rmSync(tmp, { force: true });
+  db.prepare("VACUUM INTO ?").run(tmp);
+  fs.renameSync(tmp, file);
+  for (const old of listBackups().slice(keep)) fs.rmSync(old.file, { force: true });
+  return file;
+}
+
+/** Backups of this database, newest first. */
+export function listBackups(): { file: string; date: string }[] {
+  const dir = path.join(path.dirname(dbPath()), "backups");
+  const re = new RegExp(`^${path.basename(dbPath(), ".db").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(\\d{4}-\\d{2}-\\d{2})\\.db$`);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .map((f) => ({ f, m: f.match(re) }))
+    .filter((x) => x.m)
+    .map((x) => ({ file: path.join(dir, x.f), date: x.m![1] }))
+    .sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export function getLastSync(): SyncRun | null {

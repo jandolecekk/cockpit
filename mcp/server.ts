@@ -308,10 +308,21 @@ server.registerTool(
 server.registerTool(
   "record_sync",
   {
-    description: "Record a finished sync run. Call it last in /sync.",
+    description: "Record a finished sync run. Call it last in /sync. Also saves the day's database backup.",
     inputSchema: { window_start: z.string().optional(), window_end: z.string().optional(), summary: z.string().optional() },
   },
-  async (a) => ok(db.recordSync(a)),
+  async (a) => {
+    const run = db.recordSync(a);
+    // A failed backup never fails the sync; it is reported back instead.
+    let backup: string | null = null;
+    let backup_error: string | undefined;
+    try {
+      backup = db.backupDb();
+    } catch (e) {
+      backup_error = e instanceof Error ? e.message : String(e);
+    }
+    return ok({ ...run, backup, ...(backup_error ? { backup_error } : {}) });
+  },
 );
 
 await server.connect(new StdioServerTransport());
