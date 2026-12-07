@@ -67,9 +67,12 @@ export function Card({
   return (
     <section className={clsx("overflow-hidden rounded-panel border border-line bg-panel", className)}>
       {title && (
-        <header className="flex min-h-11 items-center gap-2 border-b border-line bg-panel-2 px-4 py-2">
-          <SectionTitle count={count}>{title}</SectionTitle>
-          <div className="ml-auto">{action}</div>
+        <header className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-line bg-panel-2 px-4 py-2">
+          <SectionTitle count={count} className="whitespace-nowrap">
+            {title}
+          </SectionTitle>
+          {/* In a narrow column the action drops under the title instead of squeezing it. */}
+          {action && <div className="ml-auto whitespace-nowrap">{action}</div>}
         </header>
       )}
       <div className="px-4 py-2">{children}</div>

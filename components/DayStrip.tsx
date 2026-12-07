@@ -67,6 +67,9 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
   const laneCount = Math.max(lanes.length, 1);
   const hours = Array.from({ length: span / 60 + 1 }, (_, i) => from + i * 60);
   const nowIn = now >= from && now <= to;
+  // The now badge (~40px wide, centred on the needle) hides an hour label it would cover.
+  const pxPerMin = Math.max(width, 1) / span;
+  const underBadge = (h: number) => nowIn && h + 6 / pxPerMin < now + 24 / pxPerMin && h + 26 / pxPerMin > now - 24 / pxPerMin;
 
   return (
     <section aria-label={t("dayPlan")} className="relative overflow-hidden rounded-panel border border-line bg-panel">
@@ -82,7 +85,7 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
               className={clsx(
                 "clock absolute top-2 left-1.5 text-[10.5px] text-ink-3",
                 i % 2 === 1 && "max-sm:hidden",
-                i === hours.length - 1 && "hidden",
+                (i === hours.length - 1 || underBadge(h)) && "hidden",
               )}
             >
               {String(h / 60).padStart(2, "0")}

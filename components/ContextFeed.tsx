@@ -2,7 +2,7 @@ import { Activity, ChevronRight } from "lucide-react";
 import type { ContextItem } from "@/lib/db";
 import { localDate, localTime } from "@/lib/config";
 import { dayHeading } from "@/lib/format";
-import { KIND_ICON, Markdown, ProjectChip } from "./ui";
+import { KIND_ICON, Markdown, ProjectChip, ProjectDot } from "./ui";
 import { EntityChip } from "./EntityBits";
 
 export function ContextFeed({
@@ -48,7 +48,17 @@ export function ContextFeed({
                             .join(" ")}
                         </span>
                       )}
-                      {showProject && c.project && <ProjectChip slug={c.project} name={projectNames?.[c.project]} />}
+                      {showProject && c.project && (
+                        <>
+                          {/* Narrow screens: just the project's colour, so the title keeps the room. */}
+                          <span className="flex shrink-0 sm:hidden" title={projectNames?.[c.project] ?? c.project}>
+                            <ProjectDot slug={c.project} />
+                          </span>
+                          <span className="hidden max-w-48 min-w-0 shrink sm:flex">
+                            <ProjectChip slug={c.project} name={projectNames?.[c.project]} />
+                          </span>
+                        </>
+                      )}
                       <span className="clock w-11 shrink-0 text-right text-[11.5px] text-ink-3">{localTime(c.ts)}</span>
                       <ChevronRight className="size-3.5 shrink-0 text-ink-3 transition group-open:rotate-90" />
                     </summary>

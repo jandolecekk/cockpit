@@ -82,11 +82,15 @@ export function Heatmap({ days, hrefBase, hash = "", label }: { days: HeatDay[];
         onBlur={() => setActive(null)}
       >
         <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" aria-hidden onPointerLeave={() => setActive(null)}>
-          {months.map((m) => (
-            <text key={m.col} x={LEFT + m.col * STEP} y={10} className="fill-ink-3" fontSize={9}>
-              {m.text}
-            </text>
-          ))}
+          {months.map((m) => {
+            // A month that starts in the last columns would run past the right edge: end it there instead.
+            const atEnd = weeks - m.col < 3;
+            return (
+              <text key={m.col} x={atEnd ? W : LEFT + m.col * STEP} y={10} textAnchor={atEnd ? "end" : "start"} className="fill-ink-3" fontSize={9}>
+                {m.text}
+              </text>
+            );
+          })}
           {[0, 2, 4].map((r) => (
             <text key={r} x={0} y={TOP + r * STEP + CELL - 2} className="fill-ink-3" fontSize={9}>
               {weekday(r)}
