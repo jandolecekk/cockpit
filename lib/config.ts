@@ -14,7 +14,49 @@ export type CockpitConfig = {
   backups: number;
   /** Git guard: extra terms to block, and matched texts to let through (scripts/guard.ts). */
   guard?: { block?: string[]; allow?: string[] };
+  /** macOS notifications (scripts/notify.ts, run by a launchd agent). Off unless enabled. */
+  notifications?: Partial<NotifyConfig>;
 };
+
+/** Times are HH:MM in the configured timezone; null turns that notification off. */
+export type NotifyConfig = {
+  enabled: boolean;
+  /** Tasks Claude added (and closed), batched; after a /sync one "sync done" summary. */
+  newTasks: boolean;
+  /** Morning summary: due today and overdue, new to triage, meetings; follow-ups due. */
+  morningAt: string | null;
+  /** Claude's tasks that became due today after the morning summary. */
+  dueChanges: boolean;
+  /** What is still due today. */
+  afternoonAt: string | null;
+  /** Working days: warn when the morning /sync has not run by then. */
+  syncCheckAt: string | null;
+  /** Fridays: the week in numbers, opens the weekly review. */
+  weeklyReviewAt: string | null;
+  /** Nothing is shown between these times ([from, to]); held notifications come after. */
+  quietHours: [string, string] | null;
+  /** Scheduled summaries on Saturday and Sunday too. */
+  weekends: boolean;
+  /** Where a click opens the cockpit. */
+  url: string;
+};
+
+export const NOTIFY_DEFAULTS: NotifyConfig = {
+  enabled: false,
+  newTasks: true,
+  morningAt: "08:30",
+  dueChanges: true,
+  afternoonAt: "16:00",
+  syncCheckAt: "10:00",
+  weeklyReviewAt: "15:00",
+  quietHours: ["20:00", "07:00"],
+  weekends: false,
+  url: "http://localhost:3333",
+};
+
+export function notifyConfig(): NotifyConfig {
+  return { ...NOTIFY_DEFAULTS, ...(getConfig().notifications ?? {}) };
+}
 
 const DEFAULTS: CockpitConfig = {
   userName: "there",
@@ -53,6 +95,11 @@ export function getConfig(): CockpitConfig {
 /** YYYY-MM-DD in the configured timezone. */
 export function localDate(d: Date = new Date()): string {
   return d.toLocaleDateString("sv-SE", { timeZone: getConfig().timezone });
+}
+
+/** HH:MM (24 h) in the configured timezone. */
+export function localHm(d: Date = new Date()): string {
+  return d.toLocaleTimeString("en-GB", { timeZone: getConfig().timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 /** HH:MM in the configured timezone. */

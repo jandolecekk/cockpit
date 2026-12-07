@@ -1,8 +1,8 @@
-// Guided setup: config, projects, Claude Code MCP server, SessionStart and Stop hooks, the always-on app
-// and the git guard that keeps personal data out of commits.
+// Guided setup: config, projects, Claude Code MCP server, SessionStart and Stop hooks, the always-on app,
+// the git guard that keeps personal data out of commits and macOS notifications.
 //   npm run setup                 asks before every step
 //   npm run setup -- --yes        accepts the defaults (still never overwrites an existing config)
-// Flags: --name <n> --lang en|cs --root <dir> --exclude <folder,folder> --no-seed --no-mcp --no-hook --no-app --no-guard --protect-main
+// Flags: --name <n> --lang en|cs --root <dir> --exclude <folder,folder> --no-seed --no-mcp --no-hook --no-app --no-guard --no-notify --protect-main
 // Every step is safe to re-run: it skips what is already in place.
 import fs from "node:fs";
 import os from "node:os";
@@ -179,6 +179,22 @@ if (gitDir.ok && !flag("no-guard")) {
     ok("direct pushes to main blocked (undo: git config --unset-all cockpit.protectedBranch)");
   }
 }
+
+// ---------- 7. notifications ----------
+console.log(`\n${bold("7. Notifications")}  ${dim("macOS: new tasks from Claude, the morning summary, follow-ups, a missed sync")}`);
+const notifyOn = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(configFile, "utf8")).notifications?.enabled === true;
+  } catch {
+    return false;
+  }
+})();
+if (flag("no-notify")) skip("skipped (--no-notify)");
+else if (process.platform !== "darwin") skip("notifications are macOS only");
+else if (notifyOn && fs.existsSync(path.join(HOME, "Library", "LaunchAgents", "local.cockpit.notify.plist"))) skip("already on");
+else if (await confirm("Turn them on? (a launchd agent checks every 2 minutes; macOS asks once to allow Cockpit)")) {
+  run("npm", ["run", "notify:install"]);
+} else skip("skipped; turn on later with npm run notify:install");
 
 rl.close();
 

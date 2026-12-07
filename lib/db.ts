@@ -207,6 +207,11 @@ CREATE TABLE IF NOT EXISTS sessions (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project, updated_at);
+CREATE TABLE IF NOT EXISTS app_state (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `;
 
 const g = globalThis as unknown as { __cockpitDb?: DatabaseSync; __cockpitSchema?: string };
@@ -1134,6 +1139,22 @@ export function getToday(date: string = localDate()) {
     lastSync: getLastSync(),
     open,
   };
+}
+
+// ---------- app state (small key/value store, e.g. what notifications were sent) ----------
+
+export function getState(key: string): string | null {
+  const row = getDb().prepare("SELECT value FROM app_state WHERE key = ?").get(key) as { value: string } | undefined;
+  return row ? row.value : null;
+}
+
+export function setState(key: string, value: string) {
+  getDb()
+    .prepare(
+      `INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .run(key, value, now());
 }
 
 // ---------- sessions (Stop hook) ----------

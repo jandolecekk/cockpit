@@ -1,0 +1,112 @@
+// Shows the macOS notifications that are due (lib/notify.ts says which) and records them, so each shows once.
+// A launchd agent runs it every 2 minutes (npm run notify:install). By hand:
+//   npm run notify                  what is due now (needs "notifications": {"enabled": true})
+//   npm run notify -- --dry-run     print what is due, show and record nothing
+//   npm run notify -- --test        one test notification
+//   npm run notify -- --samples     one example of every kind
+//   npm run notify -- --enable | --disable   turn them on or off in cockpit.config.json
+// Delivery: the Cockpit Notifier helper app (cockpit icon, a click opens the cockpit), built by
+// notify:install when Xcode Command Line Tools are there; otherwise osascript (no icon, no click).
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+const REPO = path.resolve(import.meta.dirname, "..");
+process.env.COCKPIT_HOME ||= REPO;
+const args = process.argv.slice(2);
+const flag = (name: string) => args.includes(`--${name}`);
+
+const { notifyConfig, cockpitHome } = await import("../lib/config.ts");
+
+if (flag("enable") || flag("disable")) {
+  const file = process.env.COCKPIT_CONFIG || path.join(cockpitHome(), "cockpit.config.json");
+  const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+  config.notifications = { ...(config.notifications ?? {}), enabled: flag("enable") };
+  fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
+  console.log(`notifications ${flag("enable") ? "on" : "off"} in ${path.basename(file)}`);
+  process.exit(0);
+}
+
+const { planNotifications, commitPlan, sampleNotes } = await import("../lib/notify.ts");
+type Note = import("../lib/notify.ts").Note;
+
+const cfg = notifyConfig();
+const HELPER = path.join(os.homedir(), "Applications", "Cockpit Notifier.app", "Contents", "MacOS", "cockpit-notifier");
+
+/** The browser the Dock launcher (scripts/app/dock.sh) opens the cockpit in, so a click opens the same window style. */
+function dockBrowser(): string {
+  try {
+    const launcher = fs.readFileSync(path.join(os.homedir(), "Applications", "Cockpit.app", "Contents", "MacOS", "Cockpit"), "utf8");
+    return launcher.match(/open -na "([^"]+)"/)?.[1] ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function deliver(note: Note): boolean {
+  const url = cfg.url.replace(/\/$/, "") + note.path;
+  if (fs.existsSync(HELPER)) {
+    const argv = ["--title", note.title, "--body", note.body, "--url", url, "--group", note.kind];
+    if (note.subtitle) argv.push("--subtitle", note.subtitle);
+    const browser = dockBrowser();
+    if (browser) argv.push("--browser", browser);
+    const r = spawnSync(HELPER, argv, { encoding: "utf8", timeout: 20_000 });
+    if (r.status === 0) return true;
+    console.error(`helper failed (${r.status}): ${(r.stderr || r.error?.message || "").trim()}; falling back to osascript`);
+  }
+  // Fallback: no icon of its own, a click does nothing. Values go in as arguments, never into the script.
+  const r = spawnSync(
+    "osascript",
+    [
+      "-e",
+      "on run argv",
+      "-e",
+      "display notification (item 3 of argv) with title (item 1 of argv) subtitle (item 2 of argv)",
+      "-e",
+      "end run",
+      note.title,
+      note.subtitle ?? "",
+      note.body,
+    ],
+    { encoding: "utf8", timeout: 20_000 },
+  );
+  if (r.status !== 0) console.error(`osascript failed: ${r.stderr.trim()}`);
+  return r.status === 0;
+}
+
+const print = (n: Note) => console.log(`[${n.kind}] ${n.title}${n.subtitle ? ` — ${n.subtitle}` : ""}\n${n.body.replace(/^/gm, "    ")}\n    → ${n.path}`);
+
+if (process.platform !== "darwin" && !flag("dry-run")) {
+  console.log("notifications are macOS only; --dry-run shows what would be sent");
+  process.exit(0);
+}
+
+if (flag("test")) {
+  const ok = deliver({ kind: "tasks", title: "Cockpit", subtitle: "Test", body: "Notifications work.", path: "/" });
+  process.exit(ok ? 0 : 1);
+}
+
+if (flag("samples")) {
+  for (const n of sampleNotes()) {
+    if (flag("dry-run")) print(n);
+    else deliver(n);
+  }
+  process.exit(0);
+}
+
+if (!cfg.enabled && !flag("dry-run")) process.exit(0);
+
+const plan = planNotifications();
+if (flag("dry-run")) {
+  plan.notes.length ? plan.notes.forEach(print) : console.log("nothing to notify now");
+  process.exit(0);
+}
+let failed = 0;
+for (const n of plan.notes) {
+  if (deliver(n)) console.log(`${new Date().toISOString()} ${n.kind}: ${n.title}`);
+  else failed++;
+}
+// Record even when delivery failed: a broken notifier must not replay the same notifications every 2 minutes.
+commitPlan(plan);
+process.exit(failed ? 1 : 0);
