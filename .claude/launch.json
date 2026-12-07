@@ -1,7 +1,43 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "cockpit", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3334 },
-    { "name": "cockpit-demo", "runtimeExecutable": "npm", "runtimeArgs": ["run", "demo"], "port": 3335 }
+    {
+      "name": "cockpit",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 3334
+    },
+    {
+      "name": "cockpit-demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "demo"
+      ],
+      "port": 3335
+    },
+    {
+      "name": "cockpit-empty",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "demo:empty"
+      ],
+      "port": 3335
+    },
+    {
+      "name": "cockpit-empty-cs",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "COCKPIT_DEMO_LANG=cs",
+        "npm",
+        "run",
+        "demo:empty"
+      ],
+      "port": 3335
+    }
   ]
 }

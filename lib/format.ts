@@ -58,7 +58,7 @@ export function greeting(): string {
   const h = Number(
     new Date().toLocaleTimeString("en-GB", { hour: "2-digit", hour12: false, timeZone: getConfig().timezone }),
   );
-  if (h < 11) return t("goodMorning");
+  if (h < 12) return t("goodMorning");
   if (h < 18) return t("goodAfternoon");
   return t("goodEvening");
 }

@@ -20,6 +20,7 @@ Personal notes, status and private docs go in `CLAUDE.local.md` and `private/`; 
 ## Checks
 - `npm test`, `npm run typecheck` and `npm run build` before committing (CI runs all three on every pull request). Tests live in `test/` and use the built-in `node:test`; each file gets its own temporary database.
 - `npm run demo` serves fictional data on http://localhost:3335 for UI work and screenshots.
+- `npm run demo:empty` serves an empty cockpit (fresh install, no sync) on the same port.
 
 ## Before you commit / push
 - The repo is public. The git guard (`scripts/guard.ts`, hooks in `scripts/git-hooks/`, enabled by `npm run setup` step 6) blocks commits and pushes whose added lines, file names or messages contain people's full names or project names from the local cockpit, excluded folders, home paths, e-mail addresses or secrets, and commits whose author e-mail is not a noreply address. `npm run doctor` shows whether it is on.

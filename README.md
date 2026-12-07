@@ -172,6 +172,7 @@ Environment variables:
 | `npm run doctor` | Checks config, database, MCP, hook, app and git guard |
 | `npm run guard` | Scans every tracked file for names, home paths, e-mails and secrets |
 | `npm run demo` | Sample data on http://localhost:3335 |
+| `npm run demo:empty` | An empty cockpit, as right after install, on http://localhost:3335 |
 | `npm run dev` | Development server on http://localhost:3334 |
 | `npm test` | Tests: quick add, task rules, MCP server, collector, guard |
 | `npm run seed` | Adds a project for every new folder in the projects root |

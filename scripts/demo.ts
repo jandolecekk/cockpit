@@ -1,6 +1,7 @@
 // Demo data: a fictional person's last six weeks, in data/demo.db (your own data/cockpit.db is never touched).
 //   node scripts/demo.ts            (re)create data/demo.db
 //   npm run demo                    create it and serve it on http://localhost:3335
+//   npm run demo:empty              an empty cockpit instead, as right after install (no tasks, no sync)
 // Every person, project and company here is made up.
 import fs from "node:fs";
 import path from "node:path";
@@ -19,6 +20,12 @@ for (const f of [file, `${file}-wal`, `${file}-shm`]) fs.rmSync(f, { force: true
 
 const db = await import("../lib/db.ts");
 const { localDate } = await import("../lib/config.ts");
+
+if (process.argv.includes("--empty")) {
+  db.getDb(); // schema only
+  console.log(`empty cockpit written to ${path.relative(process.cwd(), file) || file}`);
+  process.exit(0);
+}
 
 // Deterministic pseudo-random numbers, so every run gives the same demo.
 let seed = 42;

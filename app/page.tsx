@@ -28,6 +28,8 @@ export default function TodayPage() {
   const allProjects = listProjects({ includeDone: true });
   const names = Object.fromEntries(allProjects.map((p) => [p.slug, p.name]));
   const sync = getSyncActivity(d.lastSync);
+  // A fresh install: no sync has run yet, so show how to start instead of empty boxes.
+  const firstRun = !d.lastSync;
   const now = localTime(new Date()).split(":").map(Number);
 
   // One "Today" list: overdue and due first (oldest due on top), then what is in progress.
@@ -97,11 +99,19 @@ export default function TodayPage() {
             </section>
           )}
 
+          {firstRun && <GetStarted />}
+
           <Card title={t("today")} count={todayList.length}>
             {todayList.length ? (
               <TaskList tasks={todayList} projectNames={names} age="created" />
             ) : (
-              <Empty>{d.fresh.length ? t("allClear") : `${t("allClear")} ${t("triageDone")}`}</Empty>
+              <Empty>
+                {firstRun && !d.open.length
+                  ? t("nothingYet")
+                  : d.fresh.length
+                    ? t("allClear")
+                    : `${t("allClear")} ${t("triageDone")}`}
+              </Empty>
             )}
             <div className="mt-2 border-t border-line pt-3">
               <QuickAdd projects={d.projects.map((p) => ({ slug: p.slug, name: p.name }))} defaultDue={d.date} />
@@ -132,7 +142,7 @@ export default function TodayPage() {
               <Markdown className="max-w-[72ch] border-t border-line px-4 py-3 text-[14px] text-ink">{d.brief.markdown}</Markdown>
             </details>
           )}
-          {!d.brief && (
+          {!d.brief && !firstRun && (
             <Card title={t("brief")}>
               <Empty>{t("noBrief")}</Empty>
             </Card>
@@ -150,6 +160,34 @@ export default function TodayPage() {
 
       <ProjectsBox projects={allProjects.filter((p) => p.status === "active")} open={d.open} today={d.date} />
     </div>
+  );
+}
+
+function GetStarted() {
+  const steps = [
+    { title: t("start1Title"), body: t("start1") },
+    { title: t("start2Title"), body: t("start2") },
+    { title: t("start3Title"), body: t("start3") },
+  ];
+  return (
+    <section className="overflow-hidden rounded-panel border border-accent/50 bg-panel">
+      <header className="flex min-h-11 items-center border-b border-line bg-accent-soft px-4 py-2">
+        <SectionTitle>{t("getStarted")}</SectionTitle>
+      </header>
+      <ol className="flex flex-col gap-3 px-4 py-3">
+        {steps.map((s, i) => (
+          <li key={s.title} className="flex gap-3">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-line bg-panel-2 text-[12px] font-semibold tabular-nums text-ink-2">
+              {i + 1}
+            </span>
+            <div className="min-w-0 text-[13px] leading-relaxed">
+              <p className="font-semibold text-ink">{s.title}</p>
+              <p className="text-ink-2">{s.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -280,7 +318,7 @@ function ProjectsBox({
         </ul>
       ) : (
         <div className="px-4">
-          <Empty>{t("nothing")}</Empty>
+          <Empty>{t("noProjects")}</Empty>
         </div>
       )}
     </section>
