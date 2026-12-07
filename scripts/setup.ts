@@ -1,7 +1,8 @@
-// Guided setup: config, projects, Claude Code MCP server, SessionStart hook and the always-on app.
+// Guided setup: config, projects, Claude Code MCP server, SessionStart hook, the always-on app
+// and the git guard that keeps personal data out of commits.
 //   npm run setup                 asks before every step
 //   npm run setup -- --yes        accepts the defaults (still never overwrites an existing config)
-// Flags: --name <n> --lang en|cs --root <dir> --no-seed --no-mcp --no-hook --no-app
+// Flags: --name <n> --lang en|cs --root <dir> --no-seed --no-mcp --no-hook --no-app --no-guard --protect-main
 // Every step is safe to re-run: it skips what is already in place.
 import fs from "node:fs";
 import os from "node:os";
@@ -151,6 +152,27 @@ else if (process.platform !== "darwin") skip("the launchd app is macOS only; run
 else if (await confirm("Build and install it as a launchd agent? (takes a minute)")) {
   run("npm", ["run", "app:install"]);
 } else skip("skipped; npm run dev serves it on http://localhost:3334");
+
+// ---------- 6. git guard ----------
+console.log(`\n${bold("6. Git guard")}  ${dim("blocks commits and pushes with names, home paths, e-mails or secrets")}`);
+const gitDir = run("git", ["rev-parse", "--git-dir"], { quiet: true });
+const hooksPath = run("git", ["config", "--get", "core.hooksPath"], { quiet: true }).out;
+if (flag("no-guard")) skip("skipped (--no-guard)");
+else if (!gitDir.ok) skip("not a git checkout");
+else if (hooksPath === "scripts/git-hooks") skip("already enabled (core.hooksPath = scripts/git-hooks)");
+else if (hooksPath) warn(`core.hooksPath is already "${hooksPath}"; set it to scripts/git-hooks by hand if you want the guard`);
+else if (await confirm("Enable it for this clone (git config core.hooksPath scripts/git-hooks)?")) {
+  run("git", ["config", "core.hooksPath", "scripts/git-hooks"], { quiet: true });
+  ok("enabled: pre-commit, commit-msg and pre-push now run scripts/guard.ts");
+} else skip("skipped; enable later with: git config core.hooksPath scripts/git-hooks");
+const protectedBranches = run("git", ["config", "--get-all", "cockpit.protectedBranch"], { quiet: true }).out;
+if (gitDir.ok && !flag("no-guard")) {
+  if (protectedBranches.split("\n").includes("main")) skip("direct pushes to main are already blocked");
+  else if (flag("protect-main") || (!YES && (await confirm("Also block direct pushes to main (work on branches, open pull requests)?", false)))) {
+    run("git", ["config", "--add", "cockpit.protectedBranch", "main"], { quiet: true });
+    ok("direct pushes to main blocked (undo: git config --unset-all cockpit.protectedBranch)");
+  }
+}
 
 rl.close();
 
