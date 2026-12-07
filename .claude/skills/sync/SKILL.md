@@ -64,7 +64,7 @@ No filler, no greetings beyond the first word, no emoji.
 
 ## 7. Finish
 
-`record_sync` with `window_start`, `window_end` (the time you started) and a one-line `summary` (counts: context items, tasks created/closed, sources that failed). Print the same line.
+`record_sync` with `window_start`, `window_end` (the time you started) and a one-line `summary` (counts: context items, tasks created/closed, sources that failed). Print the same line. `record_sync` also saves the day's database backup; if its result has `backup_error`, add "backup failed: <error>" to the printed line.
 
 ## Rules
 

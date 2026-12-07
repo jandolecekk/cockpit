@@ -1,6 +1,6 @@
 node_modules/
 .next/
-data/*.db*
+data/
 cockpit.config.json
 next-env.d.ts
 *.tsbuildinfo
@@ -9,4 +9,3 @@ logs/
 .omc/
 CLAUDE.local.md
 private/
-data/demo.config.json

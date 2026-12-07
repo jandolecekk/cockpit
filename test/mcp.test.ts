@@ -1,6 +1,7 @@
 // The MCP server end to end over stdio, as Claude Code talks to it.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -64,4 +65,12 @@ test("at most COCKPIT_MAX_CLOSES closes per session, unless the user confirmed",
   assert.equal(over.error, true);
   assert.match(over.text, /limit/);
   assert.equal((await call("update_task", { id: ids[1], status: "done", evidence: "x", user_confirmed: true })).error, false);
+});
+
+test("record_sync saves the day's database backup", async () => {
+  const { error, data } = await call("record_sync", { summary: "test run" });
+  assert.equal(error, false);
+  assert.ok(data.backup, "backup path returned");
+  assert.ok(fs.existsSync(data.backup));
+  assert.equal(path.dirname(data.backup), path.join(path.dirname(db), "backups"));
 });
