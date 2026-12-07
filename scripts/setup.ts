@@ -192,7 +192,7 @@ const notifyOn = (() => {
 if (flag("no-notify")) skip("skipped (--no-notify)");
 else if (process.platform !== "darwin") skip("notifications are macOS only");
 else if (notifyOn && fs.existsSync(path.join(HOME, "Library", "LaunchAgents", "local.cockpit.notify.plist"))) skip("already on");
-else if (await confirm("Turn them on? (a launchd agent checks every 2 minutes; macOS asks once to allow Cockpit)")) {
+else if (await confirm("Turn them on? (a launchd agent checks every 30 seconds; macOS asks once to allow Cockpit)")) {
   run("npm", ["run", "notify:install"]);
 } else skip("skipped; turn on later with npm run notify:install");
 

@@ -163,12 +163,12 @@ To add both by hand, put this in `~/.claude/settings.json`:
 
 ## Notifications
 
-`npm run notify:install` (setup step 7 on macOS) turns on macOS notifications. A launchd agent, `~/Library/LaunchAgents/local.cockpit.notify.plist`, runs `scripts/notify.ts` every 2 minutes. It shows what is new since the last run and records what it showed, so nothing comes twice. On the first run it starts from that moment and never replays the backlog.
+`npm run notify:install` (setup step 7 on macOS) turns on macOS notifications. A launchd agent, `~/Library/LaunchAgents/local.cockpit.notify.plist`, keeps `scripts/notify.ts --watch` running; it checks the database every 30 seconds. It shows what is new since the last run and records what it showed, so nothing comes twice. On the first run it starts from that moment and never replays the backlog.
 
 | Kind | When | Click opens |
 |---|---|---|
 | Sync done | a `/sync` finished: new tasks to triage, tasks it closed, the brief | Today |
-| New task from Claude | Claude added tasks outside a sync, one notification per burst (it waits until Claude has been quiet for 3 minutes) | the task, or Today |
+| New task from Claude | Claude added tasks outside a sync, one notification per burst (it waits until Claude has been quiet for a minute, so they come 1–1.5 minutes after the last one; a sync's summary counts the whole sync) | the task, or Today |
 | Claude closed a task | Claude closed tasks with evidence outside a sync, with the evidence | the task, or Today |
 | Morning summary | `morningAt`: due today and overdue, new to triage, meetings | Today |
 | Follow-ups | with the morning summary: waiting tasks whose follow-up date has come | the task, or Today |
