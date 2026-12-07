@@ -113,7 +113,7 @@ export function briefLead(md: string, max = 240): string {
   const para = md
     .split(/\n\s*\n/)
     .map((p) => p.trim())
-    .find((p) => p && !p.startsWith("#") && !/^[-*\d]/.test(p));
+    .find((p) => p && !p.startsWith("#") && !/^([-*+]\s|\d+[.)]\s)/.test(p));
   if (!para) return "";
   const text = para.replace(/\*\*|__|`|\[([^\]]*)\]\([^)]*\)/g, (_, link) => link ?? "").replace(/\s+/g, " ").trim();
   if (text.length <= max) return text;
