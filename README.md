@@ -159,7 +159,7 @@ To add both by hand, put this in `~/.claude/settings.json`:
 `npm run app:install` (part of setup on macOS) adds a launchd agent, `~/Library/LaunchAgents/local.cockpit.app.plist`. It starts the production server at login and restarts it if it stops. The server listens on `127.0.0.1` only, so nothing on your network can reach it.
 
 - **Dock icon:** `npm run app:dock -- "<browser>"` opens the cockpit in its own window of a Chromium browser (Google Chrome by default). Or open http://localhost:3333 in Safari and choose **File → Add to Dock**.
-- **After pulling changes:** `npm run app:update` rebuilds and restarts the app. Its log is `logs/app.log`.
+- **After pulling changes:** `npm run app:update` rebuilds and restarts the app, and the notification agent when notifications are on. Its log is `logs/app.log`.
 
 ## Notifications
 
