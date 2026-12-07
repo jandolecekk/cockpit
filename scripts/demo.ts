@@ -223,6 +223,13 @@ for (const s of demoSessions) {
   for (let i = 1; i < s.turns; i++) db.recordSessionTurn({ ...s, cwd: `~/projects/${s.project}`, at: t });
 }
 
-db.recordSync({ window_start: at(1, 7), window_end: new Date(now - 2 * 3600e3).toISOString(), summary: "17 context items, 3 new tasks, 1 task closed, brief written" });
+const syncEnd = new Date(now - 2 * 3600e3).toISOString();
+// Make the last sync consistent with its summary: context items were written when they happened,
+// except the 17 newest, which this sync added; the new (untriaged) tasks were created by this sync.
+const inSync = new Date(now - 2 * 3600e3 + 3 * 60e3).toISOString();
+raw.prepare("UPDATE context_items SET created_at = ts").run();
+raw.prepare("UPDATE context_items SET created_at = ? WHERE id IN (SELECT id FROM context_items ORDER BY ts DESC LIMIT 17)").run(inSync);
+raw.prepare("UPDATE tasks SET created_at = ?, updated_at = ? WHERE reviewed = 0").run(inSync, inSync);
+db.recordSync({ window_start: at(1, 7), window_end: syncEnd, summary: "17 context items, 3 new tasks, brief written" });
 
 console.log(`demo data written to ${path.relative(process.cwd(), file) || file}`);
