@@ -1,10 +1,10 @@
 import clsx from "clsx";
-import { CalendarClock, Check, Hourglass, StickyNote, X } from "lucide-react";
+import { CalendarClock, Check, CheckCheck, Hourglass, StickyNote, X } from "lucide-react";
 import type { Task } from "@/lib/db";
 import { ageLabel, dueLabel } from "@/lib/format";
 import { projectColor } from "@/lib/ui-format";
 import { t } from "@/lib/i18n";
-import { dropTask, keepTask, snoozeTask, toggleDone } from "@/app/actions";
+import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
 import { TaskOpen } from "./TaskOpen";
 
 /** Compact one-line task row: checkbox · title · meta. Everything else lives in the drawer. */
@@ -13,6 +13,7 @@ export function TaskRow({
   projectNames,
   showProject = true,
   triage = false,
+  plan,
   age,
 }: {
   task: Task;
@@ -20,20 +21,24 @@ export function TaskRow({
   showProject?: boolean;
   /** Triage row: shows why the task exists (source) and Keep / Tomorrow / Drop. */
   triage?: boolean;
+  /** Planning row (not planned yet): Today / Tomorrow / By Friday. week: offer "by Friday" (Monday–Thursday). */
+  plan?: { week: boolean };
   /** Age tag: "created" = carried since, "updated" = days without change (waiting-on). */
   age?: "created" | "updated";
 }) {
+  const keys = triage || !!plan;
   const due = dueLabel(task.due);
   const aged = age ? ageLabel(age === "created" ? task.created_at : task.updated_at, age) : null;
   const done = task.status === "done" || task.status === "dropped";
   const projectName = task.project ? projectNames?.[task.project] || task.project : null;
   return (
     <li
-      data-row={triage ? "" : undefined}
-      tabIndex={triage ? -1 : undefined}
+      data-row={keys ? "" : undefined}
+      tabIndex={keys ? -1 : undefined}
       className={clsx(
         "group @container -mx-2 flex min-h-9 items-center gap-2.5 rounded-md px-2 transition-colors outline-none hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:ring-2 focus-visible:ring-accent/60 pointer-coarse:min-h-11",
         triage && "flex-wrap",
+        plan && "relative pointer-coarse:flex-wrap",
       )}
     >
       <form action={toggleDone} className="flex">
@@ -135,6 +140,17 @@ export function TaskRow({
               <CalendarClock className="size-3.5" />
             </button>
           </form>
+          <form action={doneAtTriage}>
+            <input type="hidden" name="id" value={task.id} />
+            <button
+              data-act="done"
+              title={t("alreadyDone")}
+              aria-label={`${t("alreadyDone")}: ${task.title}`}
+              className="grid size-6 place-items-center rounded-md text-ink-3 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:size-9"
+            >
+              <CheckCheck className="size-3.5" />
+            </button>
+          </form>
           <form action={dropTask}>
             <input type="hidden" name="id" value={task.id} />
             <button
@@ -148,6 +164,38 @@ export function TaskRow({
           </form>
         </div>
       )}
+
+      {plan && (
+        // With a mouse: over the row's right edge on hover or keyboard focus. On touch: always, under the title.
+        <div
+          className={clsx(
+            "flex shrink-0 items-center gap-1",
+            "pointer-coarse:-mt-1.5 pointer-coarse:basis-full pointer-coarse:pb-2 pointer-coarse:pl-[26px]",
+            "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:right-1 pointer-fine:-translate-y-1/2 pointer-fine:rounded-md pointer-fine:bg-panel-2 pointer-fine:pl-3 pointer-fine:opacity-0",
+            "pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 pointer-fine:group-focus:pointer-events-auto pointer-fine:group-focus:opacity-100 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100",
+          )}
+        >
+          {(
+            [
+              ["today", "today", t("planToday")],
+              ["tomorrow", "snooze", t("snooze")],
+              ...(plan.week ? [["week", "week", t("planWeek")]] : []),
+            ] as const
+          ).map(([when, act, label]) => (
+            <form key={when} action={planTask}>
+              <input type="hidden" name="id" value={task.id} />
+              <input type="hidden" name="when" value={when} />
+              <button
+                data-act={act}
+                aria-label={`${label}: ${task.title}`}
+                className="inline-flex h-6 items-center rounded-md border border-line bg-panel px-2 text-[12px] font-medium text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:h-9 pointer-coarse:px-3"
+              >
+                {label}
+              </button>
+            </form>
+          ))}
+        </div>
+      )}
     </li>
   );
 }
@@ -157,18 +205,20 @@ export function TaskList({
   projectNames,
   showProject,
   triage,
+  plan,
   age,
 }: {
   tasks: Task[];
   projectNames?: Record<string, string>;
   showProject?: boolean;
   triage?: boolean;
+  plan?: { week: boolean };
   age?: "created" | "updated";
 }) {
   return (
     <ul className="flex flex-col">
       {tasks.map((task) => (
-        <TaskRow key={task.id} task={task} projectNames={projectNames} showProject={showProject} triage={triage} age={age} />
+        <TaskRow key={task.id} task={task} projectNames={projectNames} showProject={showProject} triage={triage} plan={plan} age={age} />
       ))}
     </ul>
   );

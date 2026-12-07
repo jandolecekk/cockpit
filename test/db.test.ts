@@ -91,3 +91,35 @@ test("context items are tagged with people, topics and related projects", () => 
   assert.equal(again.updated, true);
   assert.equal(again.item.id, item.id);
 });
+
+test("working days skip the weekend; by Friday is offered Monday to Thursday", async () => {
+  const { addWorkdays, fridayAhead } = await import("../lib/dates.ts");
+  assert.equal(addWorkdays("2026-12-07", 3), "2026-12-10"); // Monday → Thursday
+  assert.equal(addWorkdays("2026-12-10", 3), "2026-12-15"); // Thursday → Tuesday
+  assert.equal(addWorkdays("2026-12-12", 1), "2026-12-14"); // Saturday → Monday
+  assert.equal(fridayAhead("2026-12-07"), "2026-12-11");
+  assert.equal(fridayAhead("2026-12-10"), "2026-12-11");
+  assert.equal(fridayAhead("2026-12-11"), null);
+  assert.equal(fridayAhead("2026-12-13"), null);
+});
+
+test("a waiting task without a date gets a follow-up date; a set date is kept", async () => {
+  const { addWorkdays } = await import("../lib/dates.ts");
+  const { localDate } = await import("../lib/config.ts");
+  const followUp = addWorkdays(localDate(), db.FOLLOW_UP_WORKDAYS);
+  const a = db.createTask({ title: "Hear back on the contract", project: "legal", waiting_on: "Anna" });
+  assert.equal(a.task.status, "waiting");
+  assert.equal(a.task.due, followUp);
+  const b = db.createTask({ title: "Review the logo options", project: "brand" });
+  assert.equal(db.updateTask(b.task.id, { status: "waiting" })!.due, followUp);
+  const c = db.createTask({ title: "Sign the lease", project: "office", due: "2027-01-05" });
+  assert.equal(db.updateTask(c.task.id, { waiting_on: "Ben" })!.due, "2027-01-05");
+});
+
+test("Today's later list puts priority first, then the oldest", () => {
+  const low = db.createTask({ title: "Tidy the wiki sidebar", project: "plan-test", priority: 3 }).task;
+  const old = db.createTask({ title: "Rename the staging bucket", project: "plan-test" }).task;
+  const urgent = db.createTask({ title: "Answer the security questionnaire", project: "plan-test", priority: 1 }).task;
+  const ids = db.getToday().later.filter((t) => t.project === "plan-test").map((t) => t.id);
+  assert.deepEqual(ids, [urgent.id, old.id, low.id]);
+});

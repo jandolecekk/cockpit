@@ -5,6 +5,23 @@ export function addDays(date: string, n: number): string {
   return new Date(Date.parse(date + "T00:00:00Z") + n * DAY).toISOString().slice(0, 10);
 }
 
+/** The date n working days (Monday–Friday) after the given one. */
+export function addWorkdays(date: string, n: number): string {
+  let d = date;
+  for (let left = n; left > 0; ) {
+    d = addDays(d, 1);
+    const dow = new Date(d + "T00:00:00Z").getUTCDay();
+    if (dow !== 0 && dow !== 6) left--;
+  }
+  return d;
+}
+
+/** Friday of the week the date falls in, or null from Friday on (the week is over). */
+export function fridayAhead(date: string): string | null {
+  const friday = addDays(mondayOf(date), 4);
+  return friday > date ? friday : null;
+}
+
 /** Monday of the week the date falls in. */
 export function mondayOf(date: string): string {
   const dow = (new Date(date + "T00:00:00Z").getUTCDay() + 6) % 7; // 0 = Monday

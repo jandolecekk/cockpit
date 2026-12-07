@@ -31,9 +31,9 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 
 - **Today**:
   - the morning brief and today's meetings on a timeline,
-  - **New from Claude**: tasks Claude created, waiting for you to keep, snooze or drop, with keyboard shortcuts,
-  - due today, up next and the last sync,
-  - waiting on, with how long you have been waiting.
+  - **New from Claude**: tasks Claude created, waiting for you to keep, snooze, mark as already done or drop, with keyboard shortcuts,
+  - due today, up next (plan a task for today, tomorrow or by Friday with one key) and the last sync,
+  - waiting on, with a follow-up date (3 working days after you park a task, unless you set one).
 - **Tasks**: a kanban board with drag and drop, and a task drawer with the source and context of every task. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches.
 - **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project.
 - **Week**: a weekly review per project.

@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { cockpitHome, getConfig, localDate } from "./config.ts";
+import { addWorkdays } from "./dates.ts";
 
 export type TaskStatus = "todo" | "doing" | "waiting" | "done" | "dropped";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "waiting", "done", "dropped"];
@@ -485,6 +486,8 @@ export function createTask(t: {
   }
   const ts = now();
   const status: TaskStatus = t.status || (t.waiting_on ? "waiting" : "todo");
+  // A parked task comes back: without a date, follow up in 3 working days.
+  const due = t.due || (status === "waiting" ? followUpDate() : undefined);
   const res = db
     .prepare(
       `INSERT INTO tasks (title, notes, project, status, priority, due, waiting_on, source, source_ref, created_by, reviewed, created_at, updated_at, done_at)
@@ -496,7 +499,7 @@ export function createTask(t: {
       n(t.project),
       status,
       t.priority ?? 2,
-      n(t.due),
+      n(due),
       n(t.waiting_on),
       n(t.source),
       n(t.source_ref),
@@ -508,6 +511,10 @@ export function createTask(t: {
     );
   return { task: getTask(Number(res.lastInsertRowid))!, duplicate: false };
 }
+
+/** Default follow-up for a waiting task: 3 working days from today. */
+export const FOLLOW_UP_WORKDAYS = 3;
+const followUpDate = () => addWorkdays(localDate(), FOLLOW_UP_WORKDAYS);
 
 export function updateTask(
   id: number,
@@ -526,6 +533,8 @@ export function updateTask(
       set.status = "waiting";
     const status = (set.status as TaskStatus | undefined) ?? current.status;
     if (status !== "waiting" && current.status === "waiting" && patch.waiting_on === undefined) set.waiting_on = null;
+    // Parking a task without a date sets a follow-up date, so it comes back on its own.
+    if (status === "waiting" && current.status !== "waiting" && patch.due === undefined && !current.due) set.due = followUpDate();
     if (set.status !== undefined) {
       if (status === "done" && current.status !== "done") set.done_at = now();
       if (status !== "done") set.done_at = null;
@@ -1072,8 +1081,15 @@ export function getToday(date: string = localDate()) {
   const dueToday = open.filter((t) => t.due && t.due <= date && t.status !== "waiting");
   const doing = open.filter((t) => t.status === "doing" && !(t.due && t.due <= date));
   const fresh = open.filter((t) => t.reviewed === 0);
-  const waiting = open.filter((t) => t.status === "waiting");
-  const upNext = open.filter((t) => t.status === "todo" && !(t.due && t.due <= date)).slice(0, 8);
+  // Follow-ups due first, then the longest silent.
+  const waiting = open
+    .filter((t) => t.status === "waiting")
+    .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.updated_at.localeCompare(b.updated_at));
+  // Not planned yet: most important first, then the oldest.
+  const later = open
+    .filter((t) => t.status === "todo" && !(t.due && t.due <= date))
+    .sort((a, b) => a.priority - b.priority || (a.due || "9999").localeCompare(b.due || "9999") || a.created_at.localeCompare(b.created_at));
+  const upNext = later.slice(0, 8);
   const since = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
   return {
     date,
@@ -1083,6 +1099,7 @@ export function getToday(date: string = localDate()) {
     doing,
     fresh,
     waiting,
+    later,
     upNext,
     todoCount: open.filter((t) => t.status === "todo").length,
     projects: listProjects().slice(0, 12),

@@ -5,6 +5,11 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 
 ## Unreleased
 
+**New**
+- Plan your day on Today: tasks without a date are listed by priority and age, and one key (T, S, W) or button plans one for today, tomorrow or by Friday.
+- Waiting-on comes back on its own: parking a task without a date sets a follow-up date 3 working days ahead.
+- "Already done" in triage (D) closes a task Claude created for work that was already finished, with a note, so these can be counted.
+
 **Fixed**
 - Git guard: files that hold your own data (anything under `data/`, `private/` or `logs/`, database files, `cockpit.config.json`, `CLAUDE.local.md`) are blocked whatever their content, binary files included.
 
