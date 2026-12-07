@@ -1,5 +1,7 @@
 # cockpit
 
+[![CI](https://github.com/jandolecekk/cockpit/actions/workflows/ci.yml/badge.svg)](https://github.com/jandolecekk/cockpit/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **A local work manager that Claude fills with your context every morning, and that Claude can control.**
 
 You work in Claude Code across many projects, and you also have meetings, a calendar and Slack. Every morning, cockpit's `/sync` reads what happened since the last run. It writes down where you left off on each project, creates the tasks you committed to and writes a short brief. You open one page, triage what Claude proposed and start the day. Any Claude Code session can read and change the cockpit over MCP: "what's on today?", "add a task to website", "mark it done".
