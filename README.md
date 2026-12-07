@@ -97,6 +97,14 @@ Every step skips what is already in place, so setup is safe to run again. `npm r
 
 **Just want to look?** `npm install && npm run demo` serves the app with made-up sample data on http://localhost:3335. Your own data is not touched.
 
+## Update
+
+```bash
+npm run update
+```
+
+It pulls the latest version from GitHub, installs dependencies if they changed, rebuilds and restarts the always-on app, lists what is new and runs `npm run doctor`. Your data (`data/`, `cockpit.config.json`) is never touched. If the cockpit's code changed, restart your open Claude Code sessions so they load the new MCP server. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 ## Fill it
 
 1. **First sync:** open Claude Code in the cockpit folder and run `/sync`. The first run reads the last 24 hours; later runs read everything since the previous sync.
@@ -177,6 +185,7 @@ Environment variables:
 | `npm test` | Tests: quick add, task rules, MCP server, collector, guard |
 | `npm run seed` | Adds a project for every new folder in the projects root |
 | `npm run app:install` / `app:update` / `app:uninstall` | Always-on app (macOS) |
+| `npm run update` | Updates cockpit to the latest version (see [Update](#update)) |
 | `npm run collect -- --since <ISO>` | Prints the local digest that `/sync` reads |
 | `scripts/run_sync.sh` | Headless `/sync` |
 | `scripts/run_backfill.sh <days>` | Headless backfill, week by week |
@@ -225,6 +234,7 @@ Design notes: [`docs/architecture.md`](docs/architecture.md), [`docs/design.md`]
 
 Issues and pull requests are welcome.
 - Run `npm test`, `npm run typecheck` and `npm run build` before you open a pull request; CI runs them too.
+- Add a line to [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
 - Use `npm run demo` for UI work, so screenshots never show real data.
 - Never hard-code paths or names; read them from the config.
 

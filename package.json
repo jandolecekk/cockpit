@@ -1,6 +1,6 @@
 {
   "name": "cockpit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A local work manager that Claude fills with your context every morning and that Claude can control over MCP.",
   "license": "MIT",
   "private": true,
@@ -19,6 +19,7 @@
     "app:update": "scripts/app/update.sh",
     "app:uninstall": "scripts/app/uninstall.sh",
     "app:dock": "scripts/app/dock.sh",
+    "update": "node --no-warnings scripts/update.ts",
     "mcp": "node --no-warnings mcp/server.ts",
     "collect": "node --no-warnings scripts/collect.ts",
     "seed": "node --no-warnings scripts/seed.ts",

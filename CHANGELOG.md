@@ -1,0 +1,29 @@
+# Changelog
+
+What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
+Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
+
+## 0.2.0 — 2026-12-07
+
+**New**
+- `npm run update`: pulls the latest version, installs dependencies if they changed, rebuilds and restarts the app, shows what is new and runs the doctor. Your data is never touched.
+- Daily database backup after every `/sync` in `data/backups/` (the newest 14 kept), `npm run backup` to save one by hand, and how to restore in the README. (#8)
+- `/setup`: paste one prompt into Claude and it installs cockpit end to end, from cloning to the morning sync. (#2)
+- Git guard: commits and pushes that contain names from your cockpit, home paths, e-mail addresses or secrets are blocked. (#1)
+- Before the first sync, the Today page shows how to get started, and empty pages say what fills them. (#5)
+- `npm run demo:empty` serves an empty cockpit for UI work. (#5)
+
+**Fixed**
+- A person first seen by first name and later by full name was created twice. (#7)
+- Graph labels no longer overlap other nodes and labels. (#6)
+- Narrow windows and phones: task titles in triage and the Timeline keep their room. (#6)
+- The heatmap's last month label, the hour under the "now" badge, card headers in narrow columns, and two Czech strings that were still in English. (#6)
+- Unknown pages show a 404 in the app's look; "Good morning" lasts until noon. (#5)
+
+**For contributors**
+- CI runs typecheck, tests, build and the guard scan on every pull request. (#3)
+- Tests for quick add, task rules, the MCP server, the collector and the guard (`npm test`). (#4)
+
+## 0.1.0 — 2026-12-07
+
+First public version: the app (Today, Tasks, Projects, Week, People, Graph, Timeline; English and Czech), the MCP server for Claude Code, `/sync` and `/backfill`, the SessionStart hook, the always-on macOS app, `npm run setup`, `npm run doctor` and demo data.
