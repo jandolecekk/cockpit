@@ -7,14 +7,20 @@
 //   - home paths (/Users/<name>, /home/<name>, C:\Users\<name>);
 //   - e-mail addresses other than noreply and example addresses;
 //   - secrets (API keys, tokens, private keys).
+// It also blocks files that hold the user's own data, whatever their content: anything under data/,
+// private/ or logs/, database files (*.db, *.sqlite), cockpit.config.json and CLAUDE.local.md.
 // It also requires a noreply author and committer e-mail (e.g. <id>+<user>@users.noreply.github.com).
+// `history` checks commits that never passed the hooks (merges made on github.com, other clones):
+// noreply e-mails and no private files. CI runs it on every pull request and push to main.
 // Nothing personal lives here: names come from data/cockpit.db and cockpit.config.json at run time.
 //
 //   node scripts/guard.ts pre-commit          staged changes + author/committer e-mail
 //   node scripts/guard.ts commit-msg <file>   the commit message
 //   node scripts/guard.ts pre-push <remote>   every commit about to be pushed (ref lines on stdin)
 //   node scripts/guard.ts scan [paths...]     every tracked file (or the given ones), for a one-off check
+//   node scripts/guard.ts history [range]     every commit in HEAD (or the git log range): e-mails and private files
 //   node scripts/guard.ts check-text          text on stdin, used by the tests
+//   node scripts/guard.ts check-diff          a unified diff on stdin, used by the tests
 //
 // False positives: add the exact matched text to scripts/git-hooks/allowlist.txt (public, generic
 // terms only) or to `guard.allow` in cockpit.config.json (private). Bypass once: --no-verify.
@@ -171,17 +177,32 @@ function checkText(text: string, where: string, out: Finding[]) {
   }
 }
 
-/** Added lines of a unified diff (-U0), with file and line number. */
+/** Files with the user's own data: the database and its backups, config, private notes, logs. */
+const PRIVATE_FILE = /(^|\/)(data|private|logs)\/|\.(db|sqlite3?)(-wal|-shm|-journal)?$|(^|\/)(cockpit\.config\.json|CLAUDE\.local\.md)$/i;
+
+function checkPath(file: string, where: string, out: Finding[]) {
+  checkText(file, `${where} (file name)`, out);
+  if (PRIVATE_FILE.test(file)) out.push({ where, rule: "private file (your cockpit data, config, notes or logs)", match: file, line: undefined });
+}
+
+/** Added files and lines of a unified diff (-U0), with file and line number. */
 function checkDiff(diff: string, prefix: string, out: Finding[]) {
   let file = "";
   let line = 0;
   for (const l of diff.split("\n")) {
-    if (l.startsWith("+++ ")) {
-      file = l.slice(4).replace(/^b\//, "");
-      if (file !== "/dev/null") checkText(file, `${prefix}${file} (file name)`, out);
+    // Every changed file has a "diff --git" header; binary files have no "+++" line, so names are checked here.
+    const header = l.match(/^diff --git "?a\/.*?"? "?b\/(.*?)"?$/);
+    if (header) {
+      file = header[1];
+      checkPath(file, `${prefix}${file}`, out);
       continue;
     }
-    if (l.startsWith("--- ") || l.startsWith("diff --git")) continue;
+    if (l.startsWith("+++ ")) {
+      const to = l.slice(4).replace(/^"?b\//, "").replace(/"$/, "");
+      if (to !== "/dev/null") file = to;
+      continue;
+    }
+    if (l.startsWith("--- ")) continue;
     const h = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
     if (h) {
       line = Number(h[1]);
@@ -255,11 +276,24 @@ function prePush(remote: string, stdin: string, out: Finding[]) {
   }
 }
 
+// Merges and edits made on github.com are committed by GitHub itself.
+const GITHUB_COMMITTER = "noreply@github.com";
+function history(range: string[], out: Finding[]) {
+  const log = git(["log", "--format=%x1e%h%x1f%ae%x1f%ce", "--name-only", "--no-renames", ...(range.length ? range : ["HEAD"])]);
+  for (const rec of log.split("\x1e").filter((r) => r.trim())) {
+    const [head, ...files] = rec.trim().split("\n");
+    const [short, ae, ce] = head.split("\x1f");
+    checkIdentity(ae, "author", `commit ${short}`, out);
+    if (ce !== GITHUB_COMMITTER) checkIdentity(ce, "committer", `commit ${short}`, out);
+    for (const f of files.filter(Boolean)) checkPath(f, `commit ${short}`, out);
+  }
+}
+
 function scan(paths: string[], out: Finding[]) {
   const files = paths.length ? paths : git(["ls-files", "-z"]).split("\0").filter(Boolean);
   for (const f of files) {
     const abs = path.join(REPO, f);
-    checkText(f, `${f} (file name)`, out);
+    checkPath(f, f, out);
     let buf: Buffer;
     try {
       buf = fs.readFileSync(abs);
@@ -282,9 +316,11 @@ try {
   else if (mode === "commit-msg") commitMsg(rest[0], findings);
   else if (mode === "pre-push") prePush(rest[0] ?? "origin", fs.readFileSync(0, "utf8"), findings);
   else if (mode === "scan") scan(rest, findings);
+  else if (mode === "history") history(rest, findings);
   else if (mode === "check-text") checkMessage(fs.readFileSync(0, "utf8"), "stdin", findings);
+  else if (mode === "check-diff") checkDiff(fs.readFileSync(0, "utf8"), "", findings);
   else {
-    console.error("usage: node scripts/guard.ts pre-commit | commit-msg <file> | pre-push <remote> | scan [paths...] | check-text");
+    console.error("usage: node scripts/guard.ts pre-commit | commit-msg <file> | pre-push <remote> | scan [paths...] | history [range] | check-text | check-diff");
     process.exit(2);
   }
 } catch (e) {
@@ -296,7 +332,7 @@ const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
 const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
 for (const n of notes) console.error(dim(`cockpit guard: ${n}`));
 if (findings.length) {
-  const what = mode === "pre-push" ? "push" : mode === "scan" || mode === "check-text" ? "check" : "commit";
+  const what = mode === "pre-push" ? "push" : mode === "scan" || mode === "history" || mode.startsWith("check-") ? "check" : "commit";
   console.error(`\n${red(`✗ cockpit guard blocked this ${what}`)}: ${findings.length} problem(s).\n`);
   for (const f of findings.slice(0, 50)) {
     console.error(`  ${f.where}\n    ${f.rule}: ${f.match}`);
@@ -312,4 +348,4 @@ if (findings.length) {
 `);
   process.exit(1);
 }
-if (mode === "scan" || mode === "check-text") console.error("✓ cockpit guard: nothing personal or secret found");
+if (mode === "scan" || mode === "history" || mode === "check-text") console.error("✓ cockpit guard: nothing personal or secret found");
