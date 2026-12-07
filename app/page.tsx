@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
 import { getSyncActivity, getToday, listProjects, type Task } from "@/lib/db";
-import { getConfig, localTime } from "@/lib/config";
-import { fridayAhead } from "@/lib/dates";
+import { getConfig, localDate, localTime } from "@/lib/config";
+import { fridayAhead, missedWorkdays } from "@/lib/dates";
 import { briefLead, capitalize, daysSince, durationLabel, greeting, longDate, relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { keepAll } from "./actions";
@@ -213,7 +213,8 @@ function SyncCard({ sync }: { sync: ReturnType<typeof getSyncActivity> }) {
       </Card>
     );
   }
-  const stale = Date.now() - Date.parse(sync.run.window_end) > 26 * 3600 * 1000;
+  // Stale when a working morning went by without a sync (a Friday sync is fine on Monday).
+  const stale = missedWorkdays(localDate(new Date(sync.run.window_end)), localDate()) > 0;
   const stillNew = sync.created.filter((x) => x.reviewed === 0 && x.status !== "dropped").length;
   return (
     <Card

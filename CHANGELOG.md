@@ -9,6 +9,8 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 - Plan your day on Today: tasks without a date are listed by priority and age, and one key (T, S, W) or button plans one for today, tomorrow or by Friday.
 - Waiting-on comes back on its own: parking a task without a date sets a follow-up date 3 working days ahead.
 - "Already done" in triage (D) closes a task Claude created for work that was already finished, with a note, so these can be counted.
+- `/sync` sets due dates the sources give ("by Friday", "next week") and dates open tasks when a later source names a date; it no longer creates tasks for work finished later in the same window; it moves a waiting task back to todo when the person answered, and dates waiting tasks for follow-up; the brief suggests up to 2 undated tasks for today.
+- A missed sync morning is flagged on Today, by `npm run doctor` and at the start of every Claude Code session, with how to catch up. A Friday sync no longer counts as stale on Monday.
 
 **Fixed**
 - Git guard: files that hold your own data (anything under `data/`, `private/` or `logs/`, database files, `cockpit.config.json`, `CLAUDE.local.md`) are blocked whatever their content, binary files included.

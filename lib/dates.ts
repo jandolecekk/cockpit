@@ -43,3 +43,13 @@ export const isDate = (s: unknown): s is string =>
 export function fmtDate(date: string, locale: string, opts: Intl.DateTimeFormatOptions): string {
   return new Date(date + "T12:00:00Z").toLocaleDateString(locale, { ...opts, timeZone: "UTC" });
 }
+
+/** Working days strictly between two dates: the mornings a daily sync should have run but did not. */
+export function missedWorkdays(lastSync: string, today: string): number {
+  let n = 0;
+  for (let d = addDays(lastSync, 1); d < today; d = addDays(d, 1)) {
+    const dow = new Date(d + "T00:00:00Z").getUTCDay();
+    if (dow !== 0 && dow !== 6) n++;
+  }
+  return n;
+}

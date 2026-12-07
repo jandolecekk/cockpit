@@ -28,6 +28,7 @@ fs.existsSync(path.join(REPO, "node_modules", "next")) ? pass("dependencies inst
 
 const configFile = path.join(REPO, "cockpit.config.json");
 const { getConfig, expandHome, localDate } = await import("../lib/config.ts");
+const { missedWorkdays } = await import("../lib/dates.ts");
 const cfg = getConfig();
 fs.existsSync(configFile) ? pass(`config: ${cfg.userName}, ${cfg.language}, ${cfg.timezone}`) : fail("no cockpit.config.json", "npm run setup");
 const root = expandHome(cfg.projectsRoot);
@@ -41,10 +42,14 @@ if (fs.existsSync(db.dbPath())) {
   const last = db.getLastSync();
   if (!last) note("no sync yet", "open Claude Code in this folder and run /sync");
   else {
-    const days = (Date.now() - Date.parse(last.started_at)) / 864e5;
-    days > 3
-      ? note(`last sync ${Math.floor(days)} days ago`, "check the morning scheduled task, or run /sync")
-      : pass(`last sync ${days < 1 ? "today" : `${Math.floor(days)} day(s) ago`}`);
+    const lastDay = localDate(new Date(last.window_end));
+    const missed = missedWorkdays(lastDay, localDate());
+    missed
+      ? note(
+          `last sync ${lastDay}: ${missed} working day(s) missed`,
+          "the morning task runs only while the Claude app is open and the Mac awake; catch up with scripts/run_sync.sh",
+        )
+      : pass(`last sync ${lastDay === localDate() ? "today" : lastDay}`);
   }
   const backups = db.listBackups();
   if (!(cfg.backups > 0)) note("backups are off", 'set "backups" in cockpit.config.json (e.g. 14)');

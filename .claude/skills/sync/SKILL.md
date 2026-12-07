@@ -35,7 +35,7 @@ Every `push_context` call also carries the graph links:
 
 Search meetings that started inside the window (every connected notetaker; the same meeting may be in several, keep one). For each, read the summary and action items (not the full transcript).
 - `push_context` kind `meeting`: title, 3–6 bullet body (decisions, what was agreed, numbers), people, `source_ref` = meeting id or link, `ts` = start, `project` when it clearly belongs to one.
-- Action items the user owns → `create_task` (`created_by: "claude"`, `source: "meeting <date> <title>"`, `source_ref`, `due` only if a date was said).
+- Action items the user owns → `create_task` (`created_by: "claude"`, `source: "meeting <date> <title>"`, `source_ref`, `due` by the date rule in step 6).
 - Things someone else promised the user → `create_task` with `waiting_on: "<name>"`.
 
 ## 4. Slack
@@ -50,21 +50,28 @@ For each project in the collect digest (skip `exclude`; skip `scratch`/`home` se
 - One `push_context` kind `session` per session: title = the session title (or a short one you write), body = 3–6 bullets of what was done, decided or found, `source_ref` = `<session id>@<local date of the session's activity>` (a session that continues on another day gets a new item instead of overwriting the earlier one), `ts` = session end. The user's prompts show intent; Claude's replies, commits and files show results. When only a prompt says it, keep the claim modest.
 - Commits → mention them in the session body, or one `push_context` kind `commit` per project if there was no session.
 - `upsert_project`: `left_off` = where the user stopped (1–3 concrete sentences: what state the work is in, what's open), `next_step` = the single next action, `last_activity` = the latest session/commit time. Set `summary` only if empty (one sentence: what the project is). Map folders to slugs as they are (`acme-web` stays `acme-web`); give `name` a readable form on first sight (e.g. `acme-web` → "Acme (website)" if the sources say so).
-- Tasks: create one for every concrete plan or promise ("udělám", "pošlu", "next", "zítra", agreed follow-ups, TODOs in replies the user accepted). Short imperative titles. Before creating, check the open tasks for the same thing in other words; if it exists, update it instead (e.g. new due date).
+- Tasks: create one for every concrete plan or promise ("udělám", "pošlu", "next", "zítra", agreed follow-ups, TODOs in replies the user accepted). Short imperative titles. Before creating, check the open tasks for the same thing in other words; if it exists, update it instead (e.g. new due date). Apply step 6 (date, already done) to every task you create.
 - Close tasks: if a session, commit or message proves an open task is finished, `update_task` → `status: "done"` with `evidence` = what proves it, with its link or ref (it goes into the task's notes). Never close a task on a promise alone. The server allows 10 closes per run; if it refuses more, list the remaining ones in the brief for the user to close. Never delete or rename tasks the user created (`created_by: "me"`) beyond marking them done.
 
-## 6. Brief
+## 6. Dates, finished work and waiting on
+
+For every task you create in steps 3–5, and for the open tasks:
+- **Date.** Set `due` whenever the source gives one: an exact date, a weekday, or a relative deadline ("tomorrow", "by Friday", "do pátku", "do konce týdne", "next week" → Monday of next week, "end of the month" → its last working day). Resolve it against the date of the source, not today, and add the phrase to the notes (`due from "by Friday", <source>`). No date words in the source → no `due`; never guess one. When a source in the window gives a date to an open task that has none, or moves it, `update_task` with the new `due` and the same kind of note.
+- **Already done?** Before `create_task`, check the rest of the window (later prompts and replies, other sessions, commits, Slack) for proof that the work was finished. If it was, don't create the task; the session's context item already says what was done.
+- **Waiting on.** For each open task with `waiting_on`: if a message, meeting or session in the window shows that the person answered or delivered, `update_task` → `status: "todo"` and append a line to the notes (`[reply <date>] <name>: <one line> (<source ref>)`), keeping the existing notes. A waiting task with no `due` gets one: 3 working days after its last change (`updated_at`), or today if that has passed. That date is when the user follows up.
+
+## 7. Brief
 
 `write_brief` for today, in `language`, 4–8 short lines of markdown, addressed to `userName`:
 1. One line: what today is about (main meetings, main project).
-2. "Start with": the 1–3 tasks that matter most today (due, blocking others, or promised to someone), each with its project.
-3. Waiting on anything older than 3 days → suggest a nudge.
+2. "Start with": the 1–3 tasks that matter most today (due, blocking others, or promised to someone), each with its project and `#id`. If fewer than 3 tasks are due today, suggest up to 2 open tasks without a date that fit today (priority, age, today's meetings), with `#id` and why, so the user can plan them on Today.
+3. Waiting on with a follow-up date of today or earlier → suggest a nudge: who, about what.
 4. Anything new and important from yesterday (a decision, a request, a risk).
 No filler, no greetings beyond the first word, no emoji.
 
-## 7. Finish
+## 8. Finish
 
-`record_sync` with `window_start`, `window_end` (the time you started) and a one-line `summary` (counts: context items, tasks created/closed, sources that failed). Print the same line. `record_sync` also saves the day's database backup; if its result has `backup_error`, add "backup failed: <error>" to the printed line.
+`record_sync` with `window_start`, `window_end` (the time you started) and a one-line `summary` (counts: context items, tasks created/closed/dated, waiting tasks answered; sources that failed or are not connected; a connected source with nothing in the window needs no mention). If the window covers more than one working morning, start the summary with "catch-up of N days". Print the same line. `record_sync` also saves the day's database backup; if its result has `backup_error`, add "backup failed: <error>" to the printed line.
 
 ## Rules
 
