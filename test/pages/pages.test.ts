@@ -31,9 +31,20 @@ const variants: Variant[] = (["demo", "empty"] as const).flatMap((data) =>
   (["en", "cs"] as const).map((lang) => ({ data, lang, name: `${data} · ${lang}`, dir: "", port: 0, log: [] })),
 );
 
-if (!fs.existsSync(path.join(REPO, ".next", "BUILD_ID"))) {
+const BUILD_ID = path.join(REPO, ".next", "BUILD_ID");
+if (!fs.existsSync(BUILD_ID)) {
   console.error("test:pages needs a production build: run `npm run build` first.");
   process.exit(1);
+}
+// The pages tested are the build's, not the source's: say so when the source is newer.
+{
+  const newest = (dir: string): number =>
+    fs.readdirSync(dir, { withFileTypes: true }).reduce((m, e) => {
+      const p = path.join(dir, e.name);
+      return Math.max(m, e.isDirectory() ? newest(p) : fs.statSync(p).mtimeMs);
+    }, 0);
+  const source = Math.max(...["app", "components", "lib"].map((d) => newest(path.join(REPO, d))));
+  if (source > fs.statSync(BUILD_ID).mtimeMs) console.warn("test:pages: app/, components/ or lib/ changed after the last build; run `npm run build` to test the current code.");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -72,7 +83,19 @@ function env(v: Variant): NodeJS.ProcessEnv {
   return e;
 }
 
+/** Start the server; when the free port was taken in the meantime (EADDRINUSE), once more on another. */
 async function startServer(v: Variant) {
+  try {
+    await launch(v);
+  } catch (e) {
+    if (!v.log.some((l) => l.includes("EADDRINUSE"))) throw e;
+    v.log.push(`(port ${v.port} was taken, trying another)`);
+    v.server = v.exited = undefined;
+    await launch(v);
+  }
+}
+
+async function launch(v: Variant) {
   v.port = await freePort();
   // Own process group, so stopping it stops anything it started too.
   const child = spawn(process.execPath, [NEXT_BIN, "start", "-H", "127.0.0.1", "-p", String(v.port)], {
@@ -85,13 +108,18 @@ async function startServer(v: Variant) {
   const keep = (b: Buffer) => v.log.push(...b.toString().split("\n").filter((l) => l.trim()));
   child.stdout!.on("data", keep);
   child.stderr!.on("data", keep);
-  child.on("exit", (code, signal) => (v.exited = `exited with ${signal ?? code}`));
+  child.on("exit", (code, signal) => {
+    if (v.server === child) v.exited = `exited with ${signal ?? code}`;
+  });
+  // Ready: the probe answers, and it is this server that answers (still running, and its log
+  // says it listens on this port), not something else that took the port first.
+  const listening = `127.0.0.1:${v.port}`;
   const until = Date.now() + READY_MS;
   while (Date.now() < until) {
     if (v.exited) throw new Error(`[${v.name}] next start ${v.exited}\n${logTail(v)}`);
     try {
       const r = await fetch(`http://127.0.0.1:${v.port}/api/changes`, { signal: AbortSignal.timeout(2000) });
-      if (r.ok) return;
+      if (r.ok && !v.exited && v.log.some((l) => l.includes(listening))) return;
     } catch {
       // not up yet
     }
@@ -125,9 +153,15 @@ function logTail(v: Variant, n = 30): string {
   return v.log.length ? `server log (last ${Math.min(n, v.log.length)} lines):\n  ${v.log.slice(-n).join("\n  ")}` : "server log: empty";
 }
 
-// A crash or Ctrl-C must not leave servers behind.
-process.on("exit", () => variants.forEach((v) => killServer(v, "SIGKILL")));
-for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => process.exit(130));
+// A crash, Ctrl-C or a kill must not leave servers or temp folders behind.
+process.on("exit", () => {
+  for (const v of variants) {
+    killServer(v, "SIGKILL");
+    if (v.dir) fs.rmSync(v.dir, { recursive: true, force: true });
+  }
+});
+process.on("SIGINT", () => process.exit(130));
+process.on("SIGTERM", () => process.exit(143));
 
 before(async () => {
   await Promise.all(variants.map((v) => makeCockpit(v)));
