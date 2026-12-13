@@ -8,6 +8,7 @@ import { projectColor } from "@/lib/ui-format";
 import type { Theme } from "@/lib/theme";
 import { Appearance } from "./Appearance";
 import { Version, type VersionInfo } from "./Version";
+import { useI18n } from "./I18n";
 
 const ICONS = {
   "/": Sun,
@@ -28,9 +29,10 @@ const CONTEXT = ["/projects", "/people", "/graph", "/timeline"] as const;
 /** Phones and tablets: Projects / People / Graph / Timeline as a segmented control on those pages. */
 export function ContextSwitcher({ labels }: { labels: Record<(typeof CONTEXT)[number], string> }) {
   const path = usePathname();
+  const { t } = useI18n();
   if (!CONTEXT.some((c) => path.startsWith(c))) return null;
   return (
-    <nav aria-label="Context" className="mb-5 flex rounded-md bg-ink/[0.06] p-0.5 lg:hidden">
+    <nav aria-label={t("navContext")} className="mb-5 flex rounded-md bg-ink/[0.06] p-0.5 lg:hidden">
       {CONTEXT.map((href) => {
         const active = path.startsWith(href);
         return (
@@ -74,6 +76,7 @@ export function Nav({
   searchLabel: string;
 }) {
   const path = usePathname();
+  const { t } = useI18n();
   const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const items = groups.flatMap((g) => g.items);
   // On phones the Projects tab stands for the whole Context group (ContextSwitcher moves between them).
@@ -159,7 +162,7 @@ export function Nav({
 
       {/* A floating glass tab bar, as in iOS 26. */}
       <nav
-        aria-label="Main"
+        aria-label={t("navMain")}
         className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-lg lg:hidden"
       >
         <ul className="glass grid grid-cols-5 rounded-full px-1">

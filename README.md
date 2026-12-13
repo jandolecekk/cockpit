@@ -32,16 +32,17 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **Today**:
   - the morning brief and today's meetings on a timeline,
   - **New from Claude**: tasks Claude created, waiting for you to keep, snooze, mark as already done or drop, with keyboard shortcuts,
-  - due today, up next (plan a task for today, tomorrow or by Friday with one key) and the last sync,
+  - due today, up next (plan a task for today, tomorrow or by Friday with one key) and the last sync, as one list or grouped by project,
   - waiting on, with a follow-up date (3 working days after you park a task, unless you set one).
 - **Tasks**: a kanban board with drag and drop, and a task drawer with the source and context of every task. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches.
 - **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page.
-- **Week**: a weekly review per project.
+- **Close the day**: in the evening, two minutes: what got done, move or drop what is left over, an optional line about the day.
+- **Week**: a weekly review per project, with the old tasks that never got a date to plan or drop.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
 - **Timeline**: every context item with its source.
 - **MCP server** with 19 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
-- **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync and the Friday weekly review. A click opens the cockpit.
+- **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review and, if you turn it on, an evening nudge to close the day. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
 - English and Czech UI.
 
@@ -192,6 +193,7 @@ To add both by hand, put this in `~/.claude/settings.json`:
 | Afternoon | `afternoonAt`: what is still due today | Today |
 | Sync missing | `syncCheckAt` on working days, when the morning `/sync` has not run | Today |
 | Weekly review | `weeklyReviewAt` on Fridays: done, added and open this week | Week |
+| Close the day | `closeDayAt` (off by default): done today and still due; skipped once the day is closed | Close the day |
 
 Tasks you add yourself never notify. Nothing shows in the quiet hours; event notifications held there come when they end. A scheduled one still comes up to 3 hours late when the Mac was asleep, otherwise it is skipped for that day.
 
@@ -213,21 +215,23 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 | `timezone` | system timezone | Used for "today", the calendar and the brief |
 | `backups` | `14` | Daily database backups to keep in `data/backups/`; `0` turns them off |
 | `syncTools` | `[]` | Extra tools for the headless `/sync` and `/backfill` runs, e.g. `"mcp__claude_ai_Granola__list_meetings"` |
+| `closeDayFrom` | `"16:00"` | From this time Today offers "Close the day"; `null` never offers it (the command palette always has it) |
 | `notifications.enabled` | `false` | macOS notifications; `npm run notify:install` turns them on (see [Notifications](#notifications)) |
 | `notifications.newTasks` | `true` | Tasks Claude added or closed, and the "sync done" summary |
 | `notifications.morningAt` / `afternoonAt` | `"08:30"` / `"16:00"` | Morning summary with follow-ups, afternoon reminder; `null` turns one off |
 | `notifications.dueChanges` | `true` | Claude's tasks that became due today after the morning summary |
 | `notifications.syncCheckAt` | `"10:00"` | Working days: warns when the morning `/sync` has not run |
 | `notifications.weeklyReviewAt` | `"15:00"` | Fridays: the week in numbers |
+| `notifications.closeDayAt` | `null` (off) | Evening nudge to close the day, e.g. `"17:30"`; keep it before the quiet hours |
 | `notifications.quietHours` | `["20:00", "07:00"]` | Nothing shows in between; `null` for none |
-| `notifications.weekends` | `false` | Scheduled summaries on weekends too |
+| `notifications.weekends` | `false` | Scheduled summaries on weekends too; with it off, "Tomorrow" in Close the day moves a Friday task to Monday |
 | `notifications.url` | `"http://localhost:3333"` | What a click opens |
 | `updateCheck` | `true` | Once a day, look up the latest release on GitHub and show "x.y.z available" next to the version (see [Update](#update)) |
 | `allowedHosts` | `[]` | Host names the app answers besides `localhost`, `127.0.0.1` and `[::1]` (see [Privacy](#privacy)) |
 | `guard.block` / `guard.allow` | `[]` | Extra terms the git guard blocks, and texts it lets through (see [Before you commit / push](#before-you-commit--push)) |
 
 Environment variables:
-- `COCKPIT_DB` and `COCKPIT_CONFIG` point to another database or config file.
+- `COCKPIT_DB` and `COCKPIT_CONFIG` point to another database or config file. The git guard reads them in addition to the clone's own, never instead.
 - `CLAUDE_BIN` points to another `claude` binary.
 - `COCKPIT_MAX_CLOSES` changes how many tasks Claude may close per session.
 - `COCKPIT_ACTOR=sync` makes the MCP server sign its changes in a task's history as "sync" instead of "Claude"; `scripts/run_sync.sh` and `scripts/run_backfill.sh` set it. So history lines say "by sync" only for those headless runners; a `/sync` you run in a session or as a Claude desktop scheduled task, like any other change Claude makes, says "by Claude".
@@ -237,7 +241,7 @@ Environment variables:
 | Command | What it does |
 |---|---|
 | `npm run setup` | Guided install, safe to re-run |
-| `npm run doctor` | Checks config, database, backups, MCP, hook, app, notifications and git guard |
+| `npm run doctor` | Checks config, database, backups, MCP, hook, app, notifications and git guard (on, which databases it reads, whether it requires one) |
 | `npm run backup` | Saves today's database backup now and lists the backups |
 | `npm run guard` | Scans every tracked file for names, home paths, e-mails and secrets |
 | `npm run demo` | Sample data on http://localhost:3335 |
@@ -320,15 +324,27 @@ Issues and pull requests are welcome.
 
 ### Before you commit / push
 
-Your cockpit knows the names of the people and projects you work with, and Claude edits this repo with that context at hand. The git guard keeps them out of public commits. `npm run setup` (step 6) turns it on for your clone with `git config core.hooksPath scripts/git-hooks`; `npm run doctor` shows whether it is on.
+Your cockpit knows the names of the people and projects you work with, and Claude edits this repo with that context at hand. The git guard keeps them out of public commits. `npm run setup` (step 6) turns it on for your clone with `git config core.hooksPath scripts/git-hooks` and `git config cockpit.requireDatabase true`; `npm run doctor` shows whether it is on.
 
 On every commit and push it checks added lines, file names and commit messages, and blocks:
-- full names of people and project names from your `data/cockpit.db`, folders in `exclude` and terms in `guard.block` (read at run time, never stored in the repo);
+- full names of people and project names from your `data/cockpit.db`, folders in `exclude` and terms in `guard.block` (read at run time, never stored in the repo). A project you renamed in the app stays blocked under its former names too;
 - home paths such as `/Users/<name>`, e-mail addresses other than noreply or example ones, and secrets (API keys, tokens, private keys);
 - files that hold your own data, whatever their content: anything under `data/`, `private/` or `logs/`, database files (`*.db`, `*.sqlite`), `cockpit.config.json` and `CLAUDE.local.md`;
 - an author or committer e-mail that is not a noreply address. Set yours with `git config user.email <id>+<user>@users.noreply.github.com`.
 
 Single first names are not checked, so made-up examples like Anna or Ben are fine.
+
+**Where the names come from.** The guard reads every database and config it finds and adds them up: `data/cockpit.db` and `cockpit.config.json` in the clone, the main checkout's in a git worktree, and the files `COCKPIT_DB` and `COCKPIT_CONFIG` name. The environment variables add a source; they never replace the others, so pointing one at an empty database cannot hide your real names. A linked worktree (`git worktree add`, or a Claude Code session that works in one) has no `data/` and no `cockpit.config.json`, because both are git-ignored: a commit from there is checked against the main checkout's names with nothing to set up. `npm run doctor` lists what the guard reads from where you run it.
+
+Not every file found is trusted the same:
+- a database or config that git tracks is never read (a branch you check out could carry its own); the guard says so, and such a file should not be in the repository at all;
+- a worktree's own database and config are read for names to block, but the database does not count as your cockpit database, and `guard.allow` is taken only from the main checkout's config and from `COCKPIT_CONFIG`.
+
+**No database, no check.** A file without cockpit's tables (created but never set up) counts as no database, and so does a database that only a worktree has; tables without any rows are a fresh install and fine. When the guard finds no usable database, it cannot check names and projects (home paths, e-mails, secrets and private files still are):
+- with `git config cockpit.requireDatabase true`, which `npm run setup` sets together with the guard, the commit or push is refused. Turn it off with `git config --unset cockpit.requireDatabase` if you have no cockpit data in this clone;
+- without it (a clone that never ran setup; CI), the commit or push goes through with a warning that names and projects were **not** checked.
+
+A database that cannot be read at all (corrupt, not SQLite) always blocks. A `cockpit.config.json` that is not valid JSON refuses the commit or push too, because its `exclude` and `guard.block` would not be checked; `npm run guard` reports it and goes on.
 
 - **False positive:** add the exact text to [`scripts/git-hooks/allowlist.txt`](scripts/git-hooks/allowlist.txt) if it is generic, or to `guard.allow` in `cockpit.config.json` if it is personal.
 - **Extra terms** (a company or client name): add them to `guard.block` in `cockpit.config.json`.

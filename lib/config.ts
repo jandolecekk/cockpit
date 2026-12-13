@@ -18,6 +18,8 @@ export type CockpitConfig = {
   notifications?: Partial<NotifyConfig>;
   /** Once a day, ask GitHub whether a newer release exists and say so in the sidebar (lib/release-check.ts). Default on. */
   updateCheck?: boolean;
+  /** From this time (HH:MM) Today offers "Close the day" (lib/day-close.ts). Default "16:00"; null never offers it. */
+  closeDayFrom?: string | null;
   /** Host names the app answers besides localhost, 127.0.0.1 and [::1] (proxy.ts, lib/host-check.ts). */
   allowedHosts?: string[];
 };
@@ -37,6 +39,8 @@ export type NotifyConfig = {
   syncCheckAt: string | null;
   /** Fridays: the week in numbers, opens the weekly review. */
   weeklyReviewAt: string | null;
+  /** Evening nudge to close the day, skipped once the day is closed. Off (null) by default. */
+  closeDayAt: string | null;
   /** Nothing is shown between these times ([from, to]); held notifications come after. */
   quietHours: [string, string] | null;
   /** Scheduled summaries on Saturday and Sunday too. */
@@ -53,6 +57,7 @@ export const NOTIFY_DEFAULTS: NotifyConfig = {
   afternoonAt: "16:00",
   syncCheckAt: "10:00",
   weeklyReviewAt: "15:00",
+  closeDayAt: null,
   quietHours: ["20:00", "07:00"],
   weekends: false,
   url: "http://localhost:3333",
