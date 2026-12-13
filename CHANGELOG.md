@@ -8,6 +8,7 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 **New**
 - "Create a task ..." in a Claude Code session: Claude fills in what the conversation makes clear, says what it filled, and asks one short question only when the due date or the project is unclear (today / tomorrow / by Friday / no date; an active project / none). `/sync`, `/backfill` and scheduled runs never ask and leave unproven fields blank.
 - The MCP server tells Claude how to use the cockpit (MCP `instructions`: read before writing, no duplicates, close only with evidence, never delete) and marks every tool with a title and MCP annotations (read-only, destructive, idempotent), so clients that honour them can ask for fewer permissions. The server reports the cockpit's version.
+- Waiting-on follow-ups: when a waiting task's follow-up date comes, Today and Tasks show "Follow up" with three quick actions, also on keys: Got a reply (R, back to todo for today), Nudge again (N, next follow-up in 3 working days) and Give up (G, dropped). Each is noted on the task.
 
 ## 0.3.0 — 2026-12-07
 
