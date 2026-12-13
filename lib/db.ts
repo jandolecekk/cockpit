@@ -2194,13 +2194,19 @@ export function searchAll(q: string, limit = 20): SearchHit[] {
     for (const e of found.entities as Entity[])
       hits.push({ type: e.kind, id: `e${e.id}`, title: e.name, subtitle: e.notes || undefined, href: `/people/${e.id}` });
     // Timeline items come last and open the timeline on the same search; the snippet is plain text.
-    for (const c of found.context as (ContextItem & { snippet: string | null })[])
+    // Several items with one title (a session per day on the same thing) are one line: they all open the same search.
+    const seenTitles = new Set<string>();
+    for (const c of found.context as (ContextItem & { snippet: string | null })[]) {
+      if (seenTitles.has(c.title.toLowerCase())) continue;
+      seenTitles.add(c.title.toLowerCase());
       hits.push({ type: "context", id: `c${c.id}`, title: c.title, subtitle: (c.snippet || "").replace(/\s+/g, " ").trim().slice(0, 160) || undefined, href: `/timeline?q=${encodeURIComponent(cleanQuery(q))}` });
-    // Titles that start with what was typed first, then by kind; within a kind the ranking of the index stays (the sort is stable).
+    }
+    // Timeline items last; before them, titles that start with what was typed first, then by kind; within a kind the ranking of the index stays (the sort is stable).
     const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const starts = (h: SearchHit) => Number(!fold(h.title).startsWith(fold(needle)));
     const order = { project: 0, person: 1, topic: 2, task: 3, context: 4 };
-    return hits.sort((a, b) => starts(a) - starts(b) || order[a.type] - order[b.type]).slice(0, limit);
+    const last = (h: SearchHit) => Number(h.type === "context"); // timeline items never push a task or a project down
+    return hits.sort((a, b) => last(a) - last(b) || starts(a) - starts(b) || order[a.type] - order[b.type]).slice(0, limit);
   }
   for (const t of listTasks({ limit: 300 })) {
     if (match(t.title) || match(t.notes) || match(t.waiting_on))

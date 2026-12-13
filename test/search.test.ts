@@ -188,12 +188,15 @@ test("palette hits keep their shape; timeline hits carry a plain-text snippet", 
   assert.match(db.searchAll("bold script").find((h) => h.type === "context")!.subtitle!, /<b>bold<\/b> & <script>/);
   assert.equal(db.searchAll("a/b ?&=#").length, 0);
   assert.equal(db.searchAll("crème brûlée")[0].href, `/timeline?q=${encodeURIComponent("crème brûlée")}`);
-  // A title that starts with what was typed leads; after those come tasks, then the timeline.
+  // Timeline items come after everything else, even one whose title starts with what was typed.
   assert.deepEqual(hits.map((h) => [h.type, h.title]), [
-    ["context", "Schůzka o cenách"],
     ["task", "Send the budget"],
+    ["context", "Schůzka o cenách"],
     ["context", "Weekly notes"],
   ]);
+  // Items with one title are one line.
+  db.pushContext({ kind: "session", title: "Weekly notes", body: "Another schuzka", source_ref: "weekly-notes-again" });
+  assert.equal(db.searchAll("schuzka").filter((h) => h.title === "Weekly notes").length, 1);
 });
 
 test("ranking: a match in the title beats one in the body, and the newer of two equals comes first", () => {
