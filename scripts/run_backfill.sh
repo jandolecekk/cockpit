@@ -14,11 +14,13 @@ fi
 trap 'rmdir "$LOCK"' EXIT
 DAYS="${1:-30}"
 CLAUDE_BIN="${CLAUDE_BIN:-$(command -v claude || echo "$HOME/.local/bin/claude")}"
-# Extra tools from cockpit.config.json ("syncTools"), one per line.
-EXTRA_TOOLS=(${(f)"$(node --no-warnings -e "
+# Connector tools this run may call, one per line: the known calendar, meeting-notes and chat
+# connectors of every source that is not switched off ("sources" in cockpit.config.json), plus the
+# user's own ("syncTools"). See lib/sources.ts and the README, "Sources".
+SOURCE_TOOLS=(${(f)"$(node --no-warnings -e "
   process.env.COCKPIT_HOME = process.cwd();
-  const { getConfig } = await import('./lib/config.ts');
-  console.log(getConfig().syncTools.join('\\n'));
+  const { headlessTools, BACKFILL_SOURCES } = await import('./lib/sources.ts');
+  console.log(headlessTools({ only: BACKFILL_SOURCES }).join('\\n'));
 " 2>/dev/null)"})
 NODE="$(command -v node)"
 UNTIL="${2:-$("$NODE" --no-warnings -e "
@@ -46,9 +48,7 @@ echo "$windows" | while read -r since until; do
     --allowedTools \
       "Bash(node --no-warnings scripts/collect.ts:*)" Read ToolSearch \
       mcp__cockpit \
-      mcp__claude_ai_Fyxer__search_meetings mcp__claude_ai_Fyxer__get_meeting \
-      mcp__claude_ai_Meetings__list_meetings mcp__claude_ai_Meetings__get_meeting \
-      "${EXTRA_TOOLS[@]}" \
+      "${SOURCE_TOOLS[@]}" \
     < /dev/null >> "$log" 2>&1
   echo "exit $? $(date +%H:%M)" | tee -a "$log"
   tail -2 "$log" | head -1

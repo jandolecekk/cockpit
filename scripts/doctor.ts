@@ -34,6 +34,25 @@ fs.existsSync(configFile) ? pass(`config: ${cfg.userName}, ${cfg.language}, ${cf
 const root = expandHome(cfg.projectsRoot);
 fs.existsSync(root) ? pass(`projects root ${tilde(root)}`) : fail(`projects root ${tilde(root)} does not exist`, "create it or change projectsRoot in cockpit.config.json");
 
+// Sources: what /sync reads the calendar, meeting notes and chat with (lib/sources.ts). Whether a
+// tool is connected is known only inside a Claude session, so this shows the settings and checks their shape.
+{
+  const { describeSources, SOURCE_KEYS, headlessTools } = await import("../lib/sources.ts");
+  const raw: unknown = cfg.sources;
+  const bad =
+    raw === undefined
+      ? []
+      : !raw || typeof raw !== "object" || Array.isArray(raw)
+        ? ["sources"]
+        : Object.entries(raw as Record<string, unknown>)
+            .filter(([k, v]) => !(SOURCE_KEYS as readonly string[]).includes(k) || !(v === false || typeof v === "string"))
+            .map(([k]) => `sources.${k}`);
+  if (bad.length) note(`config: ${bad.join(", ")} not understood and ignored`, 'use "sources": { "calendar": "<tool name>" | false, "meetings": …, "chat": … } (README, Sources)');
+  if (!Array.isArray(cfg.syncTools)) note('config: "syncTools" is not a list and is ignored', 'use "syncTools": ["mcp__<server>__<tool>", …]');
+  pass(`sources: ${describeSources().join(", ")}`);
+  pass(`headless sync may call ${headlessTools().length} connector tool(s)${Array.isArray(cfg.syncTools) && cfg.syncTools.length ? `, ${cfg.syncTools.length} of them from "syncTools"` : ""}`);
+}
+
 const db = await import("../lib/db.ts");
 if (fs.existsSync(db.dbPath())) {
   const projects = db.listProjects().length;

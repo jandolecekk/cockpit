@@ -2,7 +2,7 @@
 // the git guard that keeps personal data out of commits and macOS notifications.
 //   npm run setup                 asks before every step
 //   npm run setup -- --yes        accepts the defaults (still never overwrites an existing config)
-// Flags: --name <n> --lang en|cs --root <dir> --exclude <folder,folder> --no-seed --no-mcp --no-hook --no-app --no-guard --no-notify --protect-main
+// Flags: --name <n> --lang en|cs --root <dir> --exclude <folder,folder> --calendar <tool|off> --meetings <tool|off> --chat <tool|off> --no-seed --no-mcp --no-hook --no-app --no-guard --no-notify --protect-main
 // Every step is safe to re-run: it skips what is already in place.
 import fs from "node:fs";
 import os from "node:os";
@@ -81,7 +81,14 @@ if (fs.existsSync(configFile)) {
   console.log(dim("    One folder per project in this root; Claude Code sessions there are mapped to projects."));
   const projectsRoot = opt("root") ?? (await ask("Projects root:", guessRoot ?? "~/projects"));
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const config = { userName, language: language === "cs" ? "cs" : "en", projectsRoot, exclude: (opt("exclude") ?? "").split(",").map((x) => x.trim()).filter(Boolean), timezone, syncTools: [] as string[] };
+  // Sources: which tool /sync reads the calendar, meeting notes and chat with. A name is a hint,
+  // "off" switches the source off, nothing = whatever fitting tool is connected in Claude.
+  const sources: Record<string, string | false> = {};
+  for (const key of ["calendar", "meetings", "chat"]) {
+    const v = opt(key)?.trim();
+    if (v) sources[key] = /^(off|false|none|no)$/i.test(v) ? false : v;
+  }
+  const config = { userName, language: language === "cs" ? "cs" : "en", projectsRoot, exclude: (opt("exclude") ?? "").split(",").map((x) => x.trim()).filter(Boolean), timezone, sources, syncTools: [] as string[] };
   fs.writeFileSync(configFile, JSON.stringify(config, null, 2) + "\n");
   ok(`written (timezone ${timezone}; add folders to "exclude" to keep them out)`);
 }
@@ -206,6 +213,8 @@ ${bold("Done.")} Next:
      For history: ${bold("/backfill")} or ${bold("scripts/run_backfill.sh 30")} (last 30 days).
   3. Every morning: in the Claude desktop app, Scheduled → New task, folder ${tilde(REPO)},
      prompt "/sync", weekdays 7:00. Or run ${bold("scripts/run_sync.sh")} from cron/launchd.
-  4. Connect calendar, meetings and Slack in Claude (Settings → Connectors) so /sync can read them.
+  4. Connect your calendar, meeting-notes and chat tools in Claude (Settings → Connectors) so /sync
+     can read them. Any tool works; "sources" in cockpit.config.json names the one to use or turns
+     a source off (README, Sources).
   Check everything any time with ${bold("npm run doctor")}.
 `);

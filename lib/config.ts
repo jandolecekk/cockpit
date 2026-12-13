@@ -8,7 +8,13 @@ export type CockpitConfig = {
   exclude: string[];
   timezone: string;
   language: string;
-  /** Extra tools the headless /sync and /backfill runs may use (e.g. another meeting connector). */
+  /**
+   * Which tool /sync and /backfill read each outside source with (lib/sources.ts): a free-text hint
+   * such as the tool's or MCP server's name, or false to never read that source. A source left out
+   * uses whatever fitting tool the session has.
+   */
+  sources?: { calendar?: string | false; meetings?: string | false; chat?: string | false };
+  /** Extra tools the headless /sync and /backfill runs may use: the tool names of any connector they do not know. */
   syncTools: string[];
   /** Daily database backups to keep in data/backups (0 turns them off). */
   backups: number;
