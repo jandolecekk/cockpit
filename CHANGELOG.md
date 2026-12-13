@@ -3,7 +3,7 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
-## Unreleased
+## 0.4.0 — 2026-12-13
 
 **New**
 - "Create a task ..." in a Claude Code session: Claude fills in what the conversation makes clear, says what it filled, and asks one short question only when the due date or the project is unclear (today / tomorrow / by Friday / no date; an active project / none). `/sync`, `/backfill` and scheduled runs never ask and leave unproven fields blank.
@@ -29,6 +29,8 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 **Fixed**
 - Triage buttons no longer run out of the card on a phone; several controls were too small to tap.
 - Keys typed right after ⌘K are no longer lost; search results show dates in the app's format.
+- "g" then a letter (go to a page) and the single-letter row shortcuts no longer both fire on one key press.
+- The git guard lets a rebased branch through: it checks only the commits the remote does not have yet.
 
 ## 0.3.0 — 2026-12-07
 
