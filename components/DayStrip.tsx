@@ -123,7 +123,7 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
                   title={`${fmt(s)}–${fmt(end)} ${e.title}${e.attendees ? `\n${e.attendees}` : ""}`}
                   className={clsx(
                     "relative flex size-full cursor-pointer items-center overflow-hidden rounded-md text-left",
-                    live ? "bg-accent-fill text-accent-ink" : past ? "bg-panel-3/70 text-ink-3" : "bg-accent-soft text-ink",
+                    live ? "bg-accent-fill text-accent-ink" : past ? "bg-panel-3/50 text-ink-3" : "bg-accent-soft text-ink",
                     shown && "ring-2 ring-accent/70",
                   )}
                 >

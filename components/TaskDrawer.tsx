@@ -154,7 +154,8 @@ function DueField({ due, onChange }: { due: string | null; onChange: (due: strin
           </button>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 pl-2">
+      {/* On a phone the shortcuts start under the label, so the three fit one line. */}
+      <div className="flex flex-wrap items-center gap-1.5 pl-2 max-sm:-ml-[104px] max-sm:pl-0">
         {quick.map(([d, label]) => (
           <button
             key={d}
@@ -389,7 +390,7 @@ export function TaskDrawer() {
             onClick={() => open(null)}
             aria-label={t("close")}
             title={`${t("close")} (Esc)`}
-            className="ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-ink/[0.06] text-ink-2 transition-colors hover:bg-ink/[0.1] hover:text-ink"
+            className="ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-ink/[0.06] text-ink-2 transition-colors hover:bg-ink/[0.1] hover:text-ink pointer-coarse:size-9"
           >
             <X className="size-3.5" />
           </button>

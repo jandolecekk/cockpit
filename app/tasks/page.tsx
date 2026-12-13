@@ -70,7 +70,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   // Capsule filter: the chosen one filled with the accent.
   const tag = (active: boolean) =>
     clsx(
-      "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors",
+      "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors pointer-coarse:h-9",
       active ? "bg-accent-fill text-accent-ink" : "bg-panel-2 text-ink-2 hover:bg-panel-3 hover:text-ink",
     );
 
@@ -162,7 +162,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             <section>
               <header className="flex min-h-8 items-baseline gap-2 pb-1">
                 <SectionTitle count={done.length}>{t("recentlyDone")}</SectionTitle>
-                <Link href={href({ done: showDone ? undefined : "1" })} className="ml-auto text-[13px] text-accent hover:underline">
+                <Link href={href({ done: showDone ? undefined : "1" })} className="ml-auto text-[13px] text-accent hover:underline pointer-coarse:py-2.5">
                   {showDone ? t("hideDone") : t("showDone")}
                 </Link>
               </header>
