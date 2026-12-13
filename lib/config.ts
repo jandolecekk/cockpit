@@ -115,7 +115,7 @@ export function configPath(): string {
 /** How often a long-running process looks at the config file's modification time. */
 const CONFIG_RECHECK_MS = 1000;
 
-type Cached = { config: CockpitConfig; file: string; stamp: string; checkedAt: number };
+type Cached = { config: CockpitConfig; file: string; stamp: string; checkedAt: number; /** The stamp of the broken file already reported. */ reported?: string };
 /**
  * One cache per process, not per copy of this module: Next.js bundles the pages, the server
  * actions and proxy.ts separately, and a save must be seen by all of them at once.
@@ -132,35 +132,79 @@ function fileStamp(file: string): string {
   }
 }
 
-/** Read cockpit.config.json again on the next getConfig() (after this process wrote it). */
+type FileRead = { state: "ok"; json: Partial<CockpitConfig> } | { state: "missing" } | { state: "broken"; why: string };
+
+/** A config file's JSON object. "broken": it is there, but cannot be read or is not a JSON object. */
+function readConfig(file: string): FileRead {
+  let text: string;
+  try {
+    text = fs.readFileSync(/* turbopackIgnore: true */ file, "utf8");
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    return code === "ENOENT" ? { state: "missing" } : { state: "broken", why: `cannot be read (${code ?? "error"})` };
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return { state: "ok", json: parsed as Partial<CockpitConfig> };
+    return { state: "broken", why: "is not a JSON object" };
+  } catch {
+    return { state: "broken", why: text.trim() ? "is not valid JSON" : "is empty" };
+  }
+}
+
+/**
+ * Read cockpit.config.json again on the next getConfig() (after this process wrote it, or on a
+ * long-running process's own schedule). The config read last stays as the fallback for a file
+ * that turns out broken.
+ */
 export function reloadConfig() {
-  store.__cockpitConfig = null;
+  const cached = store.__cockpitConfig;
+  if (cached) {
+    cached.checkedAt = 0;
+    cached.stamp = "reload";
+  }
 }
 
 /**
  * The config with its defaults. Cached, and read again when the file changed on disk (looked at
  * once a second at most), so the app, the MCP servers and the notifier pick up a change made on
  * the Settings page or by hand without a restart.
+ *
+ * Defaults apply only where there is no file. A file that is there but broken (a hand edit in
+ * progress, a half-written file) never resets a running process: it keeps the last good config,
+ * so `exclude`, `allowedHosts`, the language and the timezone stay as they were, and says so on
+ * stderr once per broken version of the file. When the very first read is of a broken file there
+ * is no last good config: the backup the Settings page keeps (cockpit.config.json.bak, the content
+ * before the last save) stands in, so the exclude list stays closed; without one the defaults are
+ * used and the stderr line says that the exclude list is not applied.
  */
 export function getConfig(): CockpitConfig {
   const file = configPath();
   const now = Date.now();
-  const cached = store.__cockpitConfig;
-  if (cached && cached.file === file) {
+  const cached = store.__cockpitConfig?.file === file ? store.__cockpitConfig : null;
+  if (cached) {
     if (now - cached.checkedAt < CONFIG_RECHECK_MS) return cached.config;
     cached.checkedAt = now;
     if (fileStamp(file) === cached.stamp) return cached.config;
   }
   const stamp = fileStamp(file);
-  let fromFile: Partial<CockpitConfig> = {};
-  try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ file, "utf8"));
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) fromFile = parsed as Partial<CockpitConfig>;
-  } catch {
-    // no config yet, or not readable as JSON: defaults
+  const read = readConfig(file);
+  if (read.state !== "broken") {
+    const config = { ...CONFIG_DEFAULTS, ...(read.state === "ok" ? read.json : {}) };
+    store.__cockpitConfig = { config, file, stamp, checkedAt: now };
+    return config;
   }
-  const config = { ...CONFIG_DEFAULTS, ...fromFile };
-  store.__cockpitConfig = { config, file, stamp, checkedAt: now };
+  const where = `cockpit: ${path.basename(file)} ${read.why}`;
+  if (cached) {
+    if (cached.reported !== stamp) console.error(`${where}; keeping the last good config until it is fixed`);
+    cached.stamp = cached.reported = stamp;
+    return cached.config;
+  }
+  const backup = readConfig(`${file}.bak`);
+  if (backup.state === "ok") console.error(`${where}; using its backup (${path.basename(file)}.bak) until it is fixed`);
+  else console.error(`${where}; using the defaults until it is fixed: the "exclude" list and "allowedHosts" are NOT applied`);
+  const config = { ...CONFIG_DEFAULTS, ...(backup.state === "ok" ? backup.json : {}) };
+  store.__cockpitConfig = { config, file, stamp, checkedAt: now, reported: stamp };
   return config;
 }
 

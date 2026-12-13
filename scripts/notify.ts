@@ -21,10 +21,16 @@ const flag = (name: string) => args.includes(`--${name}`);
 const { notifyConfig, configPath, reloadConfig } = await import("../lib/config.ts");
 
 if (flag("enable") || flag("disable")) {
+  // The Settings page's writer: only this key changes, the write is atomic (never a half-written
+  // or empty file for a running process to read), and a file that is not valid JSON is left alone.
+  const { saveSettings } = await import("../lib/settings.ts");
   const file = configPath();
-  const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
-  config.notifications = { ...(config.notifications ?? {}), enabled: flag("enable") };
-  fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
+  const r = saveSettings({ set: { "notifications.enabled": flag("enable") }, unset: [] }, file);
+  if (!r.ok) {
+    const why = { badFile: "is not valid JSON; fix it by hand first", readOnly: "is read-only", writeFailed: "could not be written" }[r.error];
+    console.error(`${path.basename(file)} ${why}. Nothing changed.`);
+    process.exit(1);
+  }
   console.log(`notifications ${flag("enable") ? "on" : "off"} in ${path.basename(file)}`);
   process.exit(0);
 }
