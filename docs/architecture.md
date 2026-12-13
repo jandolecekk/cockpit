@@ -36,6 +36,7 @@ Three parts, one repo, one database:
 |---|---|---|
 | `projects` | slug, name, status, summary, left_off, next_step, folder, color, former_names, updated_at | "where I left off" = the most useful field. status: `active`, `paused`, `personal`, `done` (= archived). `color` = a palette name, assigned on creation so live projects stay distinct; editable in the UI and over MCP. `former_names` = a JSON array of the names the project had before the user renamed it in the app (not written by `/sync` or MCP), so the git guard keeps blocking them |
 | `tasks` | id, title, project, status, due, priority, source, source_ref, created_by | status: `todo → doing → waiting → done` (+ `dropped`), `reviewed = 0` = new from Claude, not seen yet |
+| `task_events` | id, task_id, ts, actor, kind, old_value, new_value | a task's history, append-only. Written in the same transaction as the change, in one place (`createTask` / `updateTask` in `lib/db.ts`), so the app and the MCP server cannot forget it. actor: `me` (the app), `claude` (MCP), `sync` (MCP with `COCKPIT_ACTOR=sync`, set by the headless runners). kind: `created`, `status`, `due`, `project`, `priority`, `waiting_on`, `title`, `note`, `triage` (kept / dropped / done / planned / opened), `follow_up` (reply / nudge / giveup). Tasks from before 0.5.0 get one `created` event from `created_at` / `created_by` on the first open |
 | `context_items` | id, ts, project, kind, title, body, source_ref | kind: session, meeting, slack, email, decision, note. This is the timeline / context graph |
 | `people` + `item_people` | name, role, notes | who's connected to what |
 | `briefs` | date, markdown | the morning brief, kept for history |
@@ -46,7 +47,7 @@ Every record carries `source_ref` (session id, meeting id, Slack link). No sourc
 
 ## MCP tools
 
-`get_today` · `list_tasks` · `create_task` · `update_task` · `list_projects` · `get_project` · `upsert_project` · `push_context` · `tag_context` · `list_entities` · `get_entity` · `upsert_entity` · `merge_entities` · `search_context` · `set_events` · `write_brief` · `get_last_sync` · `record_sync`
+`get_today` · `list_tasks` · `create_task` · `update_task` · `get_task_history` · `list_projects` · `get_project` · `upsert_project` · `push_context` · `tag_context` · `list_entities` · `get_entity` · `upsert_entity` · `merge_entities` · `search_context` · `set_events` · `write_brief` · `get_last_sync` · `record_sync`
 
 How Claude should use them lives in the server, not only in the skills, so every session gets it:
 

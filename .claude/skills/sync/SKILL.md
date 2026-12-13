@@ -11,7 +11,7 @@ Read `cockpit.config.json` first: `userName`, `language` (write task titles, con
 
 ## 0. Tools
 
-Load with ToolSearch in one call: the cockpit tools (`get_last_sync`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `set_events`, `write_brief`, `record_sync`), the calendar `list_events`, the meeting tools of every connected notetaker (e.g. Claude Meetings `list_meetings` / `get_meeting`, Fyxer `search_meetings` / `get_meeting`, or any other meeting connector), and Slack search. If a connector is missing or fails, skip it, carry on, and name it in the sync summary.
+Load with ToolSearch in one call: the cockpit tools (`get_last_sync`, `list_tasks`, `create_task`, `update_task`, `get_task_history`, `list_projects`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `set_events`, `write_brief`, `record_sync`), the calendar `list_events`, the meeting tools of every connected notetaker (e.g. Claude Meetings `list_meetings` / `get_meeting`, Fyxer `search_meetings` / `get_meeting`, or any other meeting connector), and Slack search. If a connector is missing or fails, skip it, carry on, and name it in the sync summary.
 
 ## 1. Window and local work
 
@@ -57,6 +57,7 @@ For each project in the collect digest (skip `exclude`; skip `scratch`/`home` se
 
 For every task you create in steps 3–5, and for the open tasks:
 - **Date.** Set `due` whenever the source gives one: an exact date, a weekday, or a relative deadline ("tomorrow", "by Friday", "do pátku", "do konce týdne", "next week" → Monday of next week, "end of the month" → its last working day). Resolve it against the date of the source, not today, and add the phrase to the notes (`due from "by Friday", <source>`). No date words in the source → no `due`; never guess one. When a source in the window gives a date to an open task that has none, or moves it, `update_task` with the new `due` and the same kind of note.
+- **Dropped last week?** Optional, once per run before creating tasks: `get_task_history` with `kind: "triage"`, `value: "dropped"` and `since` seven days ago lists the new tasks the user dropped at triage, each with its title, project and source. Use it as guidance only: when a candidate is the same kind of task from the same kind of source (e.g. housekeeping chores from sessions, or FYI messages from one channel), don't create it. It never overrides an explicit commitment or request in a source, and it is no reason to close or drop anything.
 - **Already done?** Before `create_task`, check the rest of the window (later prompts and replies, other sessions, commits, Slack) for proof that the work was finished. If it was, don't create the task; the session's context item already says what was done.
 - **Waiting on.** For each open task with `waiting_on`: if a message, meeting or session in the window shows that the person answered or delivered, `update_task` → `status: "todo"` and append a line to the notes (`[reply <date>] <name>: <one line> (<source ref>)`), keeping the existing notes. A waiting task with no `due` gets one: 3 working days after its last change (`updated_at`), or today if that has passed. That date is when the user follows up.
 
@@ -81,4 +82,5 @@ No filler, no greetings beyond the first word, no emoji.
 - Never ask about a task's due date or project, even though `create_task` answers with `missing`, `due_options` and `project_options`: that hint is for conversations with the user. Here, set `due` and `project` only when the sources prove them and leave them blank otherwise; the user fills them in during triage.
 - Personal topics (career, salary, health, private chats) never enter the cockpit, even if they appear in prompts.
 - Customer data stays as it is in the sources; this is the user's private local database.
+- Task history records who changed a task. Your changes read "by sync" only when this run was started by `scripts/run_sync.sh` or `scripts/run_backfill.sh` (they set `COCKPIT_ACTOR=sync`); in a session or a desktop scheduled task they read "by Claude". Nothing to do about it; don't describe it otherwise in the summary.
 - Re-running is safe: `push_context` with the same `source_ref` updates, `create_task` returns `duplicate: true` for the same task worded differently or one the user dropped, so don't retry it unless you are sure it differs (`allow_similar`). Still check before creating.

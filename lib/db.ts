@@ -47,6 +47,34 @@ export type Task = {
   done_at: string | null;
 };
 
+/** Who changed a task: the user in the app, Claude over MCP, or a headless sync run. */
+export type TaskActor = "me" | "claude" | "sync";
+export const TASK_ACTORS: TaskActor[] = ["me", "claude", "sync"];
+export type TaskEventKind =
+  | "created"
+  | "status"
+  | "due"
+  | "project"
+  | "priority"
+  | "waiting_on"
+  | "title"
+  | "note"
+  | "triage" // new_value: kept | dropped | done | planned, or no decision yet: opened (in the drawer) | seen (all marked seen at once)
+  | "follow_up"; // new_value: reply | nudge | giveup
+export const TASK_EVENT_KINDS: TaskEventKind[] = ["created", "status", "due", "project", "priority", "waiting_on", "title", "note", "triage", "follow_up"];
+/** One line of a task's history. Written with the change it records, never edited afterwards. */
+export type TaskEvent = {
+  id: number;
+  task_id: number;
+  ts: string;
+  actor: TaskActor;
+  kind: TaskEventKind;
+  old_value: string | null;
+  new_value: string | null;
+};
+/** Options for a task write: who makes it (default "me") and an explicit triage or follow-up event to record with it. */
+export type TaskWrite = { actor?: TaskActor; event?: { kind: "triage" | "follow_up"; value: string } };
+
 export type ContextItem = {
   id: number;
   ts: string;
@@ -215,6 +243,17 @@ CREATE TABLE IF NOT EXISTS sessions (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project, updated_at);
+CREATE TABLE IF NOT EXISTS task_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id INTEGER NOT NULL,
+  ts TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  old_value TEXT,
+  new_value TEXT
+);
+CREATE INDEX IF NOT EXISTS task_events_task ON task_events(task_id, id);
+CREATE INDEX IF NOT EXISTS task_events_ts ON task_events(ts);
 CREATE TABLE IF NOT EXISTS app_state (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -289,6 +328,25 @@ function migrate(db: DatabaseSync) {
   }
   migrateFormerNames(db);
   migrateProjectColors(db);
+  migrateTaskHistory(db);
+}
+
+/**
+ * Task history (0.5.0): every task has a "created" event. Tasks from before the history, and tasks
+ * written by a process still on older code, get one from created_at / created_by; nothing else
+ * of their past is reconstructed. Checked on every open; one statement, so two processes opening
+ * at once cannot both add it.
+ */
+function migrateTaskHistory(db: DatabaseSync) {
+  const missing = `NOT EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND e.kind = 'created')`;
+  if (!db.prepare(`SELECT 1 FROM tasks t WHERE ${missing} LIMIT 1`).get()) return;
+  tx(db, () => {
+    db.exec(
+      `INSERT INTO task_events (task_id, ts, actor, kind, old_value, new_value)
+       SELECT t.id, t.created_at, CASE WHEN t.created_by = 'me' THEN 'me' ELSE 'claude' END, 'created', NULL, NULL
+       FROM tasks t WHERE ${missing}`,
+    );
+  });
 }
 
 /**
@@ -642,6 +700,8 @@ export function createTask(t: {
   source_ref?: string;
   created_by?: string;
   allow_similar?: boolean;
+  /** Who writes it, for the history; default: created_by. */
+  actor?: TaskActor;
 }): { task: Task; duplicate: boolean; match?: string } {
   const db = getDb();
   ensureProject(t.project);
@@ -676,28 +736,73 @@ export function createTask(t: {
   const status: TaskStatus = t.status || (t.waiting_on ? "waiting" : "todo");
   // A parked task comes back: without a date, follow up in 3 working days.
   const due = t.due || (status === "waiting" ? followUpDate() : undefined);
-  const res = db
-    .prepare(
-      `INSERT INTO tasks (title, notes, project, status, priority, due, waiting_on, source, source_ref, created_by, reviewed, created_at, updated_at, done_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      t.title.trim(),
-      n(t.notes),
-      n(t.project),
-      status,
-      t.priority ?? 2,
-      n(due),
-      n(t.waiting_on),
-      n(t.source),
-      n(t.source_ref),
-      createdBy,
-      createdBy === "claude" ? 0 : 1,
-      ts,
-      ts,
-      status === "done" ? ts : null,
-    );
-  return { task: getTask(Number(res.lastInsertRowid))!, duplicate: false };
+  const id = tx(db, () => {
+    const res = db
+      .prepare(
+        `INSERT INTO tasks (title, notes, project, status, priority, due, waiting_on, source, source_ref, created_by, reviewed, created_at, updated_at, done_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        t.title.trim(),
+        n(t.notes),
+        n(t.project),
+        status,
+        t.priority ?? 2,
+        n(due),
+        n(t.waiting_on),
+        n(t.source),
+        n(t.source_ref),
+        createdBy,
+        createdBy === "claude" ? 0 : 1,
+        ts,
+        ts,
+        status === "done" ? ts : null,
+      );
+    const newId = Number(res.lastInsertRowid);
+    const actor = t.actor ?? (createdBy === "me" ? "me" : "claude");
+    addTaskEvents(db, newId, ts, actor, [{ kind: "created", old: null, new: status }]);
+    return newId;
+  });
+  return { task: getTask(id)!, duplicate: false };
+}
+
+type EventDraft = { kind: TaskEventKind; old: string | null; new: string | null };
+
+/** Append history lines for one change. Always called inside the transaction that makes the change. */
+function addTaskEvents(db: DatabaseSync, taskId: number, ts: string, actor: TaskActor, events: EventDraft[]) {
+  if (!events.length) return;
+  const ins = db.prepare(`INSERT INTO task_events (task_id, ts, actor, kind, old_value, new_value) VALUES (?, ?, ?, ?, ?, ?)`);
+  for (const e of events) ins.run(taskId, ts, actor, e.kind, e.old, e.new);
+}
+
+const NOTE_CHARS = 500;
+const str = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? null : String(v));
+
+/**
+ * The history lines of one update: one per field that really changed, plus what it meant.
+ * A new task (reviewed 0) that the user marks as seen was triaged: dropped, already done,
+ * planned (it got a date) or kept. A note keeps the text that was appended, not the whole notes.
+ */
+function taskEventsOf(current: Task, next: Task, opts: TaskWrite): EventDraft[] {
+  const out: EventDraft[] = [];
+  if (opts.event) out.push({ kind: opts.event.kind, old: null, new: opts.event.value });
+  else if ((opts.actor ?? "me") === "me" && current.reviewed === 0 && next.reviewed === 1) {
+    const how =
+      next.status === "dropped" ? "dropped" : next.status === "done" ? "done" : next.due && next.due !== current.due ? "planned" : "kept";
+    out.push({ kind: "triage", old: null, new: how });
+  }
+  for (const kind of ["status", "due", "project", "priority", "waiting_on", "title"] as const) {
+    const a = str(current[kind]);
+    const b = str(next[kind]);
+    if (a !== b) out.push({ kind, old: a, new: b });
+  }
+  const before = current.notes || "";
+  const after = next.notes || "";
+  if (before !== after) {
+    const added = after.startsWith(before) ? after.slice(before.length).trim() : "";
+    out.push({ kind: "note", old: null, new: added ? added.slice(0, NOTE_CHARS) : null });
+  }
+  return out;
 }
 
 /** Default follow-up for a waiting task: 3 working days from today. */
@@ -707,6 +812,7 @@ const followUpDate = () => addWorkdays(localDate(), FOLLOW_UP_WORKDAYS);
 export function updateTask(
   id: number,
   patch: Partial<Pick<Task, "title" | "notes" | "project" | "status" | "priority" | "due" | "waiting_on" | "reviewed">>,
+  opts: TaskWrite = {},
 ): Task | null {
   const db = getDb();
   return tx(db, () => {
@@ -733,8 +839,53 @@ export function updateTask(
       ...cols.map((c) => set[c]),
       id,
     );
-    return getTask(id);
+    const next = getTask(id)!;
+    addTaskEvents(db, id, next.updated_at, opts.actor ?? "me", taskEventsOf(current, next, opts));
+    return next;
   });
+}
+
+/**
+ * A task's history, newest first, optionally one kind only (filtered before the limit).
+ * Ordered by time, then id: the "created" line added later to a task from before the history
+ * carries the task's old created_at and so stays at the bottom.
+ */
+export function listTaskEvents(taskId: number, limit = 200, kind?: TaskEventKind): TaskEvent[] {
+  const n = Math.max(1, Math.min(limit, 500));
+  const db = getDb();
+  return plainAll(
+    kind
+      ? db.prepare(`SELECT * FROM task_events WHERE task_id = ? AND kind = ? ORDER BY ts DESC, id DESC LIMIT ?`).all(taskId, kind, n)
+      : db.prepare(`SELECT * FROM task_events WHERE task_id = ? ORDER BY ts DESC, id DESC LIMIT ?`).all(taskId, n),
+  );
+}
+
+/**
+ * "Keep all" in triage: every new task is marked as seen in one go. That is no decision about
+ * any single task, so each gets a "seen" line, not "kept" (the weekly triage stats would
+ * otherwise count a cleared inbox as so many kept tasks). Returns how many were marked.
+ */
+export function markAllSeen(opts: { actor?: TaskActor } = {}): number {
+  const db = getDb();
+  return tx(db, () => {
+    const fresh = listTasks({ newOnly: true });
+    for (const t of fresh) updateTask(t.id, { reviewed: 1 }, { ...opts, event: { kind: "triage", value: "seen" } });
+    return fresh.length;
+  });
+}
+
+export type TaskEventWithTask = TaskEvent & Pick<Task, "title" | "project" | "source" | "created_by" | "status">;
+
+/** History across tasks, newest first, each line with its task: e.g. what the user dropped last week. */
+export function listRecentTaskEvents(o: { since?: string; kind?: TaskEventKind; value?: string; limit?: number } = {}): TaskEventWithTask[] {
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (o.since) where.push("e.ts >= ?"), args.push(toIso(o.since) ?? o.since);
+  if (o.kind) where.push("e.kind = ?"), args.push(o.kind);
+  if (o.value) where.push("e.new_value = ?"), args.push(o.value);
+  const sql = `SELECT e.*, t.title, t.project, t.source, t.created_by, t.status FROM task_events e JOIN tasks t ON t.id = e.task_id
+    ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY e.ts DESC, e.id DESC LIMIT ?`;
+  return plainAll(getDb().prepare(sql).all(...args, Math.max(1, Math.min(o.limit ?? 100, 500))));
 }
 
 // ---------- context ----------
@@ -1395,7 +1546,7 @@ export function getTaskDetail(id: number) {
     const e = findEntity("person", task.waiting_on);
     if (e) people.set(e.id, { id: e.id, kind: e.kind, name: e.name });
   }
-  return { task, project, source, recent, entities: [...people.values()], tags };
+  return { task, project, source, recent, entities: [...people.values()], tags, history: listTaskEvents(id) };
 }
 
 export type SearchHit = {
@@ -1441,13 +1592,14 @@ export function searchAll(q: string, limit = 20): SearchHit[] {
 export function changeTask(
   id: number,
   change: (task: Task) => Parameters<typeof updateTask>[1] | null,
+  opts: TaskWrite = {},
 ): Task | null {
   const db = getDb();
   return tx(db, () => {
     const task = getTask(id);
     if (!task) return null;
     const patch = change(task);
-    return patch ? updateTask(id, patch) : task;
+    return patch ? updateTask(id, patch, opts) : task;
   });
 }
 

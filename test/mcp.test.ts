@@ -28,9 +28,9 @@ async function call(name: string, args: Record<string, unknown> = {}) {
   return { error: Boolean(r.isError), text, data };
 }
 
-test("lists all 18 tools", async () => {
+test("lists all 19 tools", async () => {
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 18);
+  assert.equal(tools.length, 19);
   for (const name of ["get_today", "create_task", "update_task", "push_context", "write_brief", "record_sync"]) {
     assert.ok(tools.some((t) => t.name === name), name);
   }
@@ -78,7 +78,7 @@ test("record_sync saves the day's database backup", async () => {
 
 // ---------- how Claude should use the server: instructions, annotations, the missing-details hint ----------
 
-const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_last_sync"];
+const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_last_sync", "get_task_history"];
 const DESTRUCTIVE = ["set_events", "tag_context", "merge_entities"]; // the only tools that delete rows
 const NOT_IDEMPOTENT = ["push_context", "record_sync"];
 
@@ -169,4 +169,20 @@ test("dedup is unchanged: reworded titles match, dropped tasks are never re-crea
   const back = await call("create_task", { title: "Order new demo laptops", project: "atlas" });
   assert.equal(back.data.duplicate, true);
   assert.match(back.data.match, /dropped/);
+});
+
+test("task history: writes over MCP are recorded as Claude's, and get_task_history reads them", async () => {
+  const { data } = await call("create_task", { title: "Draft the launch checklist", project: "website", created_by: "me" });
+  const id = data.task.id;
+  await call("update_task", { id, due: "2026-12-12" });
+  await call("update_task", { id, status: "done", evidence: "commit f00ba47", user_confirmed: true });
+  const one = await call("get_task_history", { id });
+  assert.equal(one.error, false);
+  assert.equal(one.data.task.title, "Draft the launch checklist");
+  assert.deepEqual(one.data.events.map((e: any) => e.kind).sort(), ["created", "due", "note", "status"]);
+  assert.ok(one.data.events.every((e: any) => e.actor === "claude"));
+  const dues = await call("get_task_history", { kind: "due", since: "2020-01-01" });
+  const row = dues.data.find((e: any) => e.task_id === id);
+  assert.deepEqual([row.new_value, row.title, row.created_by], ["2026-12-12", "Draft the launch checklist", "me"]);
+  assert.equal((await call("get_task_history", { id: 999999 })).error, true);
 });

@@ -8,7 +8,7 @@ import {
   getTask,
   getTaskDetail,
   listProjects,
-  listTasks,
+  markAllSeen,
   searchAll,
   updateTask,
   type Task,
@@ -76,7 +76,8 @@ export async function dropTask(fd: FormData) {
 }
 
 export async function keepAll() {
-  for (const task of listTasks({ newOnly: true })) updateTask(task.id, { reviewed: 1 });
+  // No decision about any single task: recorded as "seen", not "kept" (markAllSeen).
+  markAllSeen();
   refresh();
 }
 
@@ -100,7 +101,8 @@ export async function loadTaskDetail(id: number) {
   if (!d) return null;
   // Opening a task counts as having seen it.
   if (d.task.reviewed === 0) {
-    updateTask(id, { reviewed: 1 });
+    // "opened" is not a triage decision yet: what the user does next in the drawer is (lib/activity.ts).
+    updateTask(id, { reviewed: 1 }, { event: { kind: "triage", value: "opened" } });
     refresh();
   }
   return { ...d, projects: listProjects({ includeDone: true }).map((p) => ({ slug: p.slug, name: p.name })) };
@@ -149,7 +151,9 @@ export async function search(q: string) {
 export async function followUp(fd: FormData) {
   const action = String(fd.get("action")) as FollowUpAction;
   if (!FOLLOW_UP_ACTIONS.includes(action)) return;
-  changeTask(idOf(fd), (task) => (task.status === "waiting" ? followUpPatch(task, action, localDate()) : null));
+  changeTask(idOf(fd), (task) => (task.status === "waiting" ? followUpPatch(task, action, localDate()) : null), {
+    event: { kind: "follow_up", value: action },
+  });
   refresh();
 }
 
