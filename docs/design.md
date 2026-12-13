@@ -46,24 +46,27 @@ System font stack `-apple-system, BlinkMacSystemFont, system-ui, …` (SF Pro on
 - **Sidebar** (≥ lg): floating Liquid Glass panel inset from the window edge. Search (⌘K), Today / Tasks / Week, a Context group (Projects, People, Graph, Timeline), then the active projects with colour and open count, as lists in Reminders. Appearance control at the foot.
 - **Tab bar** (< lg): floating glass capsule with five tabs: Today, Tasks, Week, Projects, Search. The Projects tab stands for the Context group: on those pages a segmented control switches between Projects, People, Graph and Timeline (`ContextSwitcher`).
 - **Sections, not boxes**: a section is a 17px title on the window. A tinted surface (`rounded-panel bg-panel-2` or `bg-accent-soft`) only where grouping needs it; on Today that is the triage tray alone.
-- **Rows**: inset separators (under the text, not under the checkbox), hover fill, 18px round checkbox, `!!!` for high priority so it is not shown by colour alone, meta in 12px secondary.
+- **Rows**: inset separators (under the text, not under the checkbox), hover fill, 18px round checkbox, a small red flag with the label "High priority" before the title (`PriorityFlag`; the red checkbox ring alone would be colour only), meta in 12px secondary. A task Claude created that is not triaged yet has an accent dot with a tooltip and label (`NewDot`); the Tasks page shows a one-line legend for the marks that are on the page.
+- **Dates**: one short format per language, `shortDate`: "1 Dec" in English, "1. 12." in Czech; the weekday and full date are in the tooltip. Today and tomorrow are words. Ages are spelled out with the right plural: "3 days overdue", "waiting 8 days", "since 9 Dec". All of it lives in `lib/ui-format.ts` (client-safe); `lib/format.ts` wraps it with the configured language and timezone.
 - **Buttons**: macOS push buttons, 24px (36px on touch). Filled accent for the primary action, white with a hairline ring for the rest. Every action has a text label; its key is in the tooltip.
 - **Segmented control**: `bg-ink/[0.06]` track, selected segment `--segment` (white; `#5a5a5e` in dark, lighter than the track as on macOS) with a shadow.
 - **Liquid Glass** (`.glass`): only on the floating layer (sidebar, tab bar, ⌘K palette, task drawer), never in content. Blur 28px, saturation 1.5, a hairline edge and a top highlight. With Reduce Transparency or Increase Contrast it turns opaque with a stronger border.
+- **Task drawer**: opens at once (the URL changes in place with `history.pushState`, no page round trip) with a skeleton until the task loads. Due shows the date in the app's format and opens the native picker; under it Today / Tomorrow / Friday and a clear button.
+- **Touch**: controls are at least 36px tall on a coarse pointer (`pointer-coarse:`); standalone text links get a taller hit area without moving the layout.
 - **Focus**: one focus-visible style, a 3px accent halo like macOS. Reduced motion is respected; there is no decorative animation.
 
 ## Today page
 
 Ordered as a morning: date and sync status, greeting, the brief's lead (`briefLead`), the day strip, then triage, today, up next, the full brief; waiting on and the last sync on the right; where I left off below. Rationale and prior art: `docs/prior-art.md`, "UI: the Today page".
 
-- **Day strip** (signature element): meetings as Calendar blocks (tint + leading bar, the true duration a shade darker under the label), the elapsed part of the day a shade darker, a red now line with the time. About 90px tall for one lane.
+- **Day strip** (signature element): meetings as Calendar blocks (tint + leading bar, the true duration a shade darker under the label), the elapsed part of the day a shade darker, a red now line with the time. About 90px tall for one lane. Each block reserves the room its own title needs (90–240px); one cut by the end of the day drops its start time to keep the title. A block is a button: click, tap or Enter shows the time range, full title and attendees under the strip (the tooltip alone does not work on touch).
 - **New from Claude**: the one tinted surface. Rows show their source, then Keep / Tomorrow / Already done / Drop. Keyboard: J/K move, E keep, S tomorrow, D already done, X drop, Enter open (`components/TriageKeys.tsx`).
-- **Today**: overdue and due first, then in progress; "since Mon" once a task is 2+ days old (orange after a week). **Up next**: undated open tasks; on hover (always on touch) Today / Tomorrow / By Friday, keys T, S, W.
-- **Waiting on**: follow-up date first, then the longest silent. **Last sync**: created (and still new), closed by Claude with evidence, context items as label/value rows, the run's summary, a warning when a working morning went by without a sync (`missedWorkdays`).
+- **Today**: overdue and due first, then in progress; "since 9 Dec" once a task is 2+ days old (orange after a week). **Up next**: undated open tasks; on hover (always on touch) Today / Tomorrow / By Friday, keys T, S, W.
+- **Waiting on**: follow-up date first, then the longest silent; "waiting 8 days" and the follow-up date sit under the title in the narrow column. **Last sync**: created (and still new), closed by Claude with evidence, context items as label/value rows, the run's summary, a warning when a working morning went by without a sync (`missedWorkdays`).
 - **Where I left off**: active projects as rows: colour, name, last activity, status, next step, tags only for exceptions (overdue, uncommitted, quiet 7+ days), open count in plain text.
 
 ## Activity, weekly review, sessions
 
-- **Heatmap** (`components/Heatmap.tsx`): 26 weeks, Monday first, five levels relative to the busiest day in the `--heat` scale; tooltip, click or Enter opens that week in the review, arrow keys move between days.
+- **Heatmap** (`components/Heatmap.tsx`): up to 26 weeks, starting at the first week with data (at least 8, `trimLeadingWeeks`), Monday first, five levels relative to the busiest day in the `--heat` scale; tooltip, click or Enter opens that week in the review, arrow keys move between days.
 - **Weekly review** (`/review?w=YYYY-MM-DD`): previous / this / next week, stats, a 7-day strip, one section per project. An empty week says so and points to the previous one.
 - **Sessions** (Stop hook, `scripts/session-stop.ts`): each project page has "Last sessions" with the resume command; Today's project rows flag uncommitted work from the newest session.

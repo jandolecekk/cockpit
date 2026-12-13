@@ -9,6 +9,17 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 - "Create a task ..." in a Claude Code session: Claude fills in what the conversation makes clear, says what it filled, and asks one short question only when the due date or the project is unclear (today / tomorrow / by Friday / no date; an active project / none). `/sync`, `/backfill` and scheduled runs never ask and leave unproven fields blank.
 - The MCP server tells Claude how to use the cockpit (MCP `instructions`: read before writing, no duplicates, close only with evidence, never delete) and marks every tool with a title and MCP annotations (read-only, destructive, idempotent), so clients that honour them can ask for fewer permissions. The server reports the cockpit's version.
 
+**Changed**
+- Dates read the same everywhere: "1 Dec" (Czech "1. 12."), with ages spelled out ("waiting 8 days", "3 days overdue") instead of "8 d", "since Mon" or "16/12".
+- High priority is a small red flag instead of "!!!"; the blue dot on a task Claude created now says what it means, and the Tasks page has a short legend.
+- Task detail opens at once. Its Due field shows the date in the app's format, with Today / Tomorrow / Friday shortcuts and a clear button.
+- Day strip: titles get the room they need, and a click or tap on a meeting shows its full title, time and attendees.
+- The activity heatmap starts at the first week with data instead of always showing 26 weeks.
+
+**Fixed**
+- Triage buttons no longer run out of the card on a phone; several controls were too small to tap.
+- Keys typed right after ⌘K are no longer lost; search results show dates in the app's format.
+
 ## 0.3.0 — 2026-12-07
 
 **New**
