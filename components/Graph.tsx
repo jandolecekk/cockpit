@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Maximize2 } from "lucide-react";
-import { paletteColor, projectColor } from "@/lib/ui-format";
+import { paletteColor, projectColor, wrapLabel } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import {
   forceCenter,
@@ -24,17 +24,59 @@ export type GEdge = { source: string; target: string; weight: number };
 type SimNode = GNode & SimulationNodeDatum & { r: number };
 type SimLink = SimulationLinkDatum<SimNode> & { weight: number };
 
-/** The label as drawn under the node (topics get a #, long names are cut). */
-const labelText = (n: GNode) =>
-  n.kind === "topic" ? `#${n.label}` : n.label.length > 28 ? n.label.slice(0, 27) + "…" : n.label;
+/** The label as drawn under the node: topics get a #, long names wrap onto a second line and are cut. */
+const labelLines = (n: GNode) => wrapLabel(n.kind === "topic" ? `#${n.label}` : n.label);
 const labelOffset = (n: SimNode) => n.r + (n.kind === "project" ? 16 : 13);
 const labelSize = (n: GNode) => (n.kind === "project" ? 13 : n.kind === "person" ? 12 : 11);
+const LINE = 1.2; // line height of a wrapped label, in em
+const MIN_LABEL = 11; // a label is never drawn smaller than this on screen, whatever the zoom
 
-/** Box around a node and its label, relative to the node's centre (label width estimated from its length). */
-function nodeBox(n: SimNode) {
-  const charW = n.kind === "project" ? 7 : 6.3;
-  const half = Math.max(n.r, (labelText(n).length * charW) / 2) + 4;
-  return { left: -half, right: half, top: -n.r - 3, bottom: labelOffset(n) + labelSize(n) * 0.35 + 3 };
+/**
+ * Box around a node and its label, relative to the node's centre (label width estimated from its
+ * length). `scale` is how much larger than its nominal size the label is drawn: 1 in the layout,
+ * more when the view is zoomed out and the label is held at MIN_LABEL.
+ */
+function nodeBox(n: SimNode, scale = 1) {
+  const charW = (n.kind === "project" ? 7 : 6.3) * scale;
+  const lines = labelLines(n);
+  const half = Math.max(n.r, (Math.max(...lines.map((l) => l.length)) * charW) / 2) + 4;
+  const size = labelSize(n) * scale;
+  return { left: -half, right: half, top: -n.r - 3, bottom: labelOffset(n) + size * (0.35 + (lines.length - 1) * LINE) + 3 };
+}
+
+/**
+ * The zoom and offset that show every node with its whole label in a w × h view. Labels do not
+ * shrink below MIN_LABEL, so their boxes grow (in graph units) as the zoom drops: the largest zoom
+ * that still fits is searched for, not computed from the node centres alone.
+ */
+function fitView(nodes: SimNode[], w: number, h: number) {
+  const pad = 12;
+  const bounds = (k: number) => {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const n of nodes) {
+      const b = nodeBox(n, Math.max(1, MIN_LABEL / k / labelSize(n)));
+      minX = Math.min(minX, (n.x || 0) + b.left);
+      maxX = Math.max(maxX, (n.x || 0) + b.right);
+      minY = Math.min(minY, (n.y || 0) + b.top);
+      maxY = Math.max(maxY, (n.y || 0) + b.bottom);
+    }
+    return { minX, maxX, minY, maxY };
+  };
+  const fits = (k: number) => {
+    const b = bounds(k);
+    return (b.maxX - b.minX) * k <= w - 2 * pad && (b.maxY - b.minY) * k <= h - 2 * pad;
+  };
+  let lo = 0.25;
+  let hi = 1.6;
+  if (fits(hi)) lo = hi;
+  else
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) lo = mid;
+      else hi = mid;
+    }
+  const b = bounds(lo);
+  return { k: lo, x: -((b.minX + b.maxX) / 2) * lo, y: -((b.minY + b.maxY) / 2) * lo };
 }
 
 /** Pushes nodes apart until their boxes (circle plus label) no longer overlap, so labels stay readable. */
@@ -72,7 +114,7 @@ function forceLabelBoxes(strength = 0.9) {
   };
   force.initialize = (n: SimNode[]) => {
     nodes = n;
-    boxes = n.map(nodeBox);
+    boxes = n.map((x) => nodeBox(x));
   };
   return force;
 }
@@ -147,6 +189,9 @@ export function Graph({
 
   useEffect(() => {
     const known = simNodes.filter((n) => placed.current.has(n.id)).length;
+    // Gravity shapes the picture like its frame: wider than tall on a desktop, taller than wide on a phone.
+    const el = wrap.current;
+    const portrait = !!el && el.clientWidth < el.clientHeight;
     const sim = forceSimulation<SimNode>(simNodes)
       .alphaDecay(0.045)
       .force(
@@ -172,8 +217,8 @@ export function Graph({
       .force("labels", forceLabelBoxes())
       .force("center", forceCenter(0, 0))
       // Gravity keeps small, unconnected clusters (one project, one person) near the middle.
-      .force("x", forceX(0).strength(0.045))
-      .force("y", forceY(0).strength(0.065))
+      .force("x", forceX(0).strength(portrait ? 0.075 : 0.045))
+      .force("y", forceY(0).strength(portrait ? 0.04 : 0.065))
       .on("tick", () => {
         for (const n of simNodes) placed.current.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
         setTick((t) => t + 1);
@@ -181,15 +226,8 @@ export function Graph({
       .on("end", () => {
         if (fitted.current || !simNodes.length) return;
         fitted.current = true;
-        const xs = simNodes.map((n) => n.x || 0);
-        const ys = simNodes.map((n) => n.y || 0);
-        const minX = Math.min(...xs) - 60;
-        const maxX = Math.max(...xs) + 60;
-        const minY = Math.min(...ys) - 50;
-        const maxY = Math.max(...ys) + 70;
         const { w, h } = sizeRef.current;
-        const k = Math.max(0.35, Math.min(1.6, w / (maxX - minX), h / (maxY - minY)));
-        setView({ k, x: -((minX + maxX) / 2) * k, y: -((minY + maxY) / 2) * k });
+        setView(fitView(simNodes, w, h));
       });
     if (known === 0) fitted.current = false; // first layout: fit the view when it settles
     // Nodes already placed only settle around what changed, so the picture does not reshuffle.
@@ -413,11 +451,11 @@ export function Graph({
                   {showLabel && (
                     <text
                       // Never smaller than 11px on screen, whatever the zoom.
-                      y={labelOffset(n) + (Math.max(labelSize(n), 11 / view.k) - labelSize(n)) * 0.7}
+                      y={labelOffset(n) + (Math.max(labelSize(n), MIN_LABEL / view.k) - labelSize(n)) * 0.7}
                       textAnchor="middle"
                       style={{
                         fill: n.kind === "topic" ? "var(--ink-2)" : "var(--ink)",
-                        fontSize: Math.max(labelSize(n), 11 / view.k),
+                        fontSize: Math.max(labelSize(n), MIN_LABEL / view.k),
                         fontWeight: n.kind === "project" ? 600 : n.kind === "person" ? 500 : 400,
                         letterSpacing: n.kind === "project" ? "-0.01em" : undefined,
                         paintOrder: "stroke",
@@ -427,7 +465,11 @@ export function Graph({
                         pointerEvents: "none",
                       }}
                     >
-                      {labelText(n)}
+                      {labelLines(n).map((line, i) => (
+                        <tspan key={i} x={0} dy={i === 0 ? 0 : `${LINE}em`}>
+                          {line}
+                        </tspan>
+                      ))}
                     </text>
                   )}
                 </g>

@@ -8,7 +8,7 @@ import { briefLead, capitalize, daysSince, greeting, longDate, relTime } from "@
 import { t } from "@/lib/i18n";
 import { keepAll } from "./actions";
 import { Card, Empty, Markdown, PageTitle, Pill, SectionTitle } from "@/components/ui";
-import { projectColor } from "@/lib/ui-format";
+import { projectColor, todayEmptyText } from "@/lib/ui-format";
 import { DayStrip } from "@/components/DayStrip";
 import { TaskList } from "@/components/TaskRow";
 import { TaskOpen } from "@/components/TaskOpen";
@@ -93,11 +93,9 @@ export default function TodayPage() {
               <TaskList tasks={todayList} projectNames={names} age="created" />
             ) : (
               <Empty>
-                {firstRun && !d.open.length
-                  ? t("nothingYet")
-                  : d.fresh.length
-                    ? t("allClear")
-                    : `${t("allClear")} ${t("triageDone")}`}
+                {todayEmptyText({ synced: !firstRun, open: d.open.length, fresh: d.fresh.length })
+                  .map((k) => t(k))
+                  .join(" ")}
               </Empty>
             )}
             <div className="mt-2">
