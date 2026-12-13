@@ -1,8 +1,9 @@
-// Open tasks that have no due date and have sat for a while: the weekly review lists them
-// ("Old and undated") and Today hints at them. Pure functions on plain data (no database, no
-// config), so the pages, the actions and the tests share them. The query is in lib/activity.ts.
+// Open tasks that have no due date and have sat untouched for a while: the weekly review lists
+// them ("Old and undated") and Today hints at them. Pure functions on plain data (no database, no
+// config), so the pages, the actions and the tests share them. The query and the drops are in
+// lib/stale-tasks.ts.
 
-/** A task without a date is old once it has been open for more than this many days. */
+/** A task without a date is old once it was created and last changed more than this many days ago. */
 export const STALE_DAYS = 7;
 /** "Drop all" in the weekly review takes the ones older than this many days. */
 export const DROP_ALL_DAYS = 30;
@@ -19,15 +20,24 @@ export function daysApart(from: string, to: string): number {
 type Candidate = { status: string; due: string | null; reviewed: number };
 
 /**
- * Old and undated: to do or in progress, no due date, already triaged, and created more than
- * `minDays` days before `today` (`created` is the local date the task was created on).
+ * The day a task has sat since: the later of the day it was created and the day it last changed
+ * (local dates). Taking a due date off, or any other edit, counts as a change, so a task that was
+ * un-dated today is not "old and undated", however long ago it was created.
+ */
+export function idleSince(created: string, updated: string | null | undefined): string {
+  return updated && updated > created ? updated : created;
+}
+
+/**
+ * Old and undated: to do or in progress, no due date, already triaged, and both created and last
+ * changed more than `minDays` days before `today` (`since` is idleSince of the two local dates).
  * Waiting tasks are left out (they carry a follow-up date and have their own actions), and so are
  * tasks still new from Claude (triage comes first).
  */
-export function isStale(task: Candidate, created: string, today: string, minDays = STALE_DAYS): boolean {
+export function isStale(task: Candidate, since: string, today: string, minDays = STALE_DAYS): boolean {
   if (task.status !== "todo" && task.status !== "doing") return false;
   if (task.due || task.reviewed === 0) return false;
-  return daysApart(created, today) > minDays;
+  return daysApart(since, today) > minDays;
 }
 
 /** The count Today's hint shows, or 0 when there are too few to mention. */
@@ -56,8 +66,27 @@ export function groupStale<T extends { project: string | null }>(tasks: T[]): St
   return out;
 }
 
-/** The dated line a drop from the weekly review leaves in the notes (tasks are never deleted). */
+/** The dated line a drop from the weekly review leaves in the notes (tasks are never deleted). `days` counts from the last change. */
 export function staleDropNote(notes: string | null, today: string, days: number): string {
-  const line = `[dropped ${today}] weekly review: no due date for ${days} days`;
+  const line = `[dropped ${today}] weekly review: no due date, untouched for ${days} days`;
   return notes ? `${notes}\n${line}` : line;
+}
+
+const STALE_DROP = /\n?\[dropped \d{4}-\d{2}-\d{2}\] weekly review: no due date, untouched for \d+ days$/;
+
+/** What a drop changed, so it can be undone: the status before and the time of the last change before. */
+export type StaleDrop = { id: number; status: "todo" | "doing"; updated_at: string };
+
+/**
+ * Undo a drop from the weekly review: the status it had, and its note line removed. Null when the
+ * task is no longer that drop (reopened or changed since), so an old undo never overwrites a newer change.
+ */
+export function undoStaleDropPatch(
+  task: { status: string; notes: string | null },
+  before: Pick<StaleDrop, "status">,
+): { status: "todo" | "doing"; notes: string | null; reviewed: 1 } | null {
+  if (task.status !== "dropped" || !task.notes || !STALE_DROP.test(task.notes)) return null;
+  // `before` comes back from the browser: only the two statuses a stale task can have.
+  const status = before.status === "doing" ? "doing" : "todo";
+  return { status, notes: task.notes.replace(STALE_DROP, "") || null, reviewed: 1 };
 }
