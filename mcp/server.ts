@@ -216,7 +216,7 @@ tool(
   "get_task_history",
   {
     description:
-      "What happened to tasks, newest first: created, status / due / project / priority / waiting_on changes, triage decisions (kind 'triage', new_value kept | dropped | done | planned | opened), follow-ups and notes, each with who did it (actor me | claude | sync). With id: one task's history. Without id: recent events across tasks, each with its task's title, project, source and created_by; filter with since, kind and value. E.g. kind='triage', value='dropped', since=<a week ago> lists the new tasks the user dropped at triage, to learn what not to create again.",
+      "What happened to tasks, newest first: created, status / due / project / priority / waiting_on changes, triage decisions (kind 'triage', new_value kept | dropped | done | planned; opened and seen are no decision), follow-ups and notes, each with who did it (actor me | claude | sync; sync only for the headless runners, other Claude runs are claude). With id: one task's history. Without id: recent events across tasks, each with its task's title, project, source and created_by; filter with since, kind and value. E.g. kind='triage', value='dropped', since=<a week ago> lists the new tasks the user dropped at triage, to learn what not to create again.",
     inputSchema: {
       id: z.number().int().optional().describe("Task id; omit for events across tasks"),
       since: z.string().optional().describe("ISO date or timestamp; only without id"),
@@ -229,7 +229,7 @@ tool(
     if (id === undefined) return ok(db.listRecentTaskEvents({ since, kind: kind as never, value, limit }));
     const task = db.getTask(id);
     if (!task) return fail(`No task ${id}`);
-    const events = db.listTaskEvents(id, limit).filter((e) => !kind || e.kind === kind);
+    const events = db.listTaskEvents(id, limit, kind as never);
     return ok({ task: { id: task.id, title: task.title, status: task.status, project: task.project, created_by: task.created_by }, events });
   },
 );

@@ -82,4 +82,5 @@ No filler, no greetings beyond the first word, no emoji.
 - Never ask about a task's due date or project, even though `create_task` answers with `missing`, `due_options` and `project_options`: that hint is for conversations with the user. Here, set `due` and `project` only when the sources prove them and leave them blank otherwise; the user fills them in during triage.
 - Personal topics (career, salary, health, private chats) never enter the cockpit, even if they appear in prompts.
 - Customer data stays as it is in the sources; this is the user's private local database.
+- Task history records who changed a task. Your changes read "by sync" only when this run was started by `scripts/run_sync.sh` or `scripts/run_backfill.sh` (they set `COCKPIT_ACTOR=sync`); in a session or a desktop scheduled task they read "by Claude". Nothing to do about it; don't describe it otherwise in the summary.
 - Re-running is safe: `push_context` with the same `source_ref` updates, `create_task` returns `duplicate: true` for the same task worded differently or one the user dropped, so don't retry it unless you are sure it differs (`allow_similar`). Still check before creating.

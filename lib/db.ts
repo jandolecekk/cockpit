@@ -57,7 +57,7 @@ export type TaskEventKind =
   | "waiting_on"
   | "title"
   | "note"
-  | "triage" // new_value: kept | dropped | done | planned | opened
+  | "triage" // new_value: kept | dropped | done | planned, or no decision yet: opened (in the drawer) | seen (all marked seen at once)
   | "follow_up"; // new_value: reply | nudge | giveup
 export const TASK_EVENT_KINDS: TaskEventKind[] = ["created", "status", "due", "project", "priority", "waiting_on", "title", "note", "triage", "follow_up"];
 /** One line of a task's history. Written with the change it records, never edited afterwards. */
@@ -821,9 +821,33 @@ export function updateTask(
   });
 }
 
-/** A task's history, newest first. */
-export function listTaskEvents(taskId: number, limit = 200): TaskEvent[] {
-  return plainAll(getDb().prepare(`SELECT * FROM task_events WHERE task_id = ? ORDER BY id DESC LIMIT ?`).all(taskId, limit));
+/**
+ * A task's history, newest first, optionally one kind only (filtered before the limit).
+ * Ordered by time, then id: the "created" line added later to a task from before the history
+ * carries the task's old created_at and so stays at the bottom.
+ */
+export function listTaskEvents(taskId: number, limit = 200, kind?: TaskEventKind): TaskEvent[] {
+  const n = Math.max(1, Math.min(limit, 500));
+  const db = getDb();
+  return plainAll(
+    kind
+      ? db.prepare(`SELECT * FROM task_events WHERE task_id = ? AND kind = ? ORDER BY ts DESC, id DESC LIMIT ?`).all(taskId, kind, n)
+      : db.prepare(`SELECT * FROM task_events WHERE task_id = ? ORDER BY ts DESC, id DESC LIMIT ?`).all(taskId, n),
+  );
+}
+
+/**
+ * "Keep all" in triage: every new task is marked as seen in one go. That is no decision about
+ * any single task, so each gets a "seen" line, not "kept" (the weekly triage stats would
+ * otherwise count a cleared inbox as so many kept tasks). Returns how many were marked.
+ */
+export function markAllSeen(opts: { actor?: TaskActor } = {}): number {
+  const db = getDb();
+  return tx(db, () => {
+    const fresh = listTasks({ newOnly: true });
+    for (const t of fresh) updateTask(t.id, { reviewed: 1 }, { ...opts, event: { kind: "triage", value: "seen" } });
+    return fresh.length;
+  });
 }
 
 export type TaskEventWithTask = TaskEvent & Pick<Task, "title" | "project" | "source" | "created_by" | "status">;
@@ -836,7 +860,7 @@ export function listRecentTaskEvents(o: { since?: string; kind?: TaskEventKind; 
   if (o.kind) where.push("e.kind = ?"), args.push(o.kind);
   if (o.value) where.push("e.new_value = ?"), args.push(o.value);
   const sql = `SELECT e.*, t.title, t.project, t.source, t.created_by, t.status FROM task_events e JOIN tasks t ON t.id = e.task_id
-    ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY e.id DESC LIMIT ?`;
+    ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY e.ts DESC, e.id DESC LIMIT ?`;
   return plainAll(getDb().prepare(sql).all(...args, Math.max(1, Math.min(o.limit ?? 100, 500))));
 }
 

@@ -98,7 +98,9 @@ export type TriageStats = Record<TriageOutcome, number> & {
  * How the user triaged new tasks in the local week starting `monday`, from the task history:
  * kept, dropped, already done or planned (given a date). A task that was only opened in the
  * drawer counts by what the user did with it next in the same week (dropped, done, dated),
- * else as kept. The share of Claude-created tasks that were dropped says how well /sync picks tasks.
+ * else as kept. A task marked seen with all the others ("Keep all") counts only by what the
+ * user did with it next, else not at all: clearing the inbox is no decision about each task.
+ * The share of Claude-created tasks that were dropped says how well /sync picks tasks.
  */
 export function triageStats(monday: string): TriageStats {
   const db = getDb();
@@ -111,7 +113,7 @@ export function triageStats(monday: string): TriageStats {
     db
       .prepare(
         `SELECT e.*, t.created_by FROM task_events e JOIN tasks t ON t.id = e.task_id
-         WHERE e.ts >= ? AND e.ts < ? AND e.actor = 'me' AND e.kind IN ('triage', 'status', 'due') ORDER BY e.id ASC`,
+         WHERE e.ts >= ? AND e.ts < ? AND e.actor = 'me' AND e.kind IN ('triage', 'status', 'due') ORDER BY e.ts ASC, e.id ASC`,
       )
       .all(before(monday), after(sunday)),
   ).filter((e) => inWeek(e.ts));
@@ -120,9 +122,9 @@ export function triageStats(monday: string): TriageStats {
   for (const [i, e] of events.entries()) {
     if (e.kind !== "triage" || seen.has(e.task_id)) continue;
     seen.add(e.task_id);
-    let how = e.new_value as TriageOutcome | "opened";
-    if (how === "opened") {
-      how = "kept";
+    let how = e.new_value as TriageOutcome | "opened" | "seen" | null;
+    if (how === "opened" || how === "seen") {
+      how = how === "opened" ? "kept" : null;
       for (const x of events.slice(i + 1)) {
         if (x.task_id !== e.task_id) continue;
         if (x.kind === "status" && (x.new_value === "dropped" || x.new_value === "done")) how = x.new_value;
