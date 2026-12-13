@@ -17,10 +17,18 @@ cockpit.upsertEntity({ kind: "person", name: "Zora Quillfeather" });
 cockpit.upsertProject({ slug: "moonbase-pricing", name: "Moonbase pricing" });
 
 const GUARD_FILES = ["scripts/guard.ts", "scripts/guard-source.ts", "scripts/git-hooks/allowlist.txt", "lib/config.ts"];
+/** Copy the guard and whatever its files import from the repo (lib/config.ts has imports of its own). */
 function copyGuard(dir: string) {
-  for (const f of GUARD_FILES) {
+  const todo = [...GUARD_FILES];
+  const done = new Set<string>();
+  for (let f = todo.pop(); f; f = todo.pop()) {
+    if (done.has(f)) continue;
+    done.add(f);
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     fs.copyFileSync(path.join(REPO, f), path.join(dir, f));
+    if (!f.endsWith(".ts")) continue;
+    for (const m of fs.readFileSync(path.join(REPO, f), "utf8").matchAll(/^(?:import|export)\b[^"']*from\s+["'](\.{1,2}\/[^"']+)["']/gm))
+      todo.push(path.posix.join(path.posix.dirname(f), m[1]));
   }
 }
 const GUARD_HOME = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "guard-copy-")));
