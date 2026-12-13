@@ -28,9 +28,9 @@ async function call(name: string, args: Record<string, unknown> = {}) {
   return { error: Boolean(r.isError), text, data };
 }
 
-test("lists all 18 tools", async () => {
+test("lists all 19 tools", async () => {
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 18);
+  assert.equal(tools.length, 19);
   for (const name of ["get_today", "create_task", "update_task", "push_context", "write_brief", "record_sync"]) {
     assert.ok(tools.some((t) => t.name === name), name);
   }
@@ -76,9 +76,31 @@ test("record_sync saves the day's database backup", async () => {
   assert.equal(path.dirname(data.backup), path.join(path.dirname(db), "backups"));
 });
 
+test("get_meeting_prep: who the next meeting is with, the last items with them and what is open", async () => {
+  const none = await call("get_meeting_prep");
+  assert.equal(none.error, true);
+  assert.match(none.text, /No upcoming meeting/);
+  await call("push_context", { kind: "meeting", title: "Pricing review", body: "- Agreed on three tiers", people: ["Dana Example"], ts: "2026-11-20T10:00:00Z", source_ref: "meeting-77" });
+  await call("create_task", { title: "Send Dana the tier table", created_by: "me" });
+  await call("create_task", { title: "Final copy for the pricing page", waiting_on: "Dana Example", created_by: "me" });
+  const day = await call("set_events", { date: "2999-12-31", events: [{ start: "10:00", end: "10:30", title: "Pricing sync", attendees: ["dana.example@example.com", "Someone Else"] }] });
+  for (const args of [{}, { event: "next" }, { event: day.data[0].id }]) {
+    const { error, data } = await call("get_meeting_prep", args);
+    assert.equal(error, false);
+    assert.equal(data.event.title, "Pricing sync");
+    assert.deepEqual(data.people.map((p: any) => p.name), ["Dana Example"]);
+    assert.deepEqual(data.unmatched, ["Someone Else"]);
+    assert.deepEqual(data.last_time.map((i: any) => [i.title, i.source_ref]), [["Pricing review", "meeting-77"]]);
+    assert.deepEqual(data.mine.map((t: any) => t.title), ["Send Dana the tier table"]);
+    assert.deepEqual(data.waiting.map((t: any) => t.title), ["Final copy for the pricing page"]);
+  }
+  assert.equal((await call("get_meeting_prep", { event: 424242 })).error, true);
+  await call("set_events", { date: "2999-12-31", events: [] });
+});
+
 // ---------- how Claude should use the server: instructions, annotations, the missing-details hint ----------
 
-const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_last_sync"];
+const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_meeting_prep", "get_last_sync"];
 const DESTRUCTIVE = ["set_events", "tag_context", "merge_entities"]; // the only tools that delete rows
 const NOT_IDEMPOTENT = ["push_context", "record_sync"];
 
