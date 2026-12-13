@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import clsx from "clsx";
-import { Activity, ExternalLink } from "lucide-react";
+import { Activity } from "lucide-react";
 import type { CalEvent } from "@/lib/db";
 import type { MeetingPrep, PrepTask } from "@/lib/meeting-prep";
-import { httpUrl } from "@/lib/links";
 import { eventWindow, toMin } from "@/lib/events";
 import { dateIn, shortDate } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import { EntityChip } from "./EntityBits";
+import { SourceActions } from "./SourceBits";
 import { TaskOpen } from "./TaskOpen";
 import { KIND_ICON, SectionTitle } from "./ui";
 
@@ -71,7 +71,6 @@ export function PrepBody({ prep, stacked }: { prep: MeetingPrep; stacked?: boole
           <ul className="flex flex-col gap-1.5">
             {prep.lastTime.map((c) => {
               const Icon = KIND_ICON[c.kind] || Activity;
-              const url = httpUrl(c.source_ref);
               return (
                 <li key={c.id} className="flex gap-2 text-[13px] leading-[18px]">
                   <Icon className="mt-0.5 size-3.5 shrink-0 text-ink-3" aria-label={c.kind} />
@@ -81,11 +80,12 @@ export function PrepBody({ prep, stacked }: { prep: MeetingPrep; stacked?: boole
                       <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">{shortDate(dateIn(c.ts, timezone), locale)}</span>
                     </p>
                     {c.excerpt && <p className="line-clamp-2 text-[12px] leading-4 text-ink-3">{c.excerpt}</p>}
-                    {url && (
-                      <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12px] text-accent hover:underline">
-                        {t("source")} <ExternalLink className="size-3" aria-hidden />
-                      </a>
-                    )}
+                    <SourceActions
+                      url={c.url}
+                      resume={c.resume}
+                      labels={{ open: t("openSource"), resume: t("resume"), copied: t("copied") }}
+                      className="pt-0.5"
+                    />
                   </div>
                 </li>
               );

@@ -32,7 +32,7 @@ For each project (skip `exclude`; skip sessions that are personal, throwaway or 
 
 Skip when the `meetings` source is off or not connected.
 
-Meetings that started inside the window and that the user attended (every meeting-notes tool from step 0; the same meeting may be in several, keep one). Summary and action items only. `push_context` kind `meeting` with topics, `source_ref` = the meeting's id or link, `ts` = start, `project` when it clearly belongs to one, and `people` = everyone who was present except the user, by the names in `list_entities`: the prep for a coming meeting with these people is built from this tag.
+Meetings that started inside the window and that the user attended (every meeting-notes tool from step 0; the same meeting may be in several, keep one). Summary and action items only. `push_context` kind `meeting` with topics, `source_ref` = the meeting's id or link, `url` = the link to its notes or recording page when the tool gives one (an absolute `http(s)` link the tool returned, never a guessed one), `ts` = start, `project` when it clearly belongs to one, and `people` = everyone who was present except the user, by the names in `list_entities`: the prep for a coming meeting with these people is built from this tag.
 
 ## 4. Projects
 
@@ -57,5 +57,5 @@ Print one line: window, context items written (by kind), tasks created, people/t
 - Never invent. No source → leave it out.
 - Never ask about a task's due date or project, even though `create_task` answers with `missing`, `due_options` and `project_options`: that hint is for conversations with the user. Set them only when the sources prove them; otherwise leave them blank.
 - Personal topics (career, salary, health, private chats, personal projects) never enter the cockpit.
-- Re-running is safe: the same `source_ref` updates the existing item.
+- Re-running is safe: the same `source_ref` updates the existing item (and adds a `url` to an item stored without one).
 - Do not write a brief, calendar events or a sync record.

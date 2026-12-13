@@ -1,15 +1,13 @@
 import Link from "next/link";
 import { Activity, ChevronRight } from "lucide-react";
-import { resumeCommand, type ContextItem } from "@/lib/db";
+import { resumeFor, type ContextItem } from "@/lib/db";
+import { sourceUrl } from "@/lib/links";
+import { SourceActions } from "./SourceBits";
 import { t } from "@/lib/i18n";
-import { CopyCommand } from "./CopyCommand";
 import { localDate, localTime } from "@/lib/config";
 import { dayHeading } from "@/lib/format";
 import { KIND_ICON, Markdown, ProjectDot } from "./ui";
 import { EntityChip } from "./EntityBits";
-
-// A session item's source_ref: "<session uuid>@<date>".
-const SESSION_REF = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(@|$)/i;
 
 export function ContextFeed({
   items,
@@ -41,6 +39,10 @@ export function ContextFeed({
               const Icon = KIND_ICON[c.kind] || Activity;
               const tags = (entities?.[c.id] || []).filter((e) => e.id !== hideEntity);
               const topics = tags.filter((e) => e.kind === "topic");
+              // Where it came from: a link when the source has one, the resume command for a session, else the bare ref.
+              const url = sourceUrl(c);
+              const resume = c.kind === "session" ? resumeFor(c.source_ref, c.project) : null;
+              const bareRef = !url && !resume ? c.source_ref : null;
               return (
                 // Inset separator: starts under the title, after the kind icon.
                 <li
@@ -86,25 +88,11 @@ export function ContextFeed({
                           ))}
                         </div>
                       )}
-                      {((!entities && c.people) || c.source_ref) && (
-                        <p className="text-[12px] text-ink-3">
-                          {!entities && c.people}
-                          {!entities && c.people && c.source_ref ? " · " : ""}
-                          {c.source_ref &&
-                            (c.source_ref.startsWith("http") ? (
-                              <a href={c.source_ref} target="_blank" className="text-accent hover:underline">
-                                {t("source")}
-                              </a>
-                            ) : c.kind === "session" && SESSION_REF.test(c.source_ref) ? (
-                              <CopyCommand
-                                command={resumeCommand(c.source_ref.match(SESSION_REF)![1], c.project)}
-                                label={t("resume")}
-                                copied={t("copied")}
-                                className="align-middle"
-                              />
-                            ) : (
-                              <span className="font-mono">{c.source_ref.slice(0, 40)}</span>
-                            ))}
+                      {((!entities && c.people) || url || resume || bareRef) && (
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] text-ink-3">
+                          {!entities && c.people && <span>{c.people}</span>}
+                          <SourceActions url={url} resume={resume} labels={{ open: t("openSource"), resume: t("resume"), copied: t("copied") }} />
+                          {bareRef && <span className="font-mono">{bareRef.slice(0, 40)}</span>}
                         </p>
                       )}
                     </div>

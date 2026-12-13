@@ -39,7 +39,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **Close the day**: in the evening, two minutes: what got done, move or drop what is left over, an optional line about the day.
 - **Week**: a weekly review per project, with the old tasks that never got a date to plan or drop.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
-- **Timeline**: every context item with its source.
+- **Timeline**: every context item with its source: an "Open source" link to the meeting notes, message, pull request or commit when the source tool gives one, and a one-click `claude --resume` command for a session.
 - **Meeting prep**: before a meeting, who it is with, what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
 - **MCP server** with 21 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
@@ -162,6 +162,8 @@ At the start of every run `/sync` looks at the tools the session has and uses wh
 **When a source is missing** (nothing connected, the hinted tool not found, or the tool fails), `/sync` skips it, carries on and names it in the sync summary, which Today shows under "Last sync". Nothing is invented in its place: without a calendar the day strip stays as it was, without meeting notes there are no meeting items and less to show in meeting prep. Sessions and git never depend on these.
 
 Every source is read-only: the only tools that write are the cockpit's own.
+
+**Source links.** When a tool returns a permalink for a meeting, a message, a pull request or a commit, `/sync` stores it with the item (`url`) and the timeline, the weekly review, a task's "Why it's here" and meeting prep show **Open source**. Only absolute `http(s)` links without a user name or password are stored and rendered; the site is written next to the link ("Open source · example.com") and it opens in a new tab without a referrer. A tool that gives no links simply leaves the item without one. Sessions show their `claude --resume` command instead.
 
 ### Meeting prep
 

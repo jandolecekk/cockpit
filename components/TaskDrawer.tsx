@@ -11,7 +11,6 @@ import {
   CalendarDays,
   CheckCircle2,
   CircleDot,
-  ExternalLink,
   GitCommitHorizontal,
   Hash,
   Hourglass,
@@ -32,6 +31,7 @@ import { useI18n } from "./I18n";
 import { useOpenTask } from "./TaskOpen";
 import { REFRESHED_EVENT } from "./LiveRefresh";
 import { dueShortcuts, fmtDate } from "@/lib/dates";
+import { SourceActions } from "./SourceBits";
 import { dateIn, dueInfo, projectColor, relativeTime, shortDate } from "@/lib/ui-format";
 import type { Key } from "@/lib/i18n";
 import { historyRows, type HistoryRow } from "@/lib/history";
@@ -431,7 +431,6 @@ export function TaskDrawer() {
       if (fresh) setData((d) => (d && d.task.id === fresh.task.id ? { ...d, history: fresh.history } : d));
     });
   };
-  const isUrl = (s: string | null) => !!s && /^https?:\/\//.test(s);
 
   return (
     <div className="fixed inset-0 z-40">
@@ -623,15 +622,13 @@ export function TaskDrawer() {
                     </>
                   )}
                 </p>
-                {isUrl(task.source_ref) && (
-                  <a
-                    href={task.source_ref!}
-                    target="_blank"
-                    className="mt-1 inline-flex items-center gap-1 text-[13px] text-accent hover:underline"
-                  >
-                    {t("source")} <ExternalLink className="size-3" />
-                  </a>
-                )}
+                <SourceActions
+                  url={data!.link}
+                  // The session a task came from can also be one opened for it: its command is listed above then.
+                  resume={data!.resume && data!.sessions.some((s) => data!.resume!.endsWith(` ${s.id}`)) ? null : data!.resume}
+                  labels={{ open: t("openSource"), resume: t("resume"), copied: t("copied") }}
+                  className="mt-1.5"
+                />
                 {data!.source && (
                   <div className="mt-2.5 border-t border-line pt-2.5">
                     <div className="flex items-center gap-2 text-[13px] font-medium text-ink">

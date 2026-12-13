@@ -9,6 +9,7 @@ import { addWorkdays } from "./dates.ts";
 import { DAY_CLOSED_KEY } from "./day-close.ts";
 import { isProjectColor, pickProjectColor, type ProjectColorName } from "./ui-format.ts";
 import { isProjectStatus, type ProjectEdit } from "./project-edit.ts";
+import { httpUrl, sessionIdOf, sourceUrl } from "./links.ts";
 import { joinAttendees } from "./events.ts";
 
 export type TaskStatus = "todo" | "doing" | "waiting" | "done" | "dropped";
@@ -86,6 +87,8 @@ export type ContextItem = {
   body: string | null;
   people: string | null; // comma separated
   source_ref: string | null;
+  /** Permalink to the source (meeting notes page, message, pull request, commit): an http(s) URL or null. */
+  url: string | null;
   created_at: string;
 };
 
@@ -185,7 +188,8 @@ CREATE TABLE IF NOT EXISTS context_items (
   body TEXT,
   people TEXT,
   source_ref TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  url TEXT
 );
 CREATE INDEX IF NOT EXISTS ctx_ts ON context_items(ts);
 CREATE INDEX IF NOT EXISTS ctx_project ON context_items(project);
@@ -335,6 +339,23 @@ function migrate(db: DatabaseSync) {
   migrateProjectColors(db);
   migrateTaskHistory(db);
   migrateSessionTask(db);
+  migrateContextUrl(db);
+}
+
+/**
+ * Source links (0.5.0): add context_items.url to databases created before it. A plain nullable
+ * column (the same statement works in Postgres), so existing rows are untouched. Checked on every
+ * open and safe when several processes open the file at once.
+ */
+function migrateContextUrl(db: DatabaseSync) {
+  const hasUrl = () => (db.prepare("PRAGMA table_info(context_items)").all() as { name: string }[]).some((c) => c.name === "url");
+  if (hasUrl()) return;
+  try {
+    db.exec("ALTER TABLE context_items ADD COLUMN url TEXT");
+  } catch (e) {
+    // The app, the MCP server and the hooks open the same file: another process may have added it just now.
+    if (!hasUrl()) throw e;
+  }
 }
 
 /**
@@ -923,8 +944,11 @@ export function pushContext(c: {
   topics?: string[];
   related_projects?: string[];
   source_ref?: string;
+  /** Permalink to the source. Kept only when it is an absolute http(s) URL (lib/links.ts). */
+  url?: string;
 }): { item: ContextItem; updated: boolean; links: ReturnType<typeof tagContext> } {
   const db = getDb();
+  const url = httpUrl(c.url);
   ensureProject(c.project);
   // undefined = keep what's there; [] = clear.
   const peopleList =
@@ -944,8 +968,8 @@ export function pushContext(c: {
     if (existing) {
       db.prepare(
         `UPDATE context_items SET ts = ?, project = COALESCE(?, project), title = ?, body = COALESCE(?, body),
-           people = CASE WHEN ? THEN ? ELSE people END WHERE id = ?`,
-      ).run(ts, n(c.project), c.title, n(c.body), peopleList === undefined ? 0 : 1, people, existing.id);
+           people = CASE WHEN ? THEN ? ELSE people END, url = COALESCE(?, url) WHERE id = ?`,
+      ).run(ts, n(c.project), c.title, n(c.body), peopleList === undefined ? 0 : 1, people, url, existing.id);
       id = existing.id;
       updated = true;
       bumpContextRev(db); // an edit in place moves no count or id: tell the open app (changeStamp)
@@ -954,10 +978,10 @@ export function pushContext(c: {
   if (id === null) {
     const res = db
       .prepare(
-        `INSERT INTO context_items (ts, project, kind, title, body, people, source_ref, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO context_items (ts, project, kind, title, body, people, source_ref, url, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(ts, n(c.project), c.kind, c.title, n(c.body), people, n(c.source_ref), now());
+      .run(ts, n(c.project), c.kind, c.title, n(c.body), people, n(c.source_ref), url, now());
     id = Number(res.lastInsertRowid);
   }
   if (c.project) upsertProject({ slug: c.project, last_activity: ts });
@@ -1597,6 +1621,12 @@ export function getTaskForAgent(id: number) {
   };
 }
 
+/** The copy-paste command that reopens the session a source_ref points to; null when it is not a session. */
+export function resumeFor(sourceRef: string | null | undefined, project?: string | null): string | null {
+  const id = sessionIdOf(sourceRef);
+  return id ? resumeCommand(id, project) : null;
+}
+
 // ---------- task detail & search (UI) ----------
 
 /** A task with the context around it: its source item, the project's recent timeline and the people involved. */
@@ -1627,8 +1657,19 @@ export function getTaskDetail(id: number) {
     const e = findEntity("person", task.waiting_on);
     if (e) people.set(e.id, { id: e.id, kind: e.kind, name: e.name });
   }
+  // Where the task came from can be opened: the source item's link (or the task's own ref when it
+  // is one), and for a Claude Code session the command that resumes it.
+  const link = sourceUrl(source) ?? httpUrl(task.source_ref);
+  // Only a session can be resumed: a meeting's or a message's id may look like a session id too.
+  const resume = source
+    ? source.kind === "session"
+      ? resumeFor(source.source_ref, source.project ?? task.project)
+      : null
+    : /^session\b/i.test(task.source?.trim() ?? "")
+      ? resumeFor(task.source_ref, task.project)
+      : null;
   const sessions: TaskSession[] = listSessions({ task: id, limit: 5 }).map((s) => ({ ...s, resume: resumeCommand(s.id) }));
-  return { task, project, source, recent, entities: [...people.values()], tags, history: listTaskEvents(id), sessions, work: workCommand(task, project) };
+  return { task, project, source, recent, entities: [...people.values()], tags, link, resume, history: listTaskEvents(id), sessions, work: workCommand(task, project) };
 }
 
 export type SearchHit = {
