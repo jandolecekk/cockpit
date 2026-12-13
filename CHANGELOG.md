@@ -3,6 +3,15 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**Improved**
+- Timeline loads 50 items at a time, newest first, with an "Older" link at the end and "Back to the newest" once you are further down. The page used to draw the latest 200 at once and grew with every sync; search and the kind filter page the same way.
+- `npm run doctor` checks the close-of-day times: a `closeDayFrom` or `notifications.closeDayAt` that is not a time of day (HH:MM) is named with what cockpit does instead, and a nudge set inside the quiet hours is pointed out.
+
+**Fixed**
+- A `closeDayFrom` such as `"25:00"` no longer hides the "Close the day" button for most of the day; it falls back to 16:00 like any other value that is not a time.
+
 ## 0.5.0 — 2026-12-13
 
 **New**

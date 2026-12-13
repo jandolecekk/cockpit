@@ -9,5 +9,6 @@
   "sources": {},
   "syncTools": [],
   "backups": 14,
+  "closeDayFrom": "16:00",
   "agent": { "command": "claude {prompt}", "name": "Claude" }
 }
