@@ -3,7 +3,7 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
-## Unreleased
+## 0.5.0 — 2026-12-13
 
 **New**
 - `git config cockpit.requireDatabase true` makes the guard refuse a commit or push when it finds no usable database, instead of warning. `npm run setup` sets it when it enables the guard (re-run setup to get it in an existing clone); `npm run doctor` shows it. Clones that never ran setup and CI keep the warning.
