@@ -323,6 +323,7 @@ Environment variables:
 | `npm run setup` | Guided install, safe to re-run |
 | `npm run doctor` | Checks config, database, backups, MCP, hook, app, notifications and git guard (on, which databases it reads, whether it requires one) |
 | `npm run backup` | Saves today's database backup now and lists the backups |
+| `npm run export -- --format json\|csv\|md` | Exports your data to standard output or `--out <file>` (see [Export](#export)) |
 | `npm run guard` | Scans every tracked file for names, home paths, e-mails and secrets |
 | `npm run demo` | Sample data on http://localhost:3335 |
 | `npm run demo:empty` | An empty cockpit, as right after install, on http://localhost:3335 |
@@ -369,6 +370,22 @@ npm run app:install                                 # start the app again
 ```
 
 The database as it was before the restore stays in `data/before-restore/`.
+
+## Export
+
+Your data is yours to take along. **Settings → Export** downloads it, and `npm run export` writes the same files from the command line:
+
+- **JSON** (`cockpit-YYYY-MM-DD.json`): everything, as one document: projects, tasks of every status with their history, context items, people and topics with their links, meetings, briefs and sync runs. Keys in a fixed order, timestamps in UTC ISO 8601, and the app `version` at the top.
+- **CSV** (`cockpit-YYYY-MM-DD.csv`): the tasks, one row each, for a spreadsheet. UTF-8 with a BOM so accents show correctly, quoted as RFC 4180 says. A cell that a spreadsheet would run as a formula (`=`, `+`, `-`, `@`) starts with an apostrophe.
+- **Markdown** (`cockpit-YYYY-MM-DD.md`): a readable snapshot. Each project with its status, where you left off and the next step, its open tasks as `- [ ]` and what was done in the last 30 days as `- [x]`; tasks without a project at the end.
+
+```bash
+npm run export                                    # JSON to standard output
+npm run export -- --format csv --out tasks.csv
+npm run export -- --format md --dropped --out snapshot.md
+```
+
+CSV and Markdown include done tasks and leave dropped ones out; `--no-done` and `--dropped` change that (`done=0` and `dropped=1` on `/api/export`). Context hidden by an undone sync is left out, as everywhere in the app. Only the database is read: nothing from `cockpit.config.json` goes into an export, and the download is answered only to the app itself on this machine, like every other request.
 
 ## Uninstall
 
