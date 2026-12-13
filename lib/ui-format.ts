@@ -48,19 +48,20 @@ export function relativeTime(iso: string | null, locale: string): string {
  * few of them darker, which keeps neighbours on the wheel apart (teal from sky, indigo from blue).
  * Every pair is at least 0.08 apart in OKLab and at least 3:1 against the window and the sidebar
  * in both appearances. The order is the order new projects take colours in: the first five are
- * spread around the wheel, the rest fill the gaps. `projects.color` stores the name.
+ * spread around the wheel, the rest fill the gaps, and the blues come late because blue already
+ * means "interactive" and "new" in the UI. `projects.color` stores the name.
  */
 export const PROJECT_PALETTE = [
-  { name: "blue", hue: 260, dl: -0.05 },
-  { name: "red", hue: 27, dl: -0.04 },
+  { name: "purple", hue: 312, dl: 0 },
   { name: "green", hue: 148, dl: -0.05 },
   { name: "yellow", hue: 95, dl: 0 },
-  { name: "purple", hue: 312, dl: 0 },
-  { name: "teal", hue: 195, dl: -0.07 },
-  { name: "orange", hue: 60, dl: 0 },
-  { name: "pink", hue: 350, dl: 0 },
+  { name: "red", hue: 27, dl: -0.04 },
   { name: "sky", hue: 230, dl: 0 },
+  { name: "teal", hue: 195, dl: -0.07 },
+  { name: "pink", hue: 350, dl: 0 },
+  { name: "orange", hue: 60, dl: 0 },
   { name: "indigo", hue: 286, dl: -0.12 },
+  { name: "blue", hue: 260, dl: -0.05 },
 ] as const;
 
 export type ProjectColorName = (typeof PROJECT_PALETTE)[number]["name"];

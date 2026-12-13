@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Maximize2 } from "lucide-react";
-import { paletteColor, projectColor, PROJECT_COLORS } from "@/lib/ui-format";
+import { paletteColor, projectColor } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import {
   forceCenter,
@@ -283,7 +283,7 @@ export function Graph({
               aria-hidden
               className={`inline-block rounded-full ${k === "topic" ? "size-2 border-[1.5px] border-ink-3" : "size-2"}`}
               style={{
-                background: k === "project" ? paletteColor(PROJECT_COLORS[0]) : k === "person" ? "oklch(var(--avatar-l) var(--avatar-c) 60)" : "var(--panel)",
+                background: k === "project" ? paletteColor("blue") : k === "person" ? "oklch(var(--avatar-l) var(--avatar-c) 60)" : "var(--panel)",
                 opacity: show[k] ? 1 : 0.4,
               }}
             />
