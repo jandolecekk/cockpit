@@ -16,6 +16,9 @@ const { localDate } = await import("../lib/config.ts");
 // process (one process = one session or one headless /sync), so one bad run can't empty the board.
 const MAX_CLOSES = Number(process.env.COCKPIT_MAX_CLOSES) || 10;
 
+// Who this server writes as in a task's history. A headless runner may set COCKPIT_ACTOR=sync.
+const ACTOR = process.env.COCKPIT_ACTOR === "sync" ? "sync" : "claude";
+
 const { version } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "package.json"), "utf8"));
 
 // Sent to the client once, at connect; Claude Code adds it to the session's system prompt.
@@ -41,6 +44,7 @@ const TOOLS: Record<string, { title: string; kind: Kind }> = {
   list_tasks: { title: "List tasks", kind: "read" },
   create_task: { title: "Create task", kind: "idempotent" }, // same call again returns the task as duplicate
   update_task: { title: "Update task", kind: "idempotent" },
+  get_task_history: { title: "Task history", kind: "read" },
   list_projects: { title: "List projects", kind: "read" },
   get_project: { title: "Get project", kind: "read" },
   upsert_project: { title: "Create or update project", kind: "idempotent" },
@@ -159,7 +163,8 @@ tool(
     },
   },
   async (a) => {
-    const r = db.createTask(a);
+    // A task the user dictates is still written by Claude: created_by says whose task it is, the history says who wrote it.
+    const r = db.createTask({ ...a, actor: ACTOR });
     return ok(r.duplicate ? r : { ...r, ...missingDetails(r.task) });
   },
 );
@@ -200,9 +205,31 @@ tool(
       const notes = rest.notes ?? current.notes;
       rest.notes = notes ? `${notes}\n${line}` : line;
     }
-    const t = db.updateTask(id, { ...rest, ...(reviewed === undefined ? {} : { reviewed: reviewed ? 1 : 0 }) });
+    const t = db.updateTask(id, { ...rest, ...(reviewed === undefined ? {} : { reviewed: reviewed ? 1 : 0 }) }, { actor: ACTOR });
     if (t && closing) closes++;
     return t ? ok(t) : fail(`No task ${id}`);
+  },
+);
+
+tool(
+  "get_task_history",
+  {
+    description:
+      "What happened to tasks, newest first: created, status / due / project / priority / waiting_on changes, triage decisions (kind 'triage', new_value kept | dropped | done | planned | opened), follow-ups and notes, each with who did it (actor me | claude | sync). With id: one task's history. Without id: recent events across tasks, each with its task's title, project, source and created_by; filter with since, kind and value. E.g. kind='triage', value='dropped', since=<a week ago> lists the new tasks the user dropped at triage, to learn what not to create again.",
+    inputSchema: {
+      id: z.number().int().optional().describe("Task id; omit for events across tasks"),
+      since: z.string().optional().describe("ISO date or timestamp; only without id"),
+      kind: z.enum(db.TASK_EVENT_KINDS as [string, ...string[]]).optional(),
+      value: z.string().optional().describe("Match new_value exactly, e.g. 'dropped'; only without id"),
+      limit: z.number().int().optional(),
+    },
+  },
+  async ({ id, since, kind, value, limit }) => {
+    if (id === undefined) return ok(db.listRecentTaskEvents({ since, kind: kind as never, value, limit }));
+    const task = db.getTask(id);
+    if (!task) return fail(`No task ${id}`);
+    const events = db.listTaskEvents(id, limit).filter((e) => !kind || e.kind === kind);
+    return ok({ task: { id: task.id, title: task.title, status: task.status, project: task.project, created_by: task.created_by }, events });
   },
 );
 
