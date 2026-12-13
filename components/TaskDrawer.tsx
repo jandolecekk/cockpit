@@ -29,6 +29,7 @@ import {
 import { loadTaskDetail, saveTask } from "@/app/actions";
 import { useI18n } from "./I18n";
 import { useOpenTask } from "./TaskOpen";
+import { REFRESHED_EVENT } from "./LiveRefresh";
 import { dueInfo, projectColor, relativeTime } from "@/lib/ui-format";
 import type { Key } from "@/lib/i18n";
 
@@ -130,7 +131,9 @@ export function TaskDrawer() {
   const [data, setData] = useState<Detail | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "missing">("idle");
   const [shown, setShown] = useState(false);
-  const [, startTransition] = useTransition();
+  const [saving, startTransition] = useTransition();
+  const savingRef = useRef(false);
+  savingRef.current = saving;
   const panel = useRef<HTMLElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
 
@@ -171,6 +174,20 @@ export function TaskDrawer() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [id, open]);
+
+  // After a live refresh, show what changed elsewhere (Claude added a note), unless a change of
+  // yours is still being saved. Typing defers the refresh itself (LiveRefresh).
+  useEffect(() => {
+    if (!id) return;
+    const reload = () => {
+      if (savingRef.current) return;
+      loadTaskDetail(id).then((d) => {
+        if (d && !savingRef.current) setData((cur) => (cur?.task.id === d.task.id ? d : cur));
+      });
+    };
+    window.addEventListener(REFRESHED_EVENT, reload);
+    return () => window.removeEventListener(REFRESHED_EVENT, reload);
+  }, [id]);
 
   if (!id) return null;
 

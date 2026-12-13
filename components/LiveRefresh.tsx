@@ -6,7 +6,11 @@ import { useRouter } from "next/navigation";
 /** How often the open, visible app asks whether anything changed. */
 const POLL_MS = 30_000;
 
-const editing = () => !!document.activeElement?.closest("input, textarea, select, [contenteditable]");
+/** Fired after a live refresh, for client components that load their own data (the task drawer). */
+export const REFRESHED_EVENT = "cockpit:refreshed";
+
+// A focused select is not editing: a choice there is saved at once. Text fields hold what is typed.
+const editing = () => !!document.activeElement?.closest("input, textarea, [contenteditable]");
 
 /**
  * Keeps the open app current when something else changes the data: a task Claude adds over MCP,
@@ -14,8 +18,8 @@ const editing = () => !!document.activeElement?.closest("input, textarea, select
  * (/api/changes, lib/db.ts changeStamp) every 30 s and right away when the window comes back to
  * the front, and calls router.refresh() only when the stamp differs from the one this page was
  * rendered with. router.refresh() re-renders the server components and keeps client state and
- * scroll, so an open drawer or palette stays open. While you type in a field it waits until you
- * leave it.
+ * scroll, so an open drawer or palette stays open (the drawer reloads its task, see TaskDrawer).
+ * While you type in a field it waits until you leave it.
  */
 export function LiveRefresh({ stamp }: { stamp: string }) {
   const router = useRouter();
@@ -36,6 +40,7 @@ export function LiveRefresh({ stamp }: { stamp: string }) {
       }
       waiting = false;
       router.refresh();
+      window.dispatchEvent(new Event(REFRESHED_EVENT));
     };
 
     const check = async () => {
