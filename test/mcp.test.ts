@@ -117,6 +117,14 @@ test("get_meeting_prep: from_last_time has the previous occurrence and the tasks
   assert.deepEqual(f.done_since.map((t: any) => t.id), [done.data.task.id]);
   assert.deepEqual(f.counts, { you_owe: 1, they_owe: 1, done_since: 1 });
   assert.deepEqual(f.you_owe[0].from, { id: f.previous.id, date: "2026-11-27" });
+  assert.deepEqual(Object.keys(f.previous).sort(), ["date", "id", "project", "source_ref", "title", "ts", "url"]);
+  // The description names every field and says that the lists overlap with mine / waiting.
+  const { tools } = await client.listTools();
+  const text = tools.find((t) => t.name === "get_meeting_prep")!.description ?? "";
+  for (const field of [...Object.keys(f.previous), ...Object.keys(f)]) assert.ok(text.includes(field), `description names ${field}`);
+  assert.match(text, /may also be in mine \/ waiting/);
+  assert.ok(data.mine.some((t: any) => t.id === owe.data.task.id), "the overlap the description speaks of");
+  assert.match(tools.find((t) => t.name === "set_events")!.description ?? "", /Never a video-call or room link/);
   // The same title with someone else is another meeting.
   assert.equal((await call("get_meeting_prep", { event: day.data[1].id })).data.from_last_time, null);
   await call("set_events", { date: "2999-12-30", events: [] });
