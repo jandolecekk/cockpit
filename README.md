@@ -39,7 +39,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **Week**: a weekly review per project.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
 - **Timeline**: every context item with its source.
-- **MCP server** with 18 tools, so any Claude Code session can use the cockpit.
+- **MCP server** with 19 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
 - **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync and the Friday weekly review. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
@@ -139,7 +139,7 @@ Once the MCP server is registered for your user, any session can use the cockpit
 
 > "What's on today?" · "Add a task to website: ship the pricing page, due Friday" · "What did we decide about the pricing calculator?" · "What's going on with Anna?" · "Mark the Stripe task done, it shipped in a1b2c3d"
 
-Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task_history`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
 
 ### How Claude creates tasks
 
@@ -230,6 +230,7 @@ Environment variables:
 - `COCKPIT_DB` and `COCKPIT_CONFIG` point to another database or config file.
 - `CLAUDE_BIN` points to another `claude` binary.
 - `COCKPIT_MAX_CLOSES` changes how many tasks Claude may close per session.
+- `COCKPIT_ACTOR=sync` makes the MCP server sign its changes in a task's history as "sync" instead of "Claude"; `scripts/run_sync.sh` and `scripts/run_backfill.sh` set it.
 
 ## Commands
 

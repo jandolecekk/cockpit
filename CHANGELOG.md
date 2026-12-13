@@ -3,6 +3,13 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**New**
+- Task history: every task keeps a record of what happened to it (created, status, due date, project, priority, waiting on, triage, follow-ups, notes) and who did it: you, Claude or the sync. The task detail shows it at the bottom, newest first. Existing tasks start with a single "Created" line; the database is updated on the first start, nothing to do.
+- Weekly review: how you triaged the week's new tasks (kept, planned, already done, dropped) and what share of the tasks Claude created you dropped, a signal that `/sync` creates tasks you don't want.
+- MCP: `get_task_history` (read-only), for one task or across tasks. `/sync` may read what you dropped last week to avoid creating the same kind of task again.
+
 ## 0.4.0 — 2026-12-13
 
 **New**

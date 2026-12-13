@@ -142,7 +142,7 @@ for (const [i, it] of items.entries()) {
   });
 }
 
-type T = { title: string; project: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; reviewed?: boolean; doneDaysAgo?: number; createdDaysAgo: number; notes?: string };
+type T = { title: string; project: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; reviewed?: boolean; doneDaysAgo?: number; dropDaysAgo?: number; createdDaysAgo: number; notes?: string };
 const tasks: T[] = [
   { title: "Send interview feedback for candidate C", project: "hiring", priority: 1, due: 0, source: "meeting Final interview: candidate C", createdDaysAgo: 1 },
   { title: "Vote on Chloe's two hero copy options", project: "website", source: "slack #website / Chloe Martin", createdDaysAgo: 1 },
@@ -154,6 +154,8 @@ const tasks: T[] = [
   { title: "Write email 4 (case study)", project: "onboarding", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 12 },
   { title: "Add the pipeline runbook to the wiki", project: "data-pipeline", priority: 3, source: "session data-pipeline", reviewed: true, createdDaysAgo: 15 },
   { title: "Accessibility pass on the nav", project: "website", source: "session website", reviewed: true, createdDaysAgo: 9 },
+  { title: "Rename the staging bucket", project: "data-pipeline", source: "session data-pipeline", reviewed: true, createdDaysAgo: 2, dropDaysAgo: 1 },
+  { title: "Reply to the conference invite", project: "hiring", source: "slack DM Eva Horvat", reviewed: true, createdDaysAgo: 3, dropDaysAgo: 2 },
   { title: "Shorten the take-home to 2 hours", project: "hiring", status: "done", source: "meeting Hiring sync", reviewed: true, createdDaysAgo: 10, doneDaysAgo: 8 },
   { title: "Retries and alerting for the nightly job", project: "data-pipeline", status: "done", source: "meeting Pipeline kickoff", reviewed: true, createdDaysAgo: 30, doneDaysAgo: 17 },
   { title: "Launch emails 1–3 for 10% of trials", project: "onboarding", status: "done", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 28, doneDaysAgo: 14 },
@@ -161,11 +163,16 @@ const tasks: T[] = [
   { title: "Component library from the design system", project: "website", status: "done", source: "decision Website stack", reviewed: true, createdDaysAgo: 40, doneDaysAgo: 24 },
 ];
 const raw = db.getDb();
+// Task history, written as the app would have: what happened to each task and who did it.
+const addEvent = raw.prepare("INSERT INTO task_events (task_id, ts, actor, kind, old_value, new_value) VALUES (?, ?, ?, ?, ?, ?)");
+const hist = (id: number, ts: string, actor: "me" | "claude" | "sync", kind: string, from: string | null, to: string | null) =>
+  addEvent.run(id, ts, actor, kind, from, to);
+const ids: Record<string, number> = {};
 for (const t of tasks) {
   const { task } = db.createTask({
     title: t.title,
     project: t.project,
-    status: t.status === "done" ? "todo" : t.status,
+    status: t.status === "waiting" ? "waiting" : "todo",
     priority: t.priority,
     due: t.due === undefined ? undefined : localDate(new Date(now + t.due * DAY)),
     waiting_on: t.waiting_on,
@@ -176,10 +183,41 @@ for (const t of tasks) {
   raw
     .prepare("UPDATE tasks SET created_at = ?, updated_at = ?, reviewed = ? WHERE id = ?")
     .run(at(t.createdDaysAgo), at(t.createdDaysAgo), t.reviewed ? 1 : 0, task.id);
+  ids[t.title] = task.id;
+  // Triaged the morning after the sync created it.
+  const triaged = at(Math.max(t.createdDaysAgo - 1, 0), 9);
+  if (t.reviewed && t.dropDaysAgo === undefined) hist(task.id, triaged, "me", "triage", null, t.due === undefined ? "kept" : "planned");
   if (t.status === "done") {
     const done = at(t.doneDaysAgo ?? 0);
     raw.prepare("UPDATE tasks SET status = 'done', done_at = ?, updated_at = ? WHERE id = ?").run(done, done, task.id);
+    hist(task.id, done, "me", "status", "todo", "done");
   }
+  if (t.status === "doing") {
+    const started = at(1, 9);
+    raw.prepare("UPDATE tasks SET status = 'doing', updated_at = ? WHERE id = ?").run(started, task.id);
+    hist(task.id, started, "me", "status", "todo", "doing");
+  }
+  if (t.dropDaysAgo !== undefined) {
+    const dropped = at(t.dropDaysAgo, 9);
+    raw.prepare("UPDATE tasks SET status = 'dropped', updated_at = ? WHERE id = ?").run(dropped, task.id);
+    hist(task.id, dropped, "me", "triage", null, "dropped");
+    hist(task.id, dropped, "me", "status", "todo", "dropped");
+  }
+}
+// One task with a longer story: asked, nudged twice, the date moved by Claude after a Slack message.
+{
+  const id = ids["Final hero copy"];
+  const nudge1 = at(5, 10);
+  hist(id, nudge1, "me", "follow_up", null, "nudge");
+  hist(id, nudge1, "me", "due", localDate(new Date(now - 5 * DAY)), localDate(new Date(now - 3 * DAY)));
+  const moved = at(3, 8);
+  hist(id, moved, "sync", "due", localDate(new Date(now - 3 * DAY)), localDate(new Date(now - 2 * DAY)));
+  hist(id, moved, "sync", "note", null, 'due from "by Friday", slack #website');
+  hist(id, at(2, 15), "me", "priority", "2", "1");
+  hist(id, at(2, 16), "me", "priority", "1", "2");
+  const s = ids["Create Stripe prices for the new tiers"];
+  hist(s, at(2, 11), "claude", "due", null, localDate(new Date(now + DAY)));
+  hist(s, at(2, 12), "me", "due", localDate(new Date(now + DAY)), null);
 }
 // A few more finished tasks spread over the weeks, for the heatmap and weekly review.
 for (let i = 0; i < 18; i++) {
@@ -187,6 +225,7 @@ for (let i = 0; i < 18; i++) {
   const { task } = db.createTask({ title: `Small fix #${i + 1}`, project, source: "session", created_by: "claude", allow_similar: true });
   const done = at(1 + Math.floor(rand() * 50));
   raw.prepare("UPDATE tasks SET status = 'done', reviewed = 1, created_at = ?, done_at = ?, updated_at = ? WHERE id = ?").run(done, done, done, task.id);
+  hist(task.id, done, "claude", "status", "todo", "done");
 }
 
 const today = localDate();
@@ -230,6 +269,8 @@ const inSync = new Date(now - 2 * 3600e3 + 3 * 60e3).toISOString();
 raw.prepare("UPDATE context_items SET created_at = ts").run();
 raw.prepare("UPDATE context_items SET created_at = ? WHERE id IN (SELECT id FROM context_items ORDER BY ts DESC LIMIT 17)").run(inSync);
 raw.prepare("UPDATE tasks SET created_at = ?, updated_at = ? WHERE reviewed = 0").run(inSync, inSync);
+// Every task was created by the sync that found it, at the time the task says.
+raw.prepare("UPDATE task_events SET actor = 'sync', ts = (SELECT created_at FROM tasks WHERE tasks.id = task_id) WHERE kind = 'created'").run();
 // The sync wrote the brief too, so its time agrees with "Synced 2 hours ago".
 raw.prepare("UPDATE briefs SET created_at = ?").run(inSync);
 db.recordSync({ window_start: at(1, 7), window_end: syncEnd, summary: "17 context items, 3 new tasks, brief written" });
