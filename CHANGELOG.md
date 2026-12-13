@@ -3,6 +3,15 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**Fixed**
+- Today no longer says "All clear. All new tasks triaged." before the first sync has run: it says that nothing has been synced yet.
+- Graph on a phone: long names wrap onto two lines, the first view fits every label inside the frame, and the layout is taller than wide on a narrow screen.
+- Person and topic chips are 36px tall on a touch screen, and the back link on a project or person page has a larger tap area.
+- A zero count next to a project on the Week page was too faint to read; it now has the same contrast as other secondary text.
+- Two navigation labels read by screen readers were English in the Czech interface.
+
 ## 0.4.0 — 2026-12-13
 
 **New**
