@@ -25,6 +25,8 @@ export type Project = {
   folder: string | null;
   updated_at: string;
   last_activity: string | null;
+  /** Names the project had before a rename, as a JSON array; the git guard keeps blocking them. */
+  former_names?: string | null;
 };
 
 export type Task = {
@@ -120,7 +122,8 @@ CREATE TABLE IF NOT EXISTS projects (
   folder TEXT,
   updated_at TEXT NOT NULL,
   last_activity TEXT,
-  color TEXT
+  color TEXT,
+  former_names TEXT
 );
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -284,7 +287,47 @@ function migrate(db: DatabaseSync) {
     });
     db.exec("PRAGMA user_version = 1");
   }
+  migrateFormerNames(db);
   migrateProjectColors(db);
+}
+
+/**
+ * Former project names (0.5.0): add projects.former_names to databases created before it.
+ * Safe on a live database: the column is nullable and another process may add it first.
+ */
+function migrateFormerNames(db: DatabaseSync) {
+  const has = () => (db.prepare("PRAGMA table_info(projects)").all() as { name: string }[]).some((c) => c.name === "former_names");
+  if (has()) return;
+  try {
+    db.exec("ALTER TABLE projects ADD COLUMN former_names TEXT");
+  } catch (e) {
+    if (!has()) throw e;
+  }
+}
+
+/** Former names of a project, oldest first. */
+export function formerProjectNames(p: Pick<Project, "former_names">): string[] {
+  try {
+    const list = JSON.parse(p.former_names || "[]");
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The former_names value after a rename from `existing.name` to `next`, or undefined when nothing
+ * changes. The old name is kept so the git guard still blocks it; a name taken back is dropped.
+ * Only for a rename a person makes (updateProject): upsertProject runs on every /sync, and the
+ * names Claude tries there would pile up.
+ */
+function formerNamesAfterRename(existing: Project, next: string | null | undefined): string | undefined {
+  const name = next?.trim();
+  if (!name || name === existing.name) return undefined;
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const list = formerProjectNames(existing).filter((f) => !same(f, existing.name) && !same(f, name));
+  if (!same(existing.name, name) && !same(existing.name, existing.slug)) list.push(existing.name);
+  return JSON.stringify(list);
 }
 
 /**
@@ -472,6 +515,8 @@ export function updateProject(slug: string, patch: ProjectEdit): Project | null 
     const name = patch.name.trim();
     if (!name) throw new Error("A project needs a name");
     set.name = name;
+    const former = formerNamesAfterRename(existing, name);
+    if (former !== undefined) set.former_names = former;
   }
   if (patch.status !== undefined) {
     if (!isProjectStatus(patch.status)) throw new Error(`Unknown project status: ${patch.status}`);

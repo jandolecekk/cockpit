@@ -54,7 +54,7 @@ export function daysSince(iso: string | null): number {
  */
 export function ageLabel(
   iso: string | null,
-  mode: "created" | "updated",
+  mode: "created" | "updated" | "idle",
 ): { text: string; tone: "muted" | "warn" | "danger"; days: number; title: string } | null {
   if (!iso) return null;
   const days = daysSince(iso);
@@ -66,6 +66,11 @@ export function ageLabel(
       tone: days >= 14 ? "danger" : days >= 4 ? "warn" : "muted",
       days,
     };
+  }
+  if (mode === "idle") {
+    // Old and undated: days since the last change, which is what makes the task old.
+    const text = `${t("waitingDays")} ${dayCount(days, locale())}`;
+    return days < 1 ? null : { text, title: text, tone: "warn", days };
   }
   if (days < 2) return null;
   return {

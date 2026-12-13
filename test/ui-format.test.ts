@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateIn, dayCount, dueInfo, fullDate, relativeTime, shortDate, taskSubtitle } from "../lib/ui-format.ts";
+import { dateIn, dayCount, dueInfo, fullDate, relativeTime, shortDate, taskSubtitle, todayEmptyText, wrapLabel } from "../lib/ui-format.ts";
 
 const words = { overdue: "overdue", today: "today", tomorrow: "tomorrow" };
 const slova = { overdue: "po termínu", today: "dnes", tomorrow: "zítra" };
@@ -80,4 +80,28 @@ test("palette: only a due date in the last segment of a task's subtitle is refor
   assert.equal(taskSubtitle("Website relaunch", "en-GB"), "Website relaunch");
   assert.equal(taskSubtitle("", "en-GB"), "");
   assert.equal(taskSubtitle(undefined, "en-GB"), undefined);
+});
+
+test("empty Today list: nothing is 'all clear' before the first sync", () => {
+  // a fresh install
+  assert.deepEqual(todayEmptyText({ synced: false, open: 0, fresh: 0 }), ["nothingYet"]);
+  // a task added by hand for later, still no sync: not "All clear. All new tasks triaged."
+  assert.deepEqual(todayEmptyText({ synced: false, open: 2, fresh: 0 }), ["nothingToday", "notSyncedHint"]);
+  assert.deepEqual(todayEmptyText({ synced: false, open: 2, fresh: 1 }), ["nothingToday", "notSyncedHint"]);
+  // after a sync
+  assert.deepEqual(todayEmptyText({ synced: true, open: 0, fresh: 0 }), ["allClear", "triageDone"]);
+  assert.deepEqual(todayEmptyText({ synced: true, open: 3, fresh: 2 }), ["allClear"]);
+});
+
+test("graph labels wrap onto two lines instead of running wide", () => {
+  assert.deepEqual(wrapLabel("Website"), ["Website"]);
+  assert.deepEqual(wrapLabel("Customer research"), ["Customer", "research"]);
+  // breaks at the space nearest the middle
+  assert.deepEqual(wrapLabel("Annual pricing page redesign"), ["Annual pricing", "page redesign"]);
+  // no space to break at: one line, cut
+  assert.deepEqual(wrapLabel("#internationalisation"), ["#internationali…"]);
+  // each line is cut to the width
+  assert.deepEqual(wrapLabel("Extraordinarily long-winded project"), ["Extraordinarily", "long-winded pro…"]);
+  for (const line of wrapLabel("A very long project name that keeps going and going")) assert.ok(line.length <= 16);
+  assert.deepEqual(wrapLabel("  spaced   out  "), ["spaced out"]);
 });
