@@ -68,7 +68,7 @@ test("a new database has the column from the start", () => {
 test("push_context stores an http(s) url and nothing else", () => {
   const ok = db.pushContext({ kind: "meeting", title: "Pricing review", source_ref: "meet-1", url: " https://notes.example.com/m/1 " });
   assert.equal(ok.item.url, "https://notes.example.com/m/1");
-  for (const [i, bad] of ["javascript:alert(1)", "notes.example.com/m/2", "file:///tmp/x", "", "data:text/html,x"].entries())
+  for (const [i, bad] of ["javascript:alert(1)", "notes.example.com/m/2", "file:///tmp/x", "", "data:text/html,x", "https://user:pw@notes.example.com/m/3"].entries())
     assert.equal(db.pushContext({ kind: "note", title: `n${i}`, source_ref: `bad-${i}`, url: bad }).item.url, null, bad);
   assert.equal(db.pushContext({ kind: "note", title: "no url", source_ref: "plain" }).item.url, null);
 });
@@ -99,6 +99,21 @@ test("task detail: the source's link, the task's own ref when it is a link, and 
   const d3 = db.getTaskDetail(fromSession.id)!;
   assert.equal(d3.link, null);
   assert.equal(d3.resume, `cd ~/'projects/website' && claude --resume ${sid}`);
+
+  // A meeting whose id is a UUID is not a session: no resume command, with or without its item.
+  const mid = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a";
+  db.pushContext({ kind: "meeting", title: "Kickoff", project: "website", source_ref: mid });
+  const fromUuidMeeting = db.createTask({ title: "Send the kickoff notes", project: "website", source: "meeting 2026-12-01 Kickoff", source_ref: mid, created_by: "me" }).task;
+  assert.equal(db.getTaskDetail(fromUuidMeeting.id)!.source?.kind, "meeting");
+  assert.equal(db.getTaskDetail(fromUuidMeeting.id)!.resume, null);
+  const orphanMeeting = db.createTask({ title: "Book the room", source: "meeting 2026-12-02 Planning", source_ref: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", created_by: "me" }).task;
+  assert.equal(db.getTaskDetail(orphanMeeting.id)!.resume, null);
+  const noSourceText = db.createTask({ title: "Mystery ref", source_ref: "1a2b3c4d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", created_by: "me" }).task;
+  assert.equal(db.getTaskDetail(noSourceText.id)!.resume, null);
+  // A session task whose item is not in the cockpit (yet) still gets its command.
+  const orphanSid = "5e6f7a8b-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const orphanSession = db.createTask({ title: "Pick up the refactor", project: "website", source: "Session website", source_ref: `${orphanSid}@2026-12-03`, created_by: "me" }).task;
+  assert.equal(db.getTaskDetail(orphanSession.id)!.resume, `cd ~/'projects/website' && claude --resume ${orphanSid}`);
 
   const plain = db.createTask({ title: "No source at all", created_by: "me" }).task;
   const d4 = db.getTaskDetail(plain.id)!;

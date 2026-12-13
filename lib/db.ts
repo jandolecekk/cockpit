@@ -1383,7 +1383,14 @@ export function getTaskDetail(id: number) {
   // Where the task came from can be opened: the source item's link (or the task's own ref when it
   // is one), and for a Claude Code session the command that resumes it.
   const link = sourceUrl(source) ?? httpUrl(task.source_ref);
-  const resume = resumeFor(source?.kind === "session" ? source.source_ref : task.source_ref, source?.project ?? task.project);
+  // Only a session can be resumed: a meeting's or a message's id may look like a session id too.
+  const resume = source
+    ? source.kind === "session"
+      ? resumeFor(source.source_ref, source.project ?? task.project)
+      : null
+    : /^session\b/i.test(task.source?.trim() ?? "")
+      ? resumeFor(task.source_ref, task.project)
+      : null;
   return { task, project, source, recent, entities: [...people.values()], tags, link, resume };
 }
 
