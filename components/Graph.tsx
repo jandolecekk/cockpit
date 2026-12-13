@@ -123,17 +123,30 @@ export function Graph({
     return () => ro.disconnect();
   }, []);
 
+  // A live refresh (LiveRefresh) hands over new arrays even when nothing in the graph changed:
+  // keep the previous ones then, so the layout is not started again.
+  const signature = JSON.stringify([
+    nodes.map((n) => [n.id, n.kind, n.label, n.weight, n.href]),
+    edges.map((e) => [e.source, e.target, e.weight]),
+  ]);
+  const content = useRef({ signature, nodes, edges });
+  if (content.current.signature !== signature) content.current = { signature, nodes, edges };
+  const graph = content.current;
+  // Where each node was last drawn: a real change (or a filter) starts from there, not from scratch.
+  const placed = useRef(new Map<string, { x: number; y: number }>());
+
   const { simNodes, simLinks } = useMemo(() => {
-    const visible = nodes.filter((n) => show[n.kind]);
+    const visible = graph.nodes.filter((n) => show[n.kind]);
     const ids = new Set(visible.map((n) => n.id));
-    const simNodes: SimNode[] = visible.map((n) => ({ ...n, r: radius(n) }));
-    const simLinks: SimLink[] = edges
+    const simNodes: SimNode[] = visible.map((n) => ({ ...n, r: radius(n), ...placed.current.get(n.id) }));
+    const simLinks: SimLink[] = graph.edges
       .filter((e) => ids.has(e.source) && ids.has(e.target))
       .map((e) => ({ source: e.source, target: e.target, weight: e.weight }));
     return { simNodes, simLinks };
-  }, [nodes, edges, show]);
+  }, [graph, show]);
 
   useEffect(() => {
+    const known = simNodes.filter((n) => placed.current.has(n.id)).length;
     const sim = forceSimulation<SimNode>(simNodes)
       .alphaDecay(0.045)
       .force(
@@ -161,7 +174,10 @@ export function Graph({
       // Gravity keeps small, unconnected clusters (one project, one person) near the middle.
       .force("x", forceX(0).strength(0.045))
       .force("y", forceY(0).strength(0.065))
-      .on("tick", () => setTick((t) => t + 1))
+      .on("tick", () => {
+        for (const n of simNodes) placed.current.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
+        setTick((t) => t + 1);
+      })
       .on("end", () => {
         if (fitted.current || !simNodes.length) return;
         fitted.current = true;
@@ -175,7 +191,9 @@ export function Graph({
         const k = Math.max(0.35, Math.min(1.6, w / (maxX - minX), h / (maxY - minY)));
         setView({ k, x: -((minX + maxX) / 2) * k, y: -((minY + maxY) / 2) * k });
       });
-    fitted.current = false;
+    if (known === 0) fitted.current = false; // first layout: fit the view when it settles
+    // Nodes already placed only settle around what changed, so the picture does not reshuffle.
+    else sim.alpha(known === simNodes.length ? 0.05 : 0.3);
     simRef.current = sim;
     return () => {
       sim.stop();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Hourglass, StickyNote } from "lucide-react";
 import { moveTask } from "@/app/actions";
@@ -98,7 +98,13 @@ export function Board({ tasks: initial, projectNames }: { tasks: Task[]; project
   const [over, setOver] = useState<TaskStatus | null>(null);
   const [dragId, setDragId] = useState<number | null>(null);
   const [, start] = useTransition();
-  useEffect(() => setTasks(initial), [initial]);
+  // Moves still being saved: new server data (a live refresh landing mid-move) keeps them, so a
+  // dropped card does not jump back to its old column and forward again.
+  const moving = useRef(new Map<number, TaskStatus>());
+  useEffect(
+    () => setTasks(initial.map((x) => (moving.current.has(x.id) ? { ...x, status: moving.current.get(x.id)!, reviewed: 1 } : x))),
+    [initial],
+  );
 
   const drop = (status: TaskStatus, e: React.DragEvent) => {
     e.preventDefault();
@@ -107,8 +113,15 @@ export function Board({ tasks: initial, projectNames }: { tasks: Task[]; project
     const id = Number(e.dataTransfer.getData("text/task-id"));
     const task = tasks.find((x) => x.id === id);
     if (!task || task.status === status) return;
+    moving.current.set(id, status);
     setTasks((ts) => ts.map((x) => (x.id === id ? { ...x, status, reviewed: 1 } : x)));
-    start(() => moveTask(id, status));
+    start(async () => {
+      try {
+        await moveTask(id, status);
+      } finally {
+        moving.current.delete(id);
+      }
+    });
   };
 
   return (

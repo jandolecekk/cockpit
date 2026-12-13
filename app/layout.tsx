@@ -7,7 +7,8 @@ import { ContextSwitcher, Nav } from "@/components/Nav";
 import { I18nProvider } from "@/components/I18n";
 import { TaskDrawer } from "@/components/TaskDrawer";
 import { CommandPalette } from "@/components/CommandPalette";
-import { listProjects, listTasks } from "@/lib/db";
+import { LiveRefresh } from "@/components/LiveRefresh";
+import { changeStamp, listProjects, listTasks } from "@/lib/db";
 import { getConfig, localDate } from "@/lib/config";
 import { dictionary, lang, locale, t } from "@/lib/i18n";
 import { projectColorCss } from "@/lib/ui-format";
@@ -71,6 +72,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <TaskDrawer />
             <CommandPalette projects={projects} />
           </Suspense>
+          <LiveRefresh stamp={changeStamp()} />
         </I18nProvider>
       </body>
     </html>

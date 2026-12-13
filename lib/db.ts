@@ -728,6 +728,7 @@ export function pushContext(c: {
       ).run(ts, n(c.project), c.title, n(c.body), peopleList === undefined ? 0 : 1, people, existing.id);
       id = existing.id;
       updated = true;
+      bumpContextRev(db); // an edit in place moves no count or id: tell the open app (changeStamp)
     }
   }
   if (id === null) {
@@ -878,6 +879,7 @@ export function tagContext(
       ensureProject(p);
       insP.run(contextId, p);
     }
+    bumpContextRev(db); // a swapped tag keeps the counts: tell the open app (changeStamp)
     return { people, topics, related_projects: related };
   });
 }
@@ -1401,4 +1403,44 @@ export function changeTask(
     const patch = change(task);
     return patch ? updateTask(id, patch) : task;
   });
+}
+
+// ---------- change stamp (live refresh) ----------
+
+/**
+ * A short string that changes whenever something the pages show changes: tasks, context and its
+ * tags, projects, people and topics, meetings, briefs, sync runs and sessions, and the date (so
+ * Today turns over at midnight). The open app polls it (app/api/changes) and refreshes only when
+ * it differs, so a task Claude adds over MCP shows up without reloading. app_state is left out on
+ * purpose (notifications write there and are not shown), except the context revision: editing a
+ * context item in place or swapping its tags changes no count, id or newest timestamp, so those
+ * writes bump it (bumpContextRev).
+ */
+export function changeStamp(): string {
+  const row = getDb()
+    .prepare(
+      `SELECT
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') FROM tasks) AS tasks,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(id), 0) || '.' || COALESCE(MAX(ts), '') FROM context_items) AS context,
+        (SELECT COUNT(*) FROM context_entities) || '.' || (SELECT COUNT(*) FROM context_projects) AS tags,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') || '.' || COALESCE(MAX(last_activity), '') FROM projects) AS projects,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') FROM entities) AS entities,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(id), 0) FROM events) AS events,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(created_at), '') FROM briefs) AS briefs,
+        (SELECT COALESCE(MAX(id), 0) FROM sync_runs) AS syncs,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') FROM sessions) AS sessions,
+        (SELECT COALESCE(MAX(value), '0') FROM app_state WHERE key = '${CONTEXT_REV}') AS contextRev`,
+    )
+    .get() as Record<string, string | number>;
+  return [localDate(), ...Object.values(row)].join("|");
+}
+
+const CONTEXT_REV = "context_rev";
+
+/** Count edits that leave no other trace in changeStamp (see there). */
+function bumpContextRev(db: DatabaseSync) {
+  db.prepare(
+    `INSERT INTO app_state (key, value, updated_at) VALUES (?, '1', ?)
+     ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1, updated_at = excluded.updated_at`,
+  ).run(CONTEXT_REV, now());
 }
