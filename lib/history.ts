@@ -17,7 +17,8 @@ export type HistoryRow = {
     | "title"
     | "note"
     | "triage"
-    | "follow_up";
+    | "follow_up"
+    | "sync_undo";
   value: string | null;
   old: string | null;
   /** For "triage planned": the date; for "status waiting": who. */
@@ -29,7 +30,8 @@ export type HistoryRow = {
  * - a follow-up action (got a reply, nudged, gave up) stands for its status, date and note lines;
  * - a triage decision stands for the status or date it set ("opened" and "seen" are no decision: left out);
  * - parking a task says who it waits on, instead of a second "waiting on" line;
- * - a note written with another change (Claude's evidence when it closes a task) is not listed apart.
+ * - a note written with another change (Claude's evidence when it closes a task) is not listed apart;
+ * - an undone sync (or the undo taken back) stands for the status it set.
  * Input and output are newest first.
  */
 export function historyRows(events: TaskEvent[]): HistoryRow[] {
@@ -52,6 +54,11 @@ export function historyRows(events: TaskEvent[]): HistoryRow[] {
     const followUp = find("follow_up");
     if (followUp) {
       rows.push(row(followUp, followUp.new_value === "nudge" ? (find("due")?.new_value ?? null) : null));
+      continue;
+    }
+    const syncUndo = find("sync_undo");
+    if (syncUndo) {
+      rows.push(row(syncUndo, find("status")?.new_value ?? null));
       continue;
     }
     const triage = find("triage");

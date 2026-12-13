@@ -11,7 +11,7 @@ Read `cockpit.config.json` first: `userName`, `language` (write task titles, con
 
 ## 0. Tools and sources
 
-Load the cockpit tools with ToolSearch in one call: `get_last_sync`, `list_tasks`, `create_task`, `update_task`, `get_task_history`, `list_projects`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `set_events`, `write_brief`, `record_sync`.
+Load the cockpit tools with ToolSearch in one call: `begin_sync`, `list_tasks`, `create_task`, `update_task`, `get_task_history`, `list_projects`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `set_events`, `write_brief`, `record_sync`.
 
 Then find the outside sources. The cockpit names three capabilities, not products; the user may have any tool behind each:
 
@@ -31,7 +31,7 @@ Read-only on every source: never send a message, never create or change an event
 
 ## 1. Window and local work
 
-1. `get_last_sync` → the window starts at its `window_end` (none → 24 hours ago). The window ends now.
+1. `begin_sync`, before anything else is written. It opens this run and returns `sync_id` and `last_sync`: the window starts at `last_sync.window_end` (`last_sync` null → 24 hours ago) and ends now. From here until `record_sync`, the cockpit links every task you create or change and every context item you push to this run, so the user can take the whole run back in the app ("Undo this sync" on Today). Call it once per run; you never undo a run yourself.
 2. Run `node --no-warnings scripts/collect.ts`. It uses the same window and prints, per project: Claude Code sessions (title, time, the user's prompts, Claude's last replies), git commits, and CLAUDE.md status sections that changed.
 3. `list_projects`, `list_tasks` (open tasks) and `list_entities` (people and topics) so you know what already exists and reuse the same names.
 
@@ -99,7 +99,7 @@ No filler, no greetings beyond the first word, no emoji.
 
 ## 8. Finish
 
-`record_sync` with `window_start`, `window_end` (the time you started) and a one-line `summary` (counts: context items, tasks created/closed/dated, waiting tasks answered; sources that failed or are not connected, as in step 0; a connected source with nothing in the window and a source switched off in the config need no mention). If the window covers more than one working morning, start the summary with "catch-up of N days". Print the same line. `record_sync` also saves the day's database backup; if its result has `backup_error`, add "backup failed: <error>" to the printed line.
+`record_sync` (it closes the run `begin_sync` opened) with `window_start`, `window_end` (the time you started) and a one-line `summary` (counts: context items, tasks created/closed/dated, waiting tasks answered; sources that failed or are not connected, as in step 0; a connected source with nothing in the window and a source switched off in the config need no mention). If the window covers more than one working morning, start the summary with "catch-up of N days". Print the same line. `record_sync` also saves the day's database backup; if its result has `backup_error`, add "backup failed: <error>" to the printed line.
 
 ## Rules
 
@@ -110,4 +110,5 @@ No filler, no greetings beyond the first word, no emoji.
 - Personal topics (career, salary, health, private chats) never enter the cockpit, even if they appear in prompts.
 - Customer data stays as it is in the sources; this is the user's private local database.
 - Task history records who changed a task. Your changes read "by sync" only when this run was started by `scripts/run_sync.sh` or `scripts/run_backfill.sh` (they set `COCKPIT_ACTOR=sync`); in a session or a desktop scheduled task they read "by Claude". Nothing to do about it; don't describe it otherwise in the summary.
+- A sync the user undid does not count: `begin_sync` gives the run before it as `last_sync`, so this run covers the undone period again. `create_task` answers `duplicate: true` for the tasks that were dropped with the undo; leave those dropped.
 - Re-running is safe: `push_context` with the same `source_ref` updates, `create_task` returns `duplicate: true` for the same task worded differently or one the user dropped, so don't retry it unless you are sure it differs (`allow_similar`). Still check before creating.

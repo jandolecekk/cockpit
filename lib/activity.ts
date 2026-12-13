@@ -1,6 +1,6 @@
 // Read-only activity queries for the contribution heatmap and the weekly review.
 // Days are local dates (YYYY-MM-DD in the configured timezone); weeks start on Monday.
-import { getDb, type ContextItem, type Task, type TaskEvent } from "./db.ts";
+import { getDb, visibleContext, type ContextItem, type Task, type TaskEvent } from "./db.ts";
 import { localDate } from "./config.ts";
 import { addDays } from "./dates.ts";
 
@@ -22,7 +22,7 @@ export function activityByDay(opts: { from: string; to: string; project?: string
   const proj = opts.project ? " AND project = ?" : "";
   const args = (lo: string, hi: string) => (opts.project ? [lo, hi, opts.project] : [lo, hi]);
   const ctx = plainAll<{ ts: string }>(
-    db.prepare(`SELECT ts FROM context_items WHERE ts >= ? AND ts < ?${proj}`).all(...args(before(opts.from), after(opts.to))),
+    db.prepare(`SELECT ts FROM context_items WHERE ${visibleContext()} AND ts >= ? AND ts < ?${proj}`).all(...args(before(opts.from), after(opts.to))),
   );
   const done = plainAll<{ done_at: string }>(
     db
@@ -62,7 +62,7 @@ export function weekActivity(monday: string): WeekData {
     return d >= monday && d <= sunday;
   };
   const context = plainAll<ContextItem>(
-    db.prepare("SELECT * FROM context_items WHERE ts >= ? AND ts < ? ORDER BY ts ASC").all(lo, hi),
+    db.prepare(`SELECT * FROM context_items WHERE ${visibleContext()} AND ts >= ? AND ts < ? ORDER BY ts ASC`).all(lo, hi),
   ).filter((c) => inWeek(c.ts));
   const done = plainAll<Task>(
     db
@@ -78,7 +78,7 @@ export function weekActivity(monday: string): WeekData {
 /** Local date of the oldest context item or task, to stop week navigation where the data starts. */
 export function firstActivityDate(): string | null {
   const row = getDb()
-    .prepare("SELECT MIN(x) AS first FROM (SELECT MIN(ts) AS x FROM context_items UNION ALL SELECT MIN(created_at) FROM tasks)")
+    .prepare(`SELECT MIN(x) AS first FROM (SELECT MIN(ts) AS x FROM context_items WHERE ${visibleContext()} UNION ALL SELECT MIN(created_at) FROM tasks)`)
     .get() as { first: string | null } | undefined;
   return row?.first ? localDate(new Date(row.first)) : null;
 }
@@ -101,6 +101,7 @@ export type TriageStats = Record<TriageOutcome, number> & {
  * else as kept. A task marked seen with all the others ("Keep all") counts only by what the
  * user did with it next, else not at all: clearing the inbox is no decision about each task.
  * The share of Claude-created tasks that were dropped says how well /sync picks tasks.
+ * Drops made by undoing a whole sync (history lines with a sync_id) are no triage and stay out.
  */
 export function triageStats(monday: string): TriageStats {
   const db = getDb();
@@ -113,7 +114,7 @@ export function triageStats(monday: string): TriageStats {
     db
       .prepare(
         `SELECT e.*, t.created_by FROM task_events e JOIN tasks t ON t.id = e.task_id
-         WHERE e.ts >= ? AND e.ts < ? AND e.actor = 'me' AND e.kind IN ('triage', 'status', 'due') ORDER BY e.ts ASC, e.id ASC`,
+         WHERE e.ts >= ? AND e.ts < ? AND e.actor = 'me' AND e.sync_id IS NULL AND e.kind IN ('triage', 'status', 'due') ORDER BY e.ts ASC, e.id ASC`,
       )
       .all(before(monday), after(sunday)),
   ).filter((e) => inWeek(e.ts));

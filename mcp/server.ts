@@ -63,6 +63,7 @@ const TOOLS: Record<string, { title: string; kind: Kind }> = {
   write_brief: { title: "Write the morning brief", kind: "idempotent" },
   get_meeting_prep: { title: "Prepare for a meeting", kind: "read" },
   get_last_sync: { title: "Last sync run", kind: "read" },
+  begin_sync: { title: "Begin sync run", kind: "write" },
   record_sync: { title: "Record sync run", kind: "write" },
 };
 
@@ -169,12 +170,17 @@ tool(
   },
   async (a) => {
     // A task the user dictates is still written by Claude: created_by says whose task it is, the history says who wrote it.
-    const r = db.createTask({ ...a, actor: ACTOR });
+    const r = db.createTask({ ...a, actor: ACTOR, sync_id: syncId });
     return ok(r.duplicate ? r : { ...r, ...missingDetails(r.task) });
   },
 );
 
 let closes = 0; // closes in this server process, see MAX_CLOSES
+
+// The sync run this server process is in: set by begin_sync, cleared by record_sync. While it is
+// set, every task created or changed and every context item pushed through this server carries
+// the run's id, which is what lets the user undo the run in the app. Null outside a sync.
+let syncId: number | null = null;
 
 tool(
   "update_task",
@@ -210,7 +216,7 @@ tool(
       const notes = rest.notes ?? current.notes;
       rest.notes = notes ? `${notes}\n${line}` : line;
     }
-    const t = db.updateTask(id, { ...rest, ...(reviewed === undefined ? {} : { reviewed: reviewed ? 1 : 0 }) }, { actor: ACTOR });
+    const t = db.updateTask(id, { ...rest, ...(reviewed === undefined ? {} : { reviewed: reviewed ? 1 : 0 }) }, { actor: ACTOR, syncId });
     if (t && closing) closes++;
     return t ? ok(t) : fail(`No task ${id}`);
   },
@@ -337,7 +343,7 @@ tool(
     },
   },
   async (a) => {
-    const r = db.pushContext(a);
+    const r = db.pushContext({ ...a, sync_id: syncId });
     // Said on every call with a bad link, also when the item keeps a link it already had.
     const refused = a.url !== undefined && !httpUrl(a.url);
     return ok(refused ? { ...r, warning: `url ignored: not an absolute http(s) link without credentials${r.item.url ? " (the item keeps the link it had)" : ""}` } : r);
@@ -481,18 +487,34 @@ tool(
 
 tool(
   "get_last_sync",
-  { description: "The last completed sync run (its window_end is where the next sync starts).", inputSchema: {} },
+  { description: "The last completed sync run that the user has not undone (its window_end is where the next sync starts).", inputSchema: {} },
   async () => ok(db.getLastSync()),
+);
+
+tool(
+  "begin_sync",
+  {
+    description:
+      "Open a sync run. Call it first in /sync, before any write. Until record_sync, every task this session creates or changes and every context item it pushes is linked to the run, so the user can undo the whole run in the app (\"Undo this sync\"; there is no tool for that). Returns sync_id and last_sync (the last run in effect: the window starts at its window_end). Only for /sync: not for /backfill or ordinary sessions.",
+    inputSchema: {},
+  },
+  async () => {
+    const last_sync = db.getLastSync();
+    syncId = db.beginSync().id;
+    return ok({ sync_id: syncId, last_sync });
+  },
 );
 
 tool(
   "record_sync",
   {
-    description: "Record a finished sync run. Call it last in /sync. Also saves the day's database backup.",
+    description:
+      "Record a finished sync run. Call it last in /sync; it closes the run begin_sync opened (without begin_sync the run is still recorded, but cannot be undone). Also saves the day's database backup.",
     inputSchema: { window_start: z.string().optional(), window_end: z.string().optional(), summary: z.string().optional() },
   },
   async (a) => {
-    const run = db.recordSync(a);
+    const run = db.recordSync({ ...a, sync_id: syncId });
+    syncId = null;
     // A failed backup never fails the sync; it is reported back instead.
     let backup: string | null = null;
     let backup_error: string | undefined;

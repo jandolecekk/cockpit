@@ -311,6 +311,8 @@ function History({ events, projects }: { events: Detail["history"]; projects: De
       case "follow_up":
         if (v === "nudge") return r.detail ? fill("histNudgeNext", day(r.detail)) : t("histNudge");
         return t(v === "reply" ? "histReply" : "histGiveUp");
+      case "sync_undo":
+        return t(v === "redone" ? "histSyncRedone" : r.detail === "dropped" ? "histSyncDropped" : "histSyncReopened");
     }
   };
   const shown = all ? rows : rows.slice(0, HISTORY_FIRST);

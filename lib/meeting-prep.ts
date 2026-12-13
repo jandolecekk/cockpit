@@ -3,7 +3,7 @@
 // read-only. The matching and assembling are pure functions; getMeetingPrep runs the queries.
 import { getConfig, localDate, localHm } from "./config.ts";
 import { eventWindow, splitAttendees, toMin } from "./events.ts";
-import { getDb, listTasks, resumeFor, slugify, type CalEvent, type ContextItem, type Entity, type Task } from "./db.ts";
+import { getDb, listTasks, resumeFor, slugify, visibleContext, type CalEvent, type ContextItem, type Entity, type Task } from "./db.ts";
 import { sourceUrl } from "./links.ts";
 
 /** Context kinds that say what was discussed with someone (commits and notes do not). */
@@ -339,7 +339,7 @@ function prepFor(event: CalEvent, persons: Entity[], tasks: Task[]): MeetingPrep
       .prepare(
         `SELECT c.*, GROUP_CONCAT(ce.entity_id) AS entity_ids FROM context_items c
          JOIN context_entities ce ON ce.context_id = c.id
-         WHERE ce.entity_id IN (${marks}) AND c.kind IN (${PREP_KINDS.map(() => "?").join(",")})${notHidden}
+         WHERE ce.entity_id IN (${marks}) AND ${visibleContext("c")} AND c.kind IN (${PREP_KINDS.map(() => "?").join(",")})${notHidden}
          GROUP BY c.id ORDER BY c.ts DESC LIMIT 20`,
       )
       .all(...ids, ...PREP_KINDS, ...hidden)
@@ -351,7 +351,7 @@ function prepFor(event: CalEvent, persons: Entity[], tasks: Task[]): MeetingPrep
       db
         .prepare(
           `SELECT DISTINCT c.source_ref FROM context_items c JOIN context_entities ce ON ce.context_id = c.id
-           WHERE ce.entity_id IN (${marks}) AND c.source_ref IS NOT NULL${notHidden}`,
+           WHERE ce.entity_id IN (${marks}) AND ${visibleContext("c")} AND c.source_ref IS NOT NULL${notHidden}`,
         )
         .all(...ids, ...hidden) as { source_ref: string }[]
     ).map((r) => r.source_ref);
