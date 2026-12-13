@@ -110,7 +110,7 @@ npm run update
 
 It pulls the latest version from GitHub, installs dependencies if they changed, rebuilds and restarts the always-on app, lists what is new and runs `npm run doctor`. Your data (`data/`, `cockpit.config.json`) is never touched. If the cockpit's code changed, restart your open Claude Code sessions so they load the new MCP server. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
-The version you run is at the foot of the sidebar (at the bottom of the page on a phone). Once a day the app asks GitHub for the latest release, and when it is newer, a link next to the version says so. The check runs in the background, fails silently when you are offline, sends nothing about you and is off in the demo; `"updateCheck": false` in `cockpit.config.json` turns it off.
+The version you run is at the foot of the sidebar (at the bottom of the page on a phone). Once a day the app asks GitHub for the latest release of the repository in `package.json` (a fork checks its own), and when it is newer, a link next to the version says so. The check runs in the background, fails silently when you are offline, sends nothing about you and is off in the demo; `"updateCheck": false` in `cockpit.config.json` turns it off.
 
 ## Fill it
 
