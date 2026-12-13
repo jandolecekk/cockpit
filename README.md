@@ -145,7 +145,7 @@ Cockpit does not talk to any calendar, notetaker or chat product itself. `/sync`
 | `meetings` | Meeting notes on the timeline, tasks from action items, people, "last time" in meeting prep | list the meetings in a time window and read a summary |
 | `chat` | Tasks from messages you need to answer or promised, important threads on the timeline | search messages in a time window |
 
-At the start of every run `/sync` looks at the tools the session has and uses what fits. You can steer it with an optional block in `cockpit.config.json`:
+At the start of every run `/sync` looks at the tools the session has and uses what fits. You can steer it on the **Settings** page (Sources: Automatic, Named tool or Off for each source), or with an optional block in `cockpit.config.json`:
 
 ```json
 "sources": {
@@ -159,7 +159,7 @@ At the start of every run `/sync` looks at the tools the session has and uses wh
 - **`false`** (or the text `"off"`) switches the source off; it is never read.
 - **Left out** means automatic: every fitting tool that is connected (the same meeting found in two tools is stored once).
 
-**To plug in another tool:** connect it in Claude (or add its MCP server), put its name in `sources`, and run `/sync`. For the headless runners (`scripts/run_sync.sh`, `scripts/run_backfill.sh`, cron) also list its read-only tool names in `syncTools`, e.g. `["mcp__my-notes-mcp__list_notes", "mcp__my-notes-mcp__get_note"]` or `["mcp__my-notes-mcp"]` for the whole server: a headless run may only call tools on its allow list, which holds a few common connectors (`KNOWN_TOOLS` in [`lib/sources.ts`](lib/sources.ts)) plus yours. A sync started by the Claude desktop app's scheduled task or by hand in a session needs no list. `/setup` asks which tools you use and writes both settings; `npm run doctor` shows them.
+**To plug in another tool:** connect it in Claude (or add its MCP server), put its name in `sources` (Settings → Sources, or the file), and run `/sync`. For the headless runners (`scripts/run_sync.sh`, `scripts/run_backfill.sh`, cron) also list its read-only tool names in `syncTools`, e.g. `["mcp__my-notes-mcp__list_notes", "mcp__my-notes-mcp__get_note"]` or `["mcp__my-notes-mcp"]` for the whole server: a headless run may only call tools on its allow list, which holds a few common connectors (`KNOWN_TOOLS` in [`lib/sources.ts`](lib/sources.ts)) plus yours. A sync started by the Claude desktop app's scheduled task or by hand in a session needs no list. `/setup` asks which tools you use and writes both settings; `npm run doctor` shows them.
 
 **When a source is missing** (nothing connected, the hinted tool not found, or the tool fails), `/sync` skips it, carries on and names it in the sync summary, which Today shows under "Last sync". Nothing is invented in its place: without a calendar the day strip stays as it was, without meeting notes there are no meeting items and less to show in meeting prep. Sessions and git never depend on these.
 
@@ -227,7 +227,7 @@ The command carries the task's number and nothing else. A task's title and notes
 
 The Stop hook links the session to the task, so the task shows "Sessions on this task" and Today's **In progress** group shows each task's last session line with its resume command. Saying "task #42" in any session works too, but only a session opened with the command is linked.
 
-Using another coding agent? Set `agent.command` (and `agent.name`) in `cockpit.config.json`; see [Configuration](#configuration). Write `{prompt}` on its own, without quotes: cockpit quotes it (`'{prompt}'` and `"{prompt}"` are read as `{prompt}`; any other quoting around it is refused, `npm run doctor` says why, and the default command is used). An agent without the cockpit MCP server cannot read the task from its number: open the task in the cockpit and tell the agent what to do yourself. Linking sessions and resuming them rely on the Claude Code hooks.
+Using another coding agent? Set `agent.command` (and `agent.name`) on the Settings page (Work on it) or in `cockpit.config.json`; see [Configuration](#configuration). Write `{prompt}` on its own, without quotes: cockpit quotes it (`'{prompt}'` and `"{prompt}"` are read as `{prompt}`; any other quoting around it is refused, `npm run doctor` says why, and the default command is used). An agent without the cockpit MCP server cannot read the task from its number: open the task in the cockpit and tell the agent what to do yourself. Linking sessions and resuming them rely on the Claude Code hooks.
 
 The SessionStart hook (`scripts/hooks/session-start.sh`) runs when a Claude Code session starts. In a project folder it prints the project's status, open tasks, recent timeline and mentions in other projects; anywhere else it prints the brief. It is read-only and silent on errors.
 
@@ -270,12 +270,15 @@ Tasks you add yourself never notify. Nothing shows in the quiet hours; event not
 
 The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifier.app`, a small helper that `notify:install` builds from [`scripts/app/notifier/main.swift`](scripts/app/notifier/main.swift). It shows them under the cockpit's name and icon, and a click opens the cockpit in the browser of the Dock icon (or the default browser). macOS asks once whether Cockpit may show notifications; change it later in System Settings → Notifications → Cockpit. Building it needs Xcode Command Line Tools (`xcode-select --install`); without them notifications come through `osascript`, without the icon and without opening anything on a click.
 
+- Which notifications come, their times, the quiet hours and weekends are on the Settings page (Notifications), or under `notifications` in `cockpit.config.json`; the running agent picks a change up at its next check, no restart. Turning them on there does not install the agent: run `npm run notify:install` once.
 - `npm run notify -- --test` shows a test notification, `--samples` one of every kind, `--dry-run` prints what is due now.
 - `npm run notify:uninstall` turns them off and removes the agent and the helper. The log is `logs/notify.log`.
 
 ## Configuration
 
-`cockpit.config.json` is git-ignored; [`cockpit.config.example.json`](cockpit.config.example.json) shows the format.
+Open **Settings** in the app (foot of the sidebar, `G` then `S`, or "Settings" in the ⌘K palette; on a phone the palette or the link at the foot of the page) to change most of this without touching the file: your name, addresses, language and timezone, the projects folder and the exclude list, when Today offers "Close the day", notifications, sources and `syncTools`, the "Work on it" command, backups and the update check. Changes apply right away: the app, the MCP server and the notifier read the file again when it changes, so nothing needs a restart.
+
+Or edit `cockpit.config.json` by hand; it is git-ignored, and [`cockpit.config.example.json`](cockpit.config.example.json) shows the format. The page writes the same file: it changes only the keys you changed, keeps every other key (also ones it does not know), and leaves the previous content in `cockpit.config.json.bak` (git-ignored too). It refuses to save over a file that is not valid JSON. `allowedHosts`, `guard` and `notifications.url` are not editable in the browser, on purpose: a web page must not be able to widen which hosts the app answers or what the git guard lets through. The page shows only how many entries they have.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -334,7 +337,7 @@ Environment variables:
 
 ## Privacy
 
-- Your data stays in `data/cockpit.db` on your machine. `data/`, `logs/`, `cockpit.config.json`, `CLAUDE.local.md` and `private/` are git-ignored.
+- Your data stays in `data/cockpit.db` on your machine. `data/`, `logs/`, `cockpit.config.json` (and the `.bak` the Settings page keeps), `CLAUDE.local.md` and `private/` are git-ignored.
 - The collector only reads: session transcripts, git logs and `CLAUDE.md` files. It skips folders listed in `exclude`.
 - During `/sync`, the text it reads goes to Claude like in any other Claude Code session, under your Claude plan's terms.
 - The app's only request to the internet is the daily update check: a plain GET of cockpit's latest release from the GitHub API, with nothing about you in it. `"updateCheck": false` turns it off.
@@ -352,7 +355,7 @@ Start with `npm run doctor`.
 
 ## Backups
 
-Your whole cockpit is one SQLite file, `data/cockpit.db`. Every `/sync` ends by saving a copy of it in `data/backups/` (`cockpit-YYYY-MM-DD.db`, one per day, the newest 14 kept; change it with `backups` in the config). `npm run backup` saves one by hand, e.g. before an experiment. Backups stay on your machine, git-ignored like the rest of `data/`.
+Your whole cockpit is one SQLite file, `data/cockpit.db`. Every `/sync` ends by saving a copy of it in `data/backups/` (`cockpit-YYYY-MM-DD.db`, one per day, the newest 14 kept; change it in Settings → Maintenance or with `backups` in the config). `npm run backup` saves one by hand, e.g. before an experiment. Backups stay on your machine, git-ignored like the rest of `data/`.
 
 To restore one, close your Claude Code sessions (their MCP server keeps the database open), then:
 

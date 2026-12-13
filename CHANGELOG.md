@@ -3,6 +3,15 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**New**
+- Settings page. Everything you used to change in `cockpit.config.json` by hand now has a form: your name, e-mail addresses, language and timezone (with your browser's zone as one click), the projects folder and the exclude list, when Today offers "Close the day", notifications (which ones, their times, quiet hours, weekends), the tool behind each source (automatic, a named tool, or off) and the tools for headless runs, the "Work on it" command, backups and the update check. Open it from the foot of the sidebar, with `G` then `S`, or as "Settings" in the ⌘K palette; on a phone from the palette or the link at the foot of the page. A change applies right away, the language included, and nothing needs a restart: the app, the MCP server and the notifier read the file again when it changes. The page writes the same file, touches only what you changed, keeps every other key, leaves the previous content in `cockpit.config.json.bak`, and refuses to save over a file that is not valid JSON. The host allowlist and the git guard's lists stay in the file on purpose: the page shows only how many entries they have.
+
+**Improved**
+- The config is read again when the file changes (looked at once a second at most). Before, a running MCP server kept the config it started with.
+- The git guard treats `cockpit.config.json.bak` as a private file, and `.gitignore` covers it.
+
 ## 0.6.0 — 2026-12-13
 
 **New**
