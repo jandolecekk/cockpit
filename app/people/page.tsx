@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import { Avatar } from "@/components/EntityBits";
 import { RowFilter } from "@/components/RowFilter";
 import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
+import { pluralForm } from "@/lib/ui-format";
 
 export function generateMetadata(): Metadata {
   return { title: t("peopleAndTopics") };
@@ -62,7 +63,7 @@ export default function PeoplePage() {
                       <div className="flex items-baseline gap-3 text-[12px] leading-4 text-ink-3 tabular-nums sm:flex-col sm:items-end sm:gap-0.5">
                         <span>{relTime(p.last_seen)}</span>
                         <span>
-                          {t("mentions")}: {p.items}
+                          {pluralForm(t("mentionCount"), p.items)}
                         </span>
                       </div>
                     </div>

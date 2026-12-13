@@ -1,6 +1,16 @@
 // Formatting that works in client components too (no config / fs access).
 const DAY = 86400000;
 
+/**
+ * Pick the form for a count from "one|many" (English) or "one|few|many" (Czech: 1, 2 to 4, the
+ * rest), and put the count in for {n}.
+ */
+export function pluralForm(forms: string, n: number): string {
+  const list = forms.split("|");
+  const i = n === 1 ? 0 : list.length > 2 && n >= 2 && n <= 4 ? 1 : list.length - 1;
+  return list[Math.min(i, list.length - 1)].replace("{n}", String(n));
+}
+
 export function hueOf(s: string): number {
   let h = 0;
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360;

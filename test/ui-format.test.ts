@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateIn, dayCount, dueInfo, fullDate, relativeTime, shortDate, taskSubtitle, todayEmptyText, wrapLabel } from "../lib/ui-format.ts";
+import { dateIn, dayCount, dueInfo, fullDate, pluralForm, relativeTime, shortDate, taskSubtitle, todayEmptyText, wrapLabel } from "../lib/ui-format.ts";
 
 const words = { overdue: "overdue", today: "today", tomorrow: "tomorrow" };
 const slova = { overdue: "po termínu", today: "dnes", tomorrow: "zítra" };
@@ -104,4 +104,11 @@ test("graph labels wrap onto two lines instead of running wide", () => {
   assert.deepEqual(wrapLabel("Extraordinarily long-winded project"), ["Extraordinarily", "long-winded pro…"]);
   for (const line of wrapLabel("A very long project name that keeps going and going")) assert.ok(line.length <= 16);
   assert.deepEqual(wrapLabel("  spaced   out  "), ["spaced out"]);
+});
+
+test("mention counts read as words, with the plural of each language", () => {
+  const en = "{n} mention|{n} mentions";
+  const cs = "{n} zmínka|{n} zmínky|{n} zmínek";
+  assert.deepEqual([1, 2, 6].map((n) => pluralForm(en, n)), ["1 mention", "2 mentions", "6 mentions"]);
+  assert.deepEqual([1, 2, 4, 5, 6, 0].map((n) => pluralForm(cs, n)), ["1 zmínka", "2 zmínky", "4 zmínky", "5 zmínek", "6 zmínek", "0 zmínek"]);
 });

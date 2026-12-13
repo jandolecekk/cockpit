@@ -10,6 +10,7 @@ import { mentionCount } from "@/lib/entity-store";
 import { ContextFeed } from "@/components/ContextFeed";
 import { TaskList } from "@/components/TaskRow";
 import { Card, Empty, PageTitle, ProjectDot } from "@/components/ui";
+import { pluralForm } from "@/lib/ui-format";
 
 /** The person's or topic's name as the page title. */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -82,7 +83,7 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
                     <span className="flex min-w-0 flex-1 items-baseline gap-3 border-b border-line py-2.5 group-last/row:border-transparent">
                       <span className="min-w-0 flex-1 truncate text-[14px] leading-5 text-ink">{names[p.project] || p.project}</span>
                       <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">
-                        {t("mentions")}: {p.n}
+                        {pluralForm(t("mentionCount"), p.n)}
                       </span>
                     </span>
                   </Link>
