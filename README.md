@@ -177,9 +177,9 @@ For each of today's meetings, cockpit puts together a short prep from what it al
 
 The previous occurrence is found from what cockpit stores, without asking the calendar:
 
-- the event carries the same reference as an earlier event (a calendar that gives every occurrence of a series one id), and notes were taken on that earlier day with the same title or at least half of the same people; else
-- notes with the same title and at least half of the same people. Case, spacing, a bracketed note ("(weekly)"), dates and numbering ("#12") are ignored. A title that names no particular meeting ("Sync", "1:1", "Catch-up") needs nearly the same people (four of five); else
-- notes with exactly the same people, when the titles do not contradict that: both are generic, or one is and you meet at least two other people.
+- the event carries the same reference as an earlier event (a calendar that gives every occurrence of a series one id), and that earlier event has notes: notes of that day with the same title, or notes that start during it (15 minutes either side) with at least half of the same people. Another meeting held the same day is not part of the series, and a reference shared by events with different titles (a video-call link) is not read as a series; else
+- notes with the same title and at least half of the same people. Case, spacing, recurrence words ("weekly", also in brackets), dates and a counter at the end ("#12", "week 49") are ignored; other bracketed text and numbers inside a title stay, so "Demo prep (Acme)" is not "Demo prep (Globex)" and "Phase 1 kickoff" is not "Phase 2 kickoff". A title that names no particular meeting ("Sync", "1:1", "Catch-up") needs nearly the same people (four of five); else
+- notes with exactly the same people, when the titles do not contradict that: both are generic, or one is and you meet at least two other people (your own entry among the people does not count; three when the config has neither `userName` nor `userEmails`).
 
 Two meetings with different real names are never taken for one, and when in doubt nothing is shown. Attendees cockpit does not know count as people the earlier meeting did not have. Open tasks come from the last four occurrences, finished ones from the latest.
 
