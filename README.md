@@ -224,7 +224,7 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 | `notifications.weeklyReviewAt` | `"15:00"` | Fridays: the week in numbers |
 | `notifications.closeDayAt` | `null` (off) | Evening nudge to close the day, e.g. `"17:30"`; keep it before the quiet hours |
 | `notifications.quietHours` | `["20:00", "07:00"]` | Nothing shows in between; `null` for none |
-| `notifications.weekends` | `false` | Scheduled summaries on weekends too |
+| `notifications.weekends` | `false` | Scheduled summaries on weekends too; with it off, "Tomorrow" in Close the day moves a Friday task to Monday |
 | `notifications.url` | `"http://localhost:3333"` | What a click opens |
 | `updateCheck` | `true` | Once a day, look up the latest release on GitHub and show "x.y.z available" next to the version (see [Update](#update)) |
 | `allowedHosts` | `[]` | Host names the app answers besides `localhost`, `127.0.0.1` and `[::1]` (see [Privacy](#privacy)) |

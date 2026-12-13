@@ -6,7 +6,7 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 ## Unreleased
 
 **New**
-- Close the day: an evening page (`/close`) in three short steps. See what got done today; for each task that was due and is still open choose Tomorrow, a date, no date or Drop (keys S, P, U, X, or "All to tomorrow"); add an optional line about the day, which is kept on the timeline and in the weekly review. From 16:00 Today offers it (`"closeDayFrom"` in `cockpit.config.json` changes the hour, `null` hides it), the command palette always has it, and Today shows "Day closed" afterwards. Nothing is required and every change is saved at once.
+- Close the day: an evening page (`/close`) in three short steps. See what got done today; for each task that was due and is still open choose Tomorrow (Monday on a Friday, unless notifications run on weekends), a date, no date or Drop (keys S, P, U, X, or "All to tomorrow"); add an optional line about the day, which is kept on the timeline and in the weekly review. From 16:00 Today offers it (`"closeDayFrom"` in `cockpit.config.json` changes the hour, `null` hides it), the command palette always has it, and Today shows "Day closed" afterwards. Nothing is required and every change is saved at once. A close after midnight, before 04:00, still counts for the day before.
 - Notifications: an optional evening nudge to close the day. It is off by default; set `"closeDayAt": "17:30"` under `notifications` to turn it on. It keeps to the quiet hours and stays silent once the day is closed.
 
 ## 0.4.0 — 2026-12-13
