@@ -19,7 +19,8 @@ import { projectColorCss } from "@/lib/ui-format";
 import { VERSION } from "@/lib/version";
 import { availableUpdate } from "@/lib/release-check";
 
-// Each page names itself ("Tasks · Cockpit", a project's or a person's name); Today and anything untitled is plain "Cockpit".
+// Each page names itself ("Tasks · Cockpit", a project's or a person's name); anything untitled is plain "Cockpit".
+// Today (app/page.tsx) sits in this segment, so the template does not reach it: it writes "Today · Cockpit" itself.
 export const metadata: Metadata = { title: { default: "Cockpit", template: "%s · Cockpit" }, appleWebApp: { capable: true, title: "Cockpit" } };
 export const dynamic = "force-dynamic";
 
