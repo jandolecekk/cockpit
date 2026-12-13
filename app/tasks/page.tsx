@@ -9,7 +9,7 @@ import { shortcutHint } from "@/lib/shortcuts";
 import { Board } from "@/components/Board";
 import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
-import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
+import { Empty, KeyHint, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
 import { TriageKeys } from "@/components/TriageKeys";
 import { localDate } from "@/lib/config";
 import { followUpDue } from "@/lib/waiting";
@@ -182,7 +182,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                   <TriageKeys>
                     <TaskList tasks={g.tasks} projectNames={names} showProject={!project} waiting={{ today }} />
                   </TriageKeys>
-                  <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("followUp", t)}</p>
+                  <KeyHint>{shortcutHint("followUp", t)}</KeyHint>
                 </>
               ) : g.tasks.length ? (
                 // Grouped by project, a due follow-up still gets its buttons, but no keys in a mixed list.

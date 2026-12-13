@@ -185,6 +185,15 @@ body {
   filter: brightness(1.1);
 }
 
+/* InfoTip (components/ui.tsx): the popover sits under its button; without anchor positioning it
+   stays where the browser puts a popover. */
+.info-tip {
+  inset: auto;
+  margin: 4px 0 0;
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-inline, flip-block;
+}
+
 /* Day strip: the elapsed part of the day is a shade darker */
 .flown {
   background: var(--hatch);

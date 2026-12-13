@@ -5,7 +5,7 @@ import { carryAll, closeTheDay } from "@/app/actions";
 import { CarryRow, DoneList } from "@/components/CloseDay";
 import { quietButton } from "@/components/styles";
 import { TriageKeys } from "@/components/TriageKeys";
-import { Card, Empty, PageTitle } from "@/components/ui";
+import { Card, Empty, KeyHint, PageTitle } from "@/components/ui";
 import { localTime } from "@/lib/config";
 import { addDays, fmtDate } from "@/lib/dates";
 import { CLOSE_NOTE_MAX } from "@/lib/day-close";
@@ -86,7 +86,7 @@ export default function CloseDayPage() {
                 ))}
               </ul>
             </TriageKeys>
-            <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("close", t)}</p>
+            <KeyHint>{shortcutHint("close", t)}</KeyHint>
           </>
         ) : (
           <Empty>{t("closeLeftNone")}</Empty>
