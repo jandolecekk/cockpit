@@ -34,7 +34,7 @@ Three parts, one repo, one database:
 
 | Table | Key fields | Note |
 |---|---|---|
-| `projects` | slug, name, status, summary, left_off, folder, updated_at | "where I left off" = the most useful field |
+| `projects` | slug, name, status, summary, left_off, next_step, folder, color, updated_at | "where I left off" = the most useful field. status: `active`, `paused`, `personal`, `done` (= archived). `color` = a palette name, assigned on creation so live projects stay distinct; editable in the UI and over MCP |
 | `tasks` | id, title, project, status, due, priority, source, source_ref, created_by | status: `todo → doing → waiting → done` (+ `dropped`), `reviewed = 0` = new from Claude, not seen yet |
 | `context_items` | id, ts, project, kind, title, body, source_ref | kind: session, meeting, slack, email, decision, note. This is the timeline / context graph |
 | `people` + `item_people` | name, role, notes | who's connected to what |
