@@ -1,13 +1,14 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { CheckSquare, CornerDownLeft, FolderKanban, Hash, History, Keyboard, Plus, Search, Settings, Sunset, User } from "lucide-react";
 import { quickAdd, search } from "@/app/actions";
 import type { SearchHit } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
-import { endGoPrefix, goPending, startGoPrefix } from "@/lib/keys";
+import { PALETTE_MODAL, endGoPrefix, globalKeyBlocked, goPending, openModals, startGoPrefix } from "@/lib/keys";
+import { leaveBlocked } from "@/lib/leave-guard";
 import { GO_KEYS, paletteHint } from "@/lib/shortcuts";
 import { SHORTCUTS_EVENT } from "./ShortcutsSheet";
 import { taskSubtitle } from "@/lib/ui-format";
@@ -35,18 +36,30 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Every navigation from here asks first: a page with unsaved changes (Settings) may hold it back.
+  const go = useCallback(
+    (href: string, options?: { scroll: boolean }) => {
+      if (!leaveBlocked(href)) router.push(href, options);
+    },
+    [router],
+  );
+
   // Global shortcuts: ⌘K / Ctrl+K / "/" search, "c" create, "g" + letter navigate.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]");
+      const modals = openModals(document);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        // Over a native dialog (the shortcuts, an editor) the palette would open behind it, out of
+        // reach: ⌘K does nothing there and stays the browser's. The task drawer does not block.
+        if (globalKeyBlocked("palette", modals)) return;
         e.preventDefault();
         setOpen((o) => !o);
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      // A sheet is open (the shortcuts, an editor): its buttons and radios are not a place for "c" or "g t".
-      if (document.querySelector("dialog[open]")) return endGoPrefix();
+      // The same for "/", and a dialog's buttons and radios are not a place for "c" or "g t" either.
+      if (modals.includes("sheet")) return endGoPrefix();
       // A row shortcut (TriageKeys, which runs first) took this key: it is not a shortcut here.
       if (e.defaultPrevented) return endGoPrefix();
       if (e.key === "/") {
@@ -60,7 +73,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
         startGoPrefix();
       } else if (goPending() && GO_KEYS[e.key]) {
         endGoPrefix();
-        router.push(GO_KEYS[e.key]);
+        go(GO_KEYS[e.key]);
       } else {
         endGoPrefix();
       }
@@ -72,7 +85,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("cockpit:palette", onOpen);
     };
-  }, [router]);
+  }, [go]);
 
   useEffect(() => {
     if (!open) return;
@@ -113,14 +126,14 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
     }
     setOpen(false);
     if (item.kind === "go") {
-      if (item.href) return router.push(item.href);
+      if (item.href) return go(item.href);
       // After the palette is gone, so the sheet takes the focus and gives it back to the page.
       return void setTimeout(() => window.dispatchEvent(new Event(SHORTCUTS_EVENT)), 0);
     }
     const href = item.hit.href;
     const taskId = /^\?task=(\d+)$/.exec(href)?.[1];
     if (taskId) openTask(Number(taskId));
-    else router.push(href.startsWith("?") ? `${path}${href}` : href, { scroll: !href.startsWith("?") });
+    else go(href.startsWith("?") ? `${path}${href}` : href, { scroll: !href.startsWith("?") });
   };
 
   if (!open) return null;
@@ -130,6 +143,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
       <div
         role="dialog"
         aria-modal="true"
+        data-modal={PALETTE_MODAL}
         aria-label={t("searchAndAdd")}
         className="glass w-full max-w-xl overflow-hidden rounded-2xl"
         onClick={(e) => e.stopPropagation()}

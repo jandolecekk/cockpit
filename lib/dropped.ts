@@ -53,6 +53,53 @@ export function beforeDrop(taskId: number): { status: TaskStatus; waiting_on: st
   return who?.old_value ? { status, waiting_on: who.old_value } : { status: "todo", waiting_on: null };
 }
 
+/** Ids per query in `beforeDropMany`: the most `listDropped` returns, well under any bind limit. */
+const BATCH = 1000;
+
+/**
+ * `beforeDrop` for many tasks at once (the "Restore to …" labels of the Dropped list): two queries
+ * per 1,000 ids instead of two per row. Every id asked for is in the answer; one without a usable
+ * history says to do, as `beforeDrop` does.
+ */
+export function beforeDropMany(taskIds: number[]): Map<number, { status: TaskStatus; waiting_on: string | null }> {
+  const db = getDb();
+  const out = new Map<number, { status: TaskStatus; waiting_on: string | null }>();
+  const ids = [...new Set(taskIds)];
+  for (let i = 0; i < ids.length; i += BATCH) {
+    const chunk = ids.slice(i, i + BATCH);
+    const marks = chunk.map(() => "?").join(",");
+    // The newest drop of each task; of two in the same instant, the later row.
+    const drops = db
+      .prepare(
+        `SELECT task_id, ts, old_value FROM (
+           SELECT task_id, ts, old_value, ROW_NUMBER() OVER (PARTITION BY task_id ORDER BY ts DESC, id DESC) AS rn
+           FROM task_events WHERE kind = 'status' AND new_value = 'dropped' AND task_id IN (${marks})
+         ) d WHERE rn = 1`,
+      )
+      .all(...chunk) as { task_id: number; ts: string; old_value: string | null }[];
+    const dropOf = new Map(drops.map((d) => [d.task_id, d]));
+    const waiting = drops.filter((d) => d.old_value === "waiting").map((d) => d.task_id);
+    // Who each waiting one waited on: the name that the drop itself cleared (same timestamp).
+    const who = new Map<number, string | null>();
+    if (waiting.length) {
+      const cleared = db
+        .prepare(
+          `SELECT task_id, ts, old_value FROM task_events
+           WHERE kind = 'waiting_on' AND new_value IS NULL AND task_id IN (${waiting.map(() => "?").join(",")}) ORDER BY id DESC`,
+        )
+        .all(...waiting) as { task_id: number; ts: string; old_value: string | null }[];
+      for (const e of cleared) if (!who.has(e.task_id) && e.ts === dropOf.get(e.task_id)!.ts) who.set(e.task_id, e.old_value);
+    }
+    for (const id of chunk) {
+      const status = OPEN_STATUSES.find((s) => s === dropOf.get(id)?.old_value) ?? "todo";
+      const name = status === "waiting" ? who.get(id) : null;
+      // Waiting on nobody is no state to come back to.
+      out.set(id, status !== "waiting" ? { status, waiting_on: null } : name ? { status, waiting_on: name } : { status: "todo", waiting_on: null });
+    }
+  }
+  return out;
+}
+
 /**
  * Restore a dropped task: back to its previous open status, in one transaction with the read. A
  * task that is not dropped (restored in another window meanwhile) is left as it is. Returns the

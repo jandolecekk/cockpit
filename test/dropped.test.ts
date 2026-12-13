@@ -5,7 +5,7 @@ import { tempCockpit } from "./helpers.ts";
 
 tempCockpit();
 const db = await import("../lib/db.ts");
-const { beforeDrop, countDropped, listDropped, restoreDropped } = await import("../lib/dropped.ts");
+const { beforeDrop, beforeDropMany, countDropped, listDropped, restoreDropped } = await import("../lib/dropped.ts");
 
 const add = (title: string, extra: Partial<Parameters<typeof db.createTask>[0]> = {}) => db.createTask({ title, created_by: "me", ...extra }).task;
 
@@ -95,4 +95,54 @@ test("the list has the dropped tasks only, most recently dropped first, with the
   restoreDropped(b.id);
   assert.deepEqual(listDropped().map((x) => x.id), [a.id]);
   assert.equal(total(), all);
+});
+
+test("the batched read says for every row what the one-row read says", () => {
+  const todo = add("Batch: plain to do");
+  const doing = add("Batch: in progress");
+  db.updateTask(doing.id, { status: "doing" });
+  const waiting = add("Batch: waiting on someone", { waiting_on: "Nora Example" });
+  // Waiting on nobody: comes back as to do.
+  const nobody = add("Batch: waiting on nobody");
+  db.updateTask(nobody.id, { status: "waiting" });
+  const closed = add("Batch: closed first");
+  db.updateTask(closed.id, { status: "done" });
+  const twice = add("Batch: dropped twice", { waiting_on: "Theo Sample" });
+  const bare = add("Batch: no history");
+  for (const x of [todo, doing, waiting, nobody, closed, twice, bare]) db.updateTask(x.id, { status: "dropped" });
+  restoreDropped(twice.id);
+  db.updateTask(twice.id, { status: "doing" });
+  db.updateTask(twice.id, { status: "dropped" });
+  db.getDb().prepare("DELETE FROM task_events WHERE task_id = ?").run(bare.id);
+  // Two drops in the same millisecond: the later row wins, as in the one-row read.
+  const tie = add("Batch: same instant");
+  db.updateTask(tie.id, { status: "dropped" });
+  const at = (db.getDb().prepare("SELECT ts FROM task_events WHERE task_id = ? AND new_value = 'dropped'").get(tie.id) as { ts: string }).ts;
+  db.getDb().prepare("INSERT INTO task_events (task_id, ts, kind, old_value, new_value, actor) VALUES (?, ?, 'status', 'doing', 'dropped', 'me')").run(tie.id, at);
+  const open = add("Batch: never dropped");
+
+  const ids = [...listDropped({ limit: 1000 }).map((x) => x.id), open.id, 999999];
+  assert.ok(ids.length >= 9);
+  const many = beforeDropMany(ids);
+  assert.equal(many.size, new Set(ids).size);
+  for (const id of ids) assert.deepEqual(many.get(id), beforeDrop(id), `task ${id}`);
+  assert.deepEqual(many.get(waiting.id), { status: "waiting", waiting_on: "Nora Example" });
+  assert.deepEqual(many.get(nobody.id), { status: "todo", waiting_on: null });
+  assert.deepEqual(many.get(twice.id), { status: "doing", waiting_on: null });
+  assert.deepEqual(many.get(tie.id), { status: "doing", waiting_on: null });
+  assert.equal(beforeDropMany([]).size, 0);
+});
+
+test("the batched read takes two queries however many rows there are", () => {
+  const ids = listDropped({ limit: 1000 }).map((x) => x.id);
+  const handle = db.getDb();
+  const prepare = handle.prepare.bind(handle);
+  let queries = 0;
+  handle.prepare = ((sql: string) => (queries++, prepare(sql))) as typeof handle.prepare;
+  try {
+    beforeDropMany(ids);
+  } finally {
+    handle.prepare = prepare;
+  }
+  assert.ok(ids.length > 2 && queries <= 2, `${queries} queries for ${ids.length} rows`);
 });
