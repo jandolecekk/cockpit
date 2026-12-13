@@ -88,8 +88,9 @@ export function firstActivityDate(): string | null {
 export type DropReasonStats = Record<DropReason | "none", number> & { total: number };
 
 /**
- * The tasks Claude created that were dropped in the local week starting `monday` (and are still
- * dropped), counted by the reason given: what /sync gets wrong, in the user's own words.
+ * The tasks Claude created that the user dropped in the local week starting `monday` (and that
+ * are still dropped), counted by the reason given: what /sync gets wrong, in the user's own
+ * words. Drops Claude made itself are not counted, as in triageStats.
  */
 export function dropReasonStats(monday: string): DropReasonStats {
   const sunday = addDays(monday, 6);

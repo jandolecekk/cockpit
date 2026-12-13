@@ -14,6 +14,7 @@ const { followUpPatch } = await import("../lib/waiting.ts");
 const { localDate } = await import("../lib/config.ts");
 const { mondayOf } = await import("../lib/dates.ts");
 const i18n = await import("../lib/i18n.ts");
+const { TASK_TITLE_MAX, oneLine } = await import("../lib/limits.ts");
 
 let n = 0;
 const make = (by: "me" | "claude" = "claude", extra: Record<string, unknown> = {}) =>
@@ -129,6 +130,11 @@ test("feedback: dropped Claude tasks, newest first, with reason, project and sou
   const mine = make("me");
   const open = make("claude");
   const back = make("claude");
+  // Dropped by Claude itself (with evidence, over MCP): its own choice, not the user's feedback.
+  const own = make("claude");
+  db.updateTask(own.id, { status: "dropped" }, { actor: "claude", dropReason: "duplicate" });
+  const synced = make("claude");
+  db.updateTask(synced.id, { status: "dropped" }, { actor: "sync" });
   for (const t of [dup, none, mine, back]) {
     await tick();
     db.updateTask(t.id, { status: "dropped", reviewed: 1 });
@@ -185,6 +191,8 @@ test("the weekly review counts the week's dropped Claude tasks by reason", async
   const [a, b, c, d] = [make(), make(), make(), make()];
   const mine = make("me");
   for (const t of [a, b, c, d, mine]) db.updateTask(t.id, { status: "dropped", reviewed: 1 });
+  // Claude's own drops are not the user's reasons.
+  db.updateTask(make().id, { status: "dropped" }, { actor: "claude", dropReason: "irrelevant" });
   await tick();
   db.recordDropReason([a.id, b.id, mine.id], "duplicate");
   db.recordDropReason([c.id], "done");
@@ -195,4 +203,30 @@ test("the weekly review counts the week's dropped Claude tasks by reason", async
   old.close();
   assert.equal(dropReasonStats(monday).duplicate, 1);
   assert.equal(dropReasonStats("2019-12-30").duplicate, 1);
+});
+
+test("a task title is cut to the shared limit when written; existing tasks are left alone", () => {
+  const long = "Summarise " + "the quarterly numbers ".repeat(40);
+  const t = db.createTask({ title: long, project: "website", created_by: "claude", source: "meeting Numbers" }).task;
+  assert.equal(t.title.length, TASK_TITLE_MAX);
+  assert.ok(t.title.endsWith("…") && t.title.startsWith("Summarise the quarterly"));
+  // The same over-long title again is the same task, not a second one.
+  assert.equal(db.createTask({ title: long, project: "website", created_by: "claude" }).duplicate, true);
+  const short = make("me");
+  assert.equal(db.updateTask(short.id, { title: "x".repeat(TASK_TITLE_MAX + 50) })!.title.length, TASK_TITLE_MAX);
+  assert.equal(db.updateTask(short.id, { title: "y".repeat(TASK_TITLE_MAX) })!.title, "y".repeat(TASK_TITLE_MAX));
+  // A task stored before the limit keeps its title through other changes.
+  const raw = new DatabaseSync(dbFile);
+  raw.prepare("UPDATE tasks SET title = ? WHERE id = ?").run("z".repeat(900), short.id);
+  raw.close();
+  assert.equal(db.updateTask(short.id, { priority: 1 })!.title.length, 900);
+});
+
+test("one line of collected text: no control characters, cut with an ellipsis", () => {
+  assert.equal(oneLine("  Reply\nto\tDana\u0000 \u001b[31mnow  ", 140), "Reply to Dana [31mnow");
+  assert.equal(oneLine("a".repeat(200), 140)!.length, 140);
+  assert.ok(oneLine("a".repeat(200), 140)!.endsWith("…"));
+  assert.equal(oneLine("short", 140), "short");
+  assert.equal(oneLine(null, 80), null);
+  assert.equal(oneLine(" \n ", 80), null);
 });

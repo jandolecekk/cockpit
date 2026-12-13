@@ -12,6 +12,7 @@ import { isProjectStatus, type ProjectEdit } from "./project-edit.ts";
 import { httpUrl, sessionIdOf, sourceUrl } from "./links.ts";
 import { joinAttendees } from "./events.ts";
 import { isDropReason, sourceKind, type DropReason } from "./drop-reasons.ts";
+import { clipTitle } from "./limits.ts";
 
 export type TaskStatus = "todo" | "doing" | "waiting" | "done" | "dropped";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "waiting", "done", "dropped"];
@@ -755,6 +756,8 @@ export function createTask(t: {
   actor?: TaskActor;
 }): { task: Task; duplicate: boolean; match?: string } {
   const db = getDb();
+  // An over-long title (a whole message pasted by a source) is cut, not refused.
+  t = { ...t, title: clipTitle(t.title) };
   ensureProject(t.project);
   const match = (rows: Task[]) => {
     for (const r of rows) {
@@ -875,6 +878,7 @@ export function updateTask(
     const set: Record<string, string | number | null> = {};
     const allowed = ["title", "notes", "project", "status", "priority", "due", "waiting_on", "reviewed"];
     for (const [k, v] of Object.entries(patch)) if (v !== undefined && allowed.includes(k)) set[k] = v as string | number | null;
+    if (typeof set.title === "string") set.title = clipTitle(set.title);
     // Naming someone to wait on parks the task; leaving "waiting" clears who we waited on.
     if (patch.waiting_on && patch.status === undefined && (current.status === "todo" || current.status === "doing"))
       set.status = "waiting";
@@ -979,12 +983,14 @@ export type DroppedTask = {
 };
 
 /**
- * Tasks that are dropped now, newest drop first, each with the reason given for that drop (the
- * newest "drop_reason" line after the last change to dropped), or null. By default the tasks
- * Claude created: what the user threw away and why is what /sync learns from.
+ * Tasks the user dropped (in the app: actor "me") that are still dropped, newest drop first, each
+ * with the reason given for that drop (the newest "drop_reason" line after the last change to
+ * dropped, whoever wrote it down), or null. A drop Claude or a sync run made itself is its own
+ * choice, not feedback, and is left out. By default the tasks Claude created: what the user threw
+ * away and why is what /sync learns from.
  */
 export function droppedFeedback(o: { since?: string; until?: string; limit?: number; createdBy?: "claude" | "me" | "any" } = {}): DroppedTask[] {
-  const where = ["t.status = 'dropped'"];
+  const where = ["t.status = 'dropped'", "d.actor = 'me'"];
   const args: (string | number)[] = [];
   const by = o.createdBy ?? "claude";
   if (by !== "any") where.push("t.created_by = ?"), args.push(by);
@@ -1829,7 +1835,7 @@ export function changeTask(
 
 /**
  * A short string that changes whenever something the pages show changes: tasks, context and its
- * tags, the reasons given for drops, projects, people and topics, meetings, briefs, sync runs and sessions, and the date (so
+ * tags, task history (a reason given for a drop changes nothing else), projects, people and topics, meetings, briefs, sync runs and sessions, and the date (so
  * Today turns over at midnight). The open app polls it (app/api/changes) and refreshes only when
  * it differs, so a task Claude adds over MCP shows up without reloading. app_state is left out on
  * purpose (notifications write there and are not shown), except the context revision (editing a
@@ -1842,7 +1848,7 @@ export function changeStamp(): string {
     .prepare(
       `SELECT
         (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') FROM tasks) AS tasks,
-        (SELECT COUNT(*) FROM task_events WHERE kind = 'drop_reason') AS dropReasons,
+        (SELECT COALESCE(MAX(id), 0) FROM task_events) AS history,
         (SELECT COUNT(*) || '.' || COALESCE(MAX(id), 0) || '.' || COALESCE(MAX(ts), '') FROM context_items) AS context,
         (SELECT COUNT(*) FROM context_entities) || '.' || (SELECT COUNT(*) FROM context_projects) AS tags,
         (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') || '.' || COALESCE(MAX(last_activity), '') FROM projects) AS projects,
