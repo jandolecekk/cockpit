@@ -7,6 +7,7 @@ import { ContextSwitcher, Nav } from "@/components/Nav";
 import { I18nProvider } from "@/components/I18n";
 import { TaskDrawer } from "@/components/TaskDrawer";
 import { CommandPalette } from "@/components/CommandPalette";
+import { ShortcutsSheet } from "@/components/ShortcutsSheet";
 import { Version } from "@/components/Version";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { changeStamp, listProjects, listTasks } from "@/lib/db";
@@ -79,6 +80,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Suspense>
             <TaskDrawer />
             <CommandPalette projects={projects} />
+            <ShortcutsSheet />
           </Suspense>
           <LiveRefresh stamp={changeStamp()} />
         </I18nProvider>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { goPending } from "@/lib/keys";
+import { ROW_KEYS } from "@/lib/shortcuts";
 
 /**
  * Keyboard triage for a task list ("New from Claude", "Up next"): J/K move between rows, then
@@ -47,7 +48,7 @@ export function TriageKeys({ children }: { children: React.ReactNode }) {
         return;
       }
       if (idx === -1) return;
-      const act = ({ e: "keep", d: "done", x: "drop", t: "today", s: "snooze", w: "week", r: "reply", n: "nudge", q: "giveup", p: "pick", u: "undate" } as Record<string, string>)[key];
+      const act = ROW_KEYS[key]; // the shared list, lib/shortcuts.ts
       if (!act) return;
       const btn = r[idx].querySelector<HTMLButtonElement>(`[data-act="${act}"]`);
       if (!btn) return;

@@ -3,20 +3,25 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { CheckSquare, CornerDownLeft, FolderKanban, Hash, Plus, Search, Sunset, User } from "lucide-react";
+import { CheckSquare, CornerDownLeft, FolderKanban, Hash, Keyboard, Plus, Search, Sunset, User } from "lucide-react";
 import { quickAdd, search } from "@/app/actions";
 import type { SearchHit } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
 import { endGoPrefix, goPending, startGoPrefix } from "@/lib/keys";
+import { GO_KEYS, paletteHint } from "@/lib/shortcuts";
+import { SHORTCUTS_EVENT } from "./ShortcutsSheet";
 import { taskSubtitle } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import { ParsedChips } from "./QuickAdd";
 import { useOpenTask } from "./TaskOpen";
 
 const ICON = { task: CheckSquare, project: FolderKanban, person: User, topic: Hash };
-const GO: Record<string, string> = { d: "/", t: "/tasks", p: "/projects", w: "/review", l: "/people", f: "/graph", h: "/timeline" };
 
-type Item = { kind: "create"; label: string } | { kind: "hit"; hit: SearchHit } | { kind: "go"; label: string; href: string };
+type Item =
+  | { kind: "create"; label: string }
+  | { kind: "hit"; hit: SearchHit }
+  // A command: a page to open, or (no href) the shortcuts sheet.
+  | { kind: "go"; label: string; href?: string };
 
 export function CommandPalette({ projects }: { projects: { slug: string; name: string }[] }) {
   const router = useRouter();
@@ -40,6 +45,8 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      // A sheet is open (the shortcuts, an editor): its buttons and radios are not a place for "c" or "g t".
+      if (document.querySelector("dialog[open]")) return endGoPrefix();
       // A row shortcut (TriageKeys, which runs first) took this key: it is not a shortcut here.
       if (e.defaultPrevented) return endGoPrefix();
       if (e.key === "/") {
@@ -51,9 +58,9 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
         setOpen(true);
       } else if (e.key === "g") {
         startGoPrefix();
-      } else if (goPending() && GO[e.key]) {
+      } else if (goPending() && GO_KEYS[e.key]) {
         endGoPrefix();
-        router.push(GO[e.key]);
+        router.push(GO_KEYS[e.key]);
       } else {
         endGoPrefix();
       }
@@ -87,8 +94,9 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
     // First with an empty query, where the palette is a menu; after the matches once you type.
     const needle = q.trim().toLowerCase();
     const closeDay: Item = { kind: "go", label: t("closeDay"), href: "/close" };
-    if (!needle) list.unshift(closeDay);
-    else if (t("closeDay").toLowerCase().includes(needle)) list.push(closeDay);
+    const shortcuts: Item = { kind: "go", label: t("kbTitle") };
+    if (!needle) list.unshift(closeDay, shortcuts);
+    else for (const cmd of [closeDay, shortcuts]) if (cmd.label.toLowerCase().includes(needle)) list.push(cmd);
     // Enter opens the best match; creating is the fallback (or Cmd/Ctrl+Enter).
     if (q.trim().length >= 2) list.push({ kind: "create", label: q.trim() });
     return list;
@@ -103,7 +111,11 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
       return;
     }
     setOpen(false);
-    if (item.kind === "go") return router.push(item.href);
+    if (item.kind === "go") {
+      if (item.href) return router.push(item.href);
+      // After the palette is gone, so the sheet takes the focus and gives it back to the page.
+      return void setTimeout(() => window.dispatchEvent(new Event(SHORTCUTS_EVENT)), 0);
+    }
     const href = item.hit.href;
     const taskId = /^\?task=(\d+)$/.exec(href)?.[1];
     if (taskId) openTask(Number(taskId));
@@ -177,7 +189,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
             }
             if (item.kind === "go") {
               return (
-                <li key={item.href}>
+                <li key={item.href ?? "shortcuts"}>
                   <button
                     onMouseEnter={() => setSel(i)}
                     onClick={() => run(item)}
@@ -186,7 +198,11 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                       active ? "bg-accent-fill text-accent-ink" : "text-ink",
                     )}
                   >
-                    <Sunset className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
+                    {item.href ? (
+                      <Sunset className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
+                    ) : (
+                      <Keyboard className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
+                    )}
                     <span className="min-w-0 flex-1 truncate text-[14px] leading-5">{item.label}</span>
                     {active && <CornerDownLeft className="size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
                   </button>
@@ -219,7 +235,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
             );
           })}
         </ul>
-        <div className="border-t border-line px-4 py-2 text-[11px] leading-[14px] text-ink-3">{t("shortcutsHint")}</div>
+        <div className="border-t border-line px-4 py-2 text-[11px] leading-[14px] text-ink-3">{paletteHint(t)}</div>
       </div>
     </div>
   );

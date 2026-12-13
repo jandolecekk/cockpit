@@ -5,6 +5,7 @@ import { ChevronRight, Flag, KanbanSquare, List } from "lucide-react";
 import { listProjects, listTasks, type Task } from "@/lib/db";
 import { projectColor } from "@/lib/ui-format";
 import { t, type Key } from "@/lib/i18n";
+import { shortcutHint } from "@/lib/shortcuts";
 import { Board } from "@/components/Board";
 import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
@@ -176,7 +177,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                   <TriageKeys>
                     <TaskList tasks={g.tasks} projectNames={names} showProject={!project} waiting={{ today }} />
                   </TriageKeys>
-                  <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("followUpKeys")}</p>
+                  <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("followUp", t)}</p>
                 </>
               ) : g.tasks.length ? (
                 // Grouped by project, a due follow-up still gets its buttons, but no keys in a mixed list.
