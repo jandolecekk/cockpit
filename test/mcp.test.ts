@@ -6,6 +6,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { REPO, tempCockpit } from "./helpers.ts";
+import { addDays } from "../lib/dates.ts";
 
 const { db, cfg } = tempCockpit();
 const transport = new StdioClientTransport({
@@ -73,4 +74,99 @@ test("record_sync saves the day's database backup", async () => {
   assert.ok(data.backup, "backup path returned");
   assert.ok(fs.existsSync(data.backup));
   assert.equal(path.dirname(data.backup), path.join(path.dirname(db), "backups"));
+});
+
+// ---------- how Claude should use the server: instructions, annotations, the missing-details hint ----------
+
+const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_last_sync"];
+const DESTRUCTIVE = ["set_events", "tag_context", "merge_entities"]; // the only tools that delete rows
+const NOT_IDEMPOTENT = ["push_context", "record_sync"];
+
+test("the server sends instructions and its package version", async () => {
+  const text = client.getInstructions() ?? "";
+  for (const rule of [/Read before you write/, /ONE short question/, /Headless runs .* never ask/, /evidence/, /Never delete/, /No source, leave it out/])
+    assert.match(text, rule);
+  assert.ok(text.length <= 2048, `instructions are ${text.length} chars; clients may cut them past 2048`);
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO, "package.json"), "utf8"));
+  assert.equal(client.getServerVersion()?.version, pkg.version);
+});
+
+test("every tool has a title and annotations that match what it does", async () => {
+  const { tools } = await client.listTools();
+  for (const t of tools) {
+    const a = t.annotations ?? {};
+    assert.ok(t.title, `${t.name} has a title`);
+    assert.equal(a.title, t.title, `${t.name} annotation title`);
+    assert.equal(a.openWorldHint, false, `${t.name} is local only`);
+    if (READ_ONLY.includes(t.name)) {
+      assert.equal(a.readOnlyHint, true, `${t.name} is read-only`);
+      continue;
+    }
+    assert.equal(a.readOnlyHint, false, `${t.name} writes`);
+    assert.equal(a.destructiveHint, DESTRUCTIVE.includes(t.name), `${t.name} destructiveHint`);
+    assert.equal(a.idempotentHint, !NOT_IDEMPOTENT.includes(t.name), `${t.name} idempotentHint`);
+  }
+  // The lists above name real tools.
+  for (const name of [...READ_ONLY, ...DESTRUCTIVE, ...NOT_IDEMPOTENT]) assert.ok(tools.some((t) => t.name === name), name);
+});
+
+test("create_task without due or project still creates the task and says what is missing", async () => {
+  await call("upsert_project", { slug: "atlas", name: "Atlas", status: "active" });
+  await call("upsert_project", { slug: "old-thing", name: "Old thing", status: "paused" });
+  const { error, data } = await call("create_task", { title: "Send the pilot recap", created_by: "me" });
+  assert.equal(error, false);
+  assert.equal(data.duplicate, false);
+  assert.ok(data.task.id, "task created");
+  assert.equal(data.task.due, null);
+  assert.equal(data.task.project, null);
+  assert.deepEqual(data.missing, ["due", "project"]);
+  assert.match(data.ask, /one short question/);
+  assert.match(data.ask, /Headless .* don't ask/);
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "UTC" }); // the test config's timezone
+  assert.deepEqual(
+    data.due_options.map((o: any) => o.label),
+    ["today", "tomorrow", "by Friday", "no date"],
+  );
+  assert.equal(data.due_options[0].due, today);
+  assert.equal(data.due_options[1].due, addDays(today, 1));
+  assert.equal(new Date(data.due_options[2].due + "T00:00:00Z").getUTCDay(), 5, "a Friday");
+  assert.ok(data.due_options[2].due > today);
+  assert.equal(data.due_options[3].due, null);
+  const slugs = data.project_options.map((p: any) => p.slug);
+  assert.ok(slugs.includes("atlas"), "active project offered");
+  assert.ok(!slugs.includes("old-thing"), "paused project not offered");
+  assert.equal(slugs.at(-1), null, "no project is an option");
+});
+
+test("create_task hints only at what is missing, and not at all when complete or duplicate", async () => {
+  const onlyDue = await call("create_task", { title: "Book the Atlas review room", project: "atlas" });
+  assert.deepEqual(onlyDue.data.missing, ["due"]);
+  assert.ok(onlyDue.data.due_options);
+  assert.equal(onlyDue.data.project_options, undefined);
+
+  const complete = await call("create_task", { title: "Draft the Atlas pricing note", project: "atlas", due: "2030-01-04" });
+  assert.equal(complete.error, false);
+  assert.equal(complete.data.missing, undefined);
+  assert.equal(complete.data.due_options, undefined);
+
+  const again = await call("create_task", { title: "Draft the Atlas pricing note", project: "atlas" });
+  assert.equal(again.data.duplicate, true);
+  assert.equal(again.data.task.id, complete.data.task.id);
+  assert.equal(again.data.missing, undefined);
+
+  // A waiting task gets its follow-up date, so only the project can be missing.
+  const waiting = await call("create_task", { title: "Hear back on the venue quote", waiting_on: "Lena" });
+  assert.equal(waiting.data.task.status, "waiting");
+  assert.deepEqual(waiting.data.missing, ["project"]);
+});
+
+test("dedup is unchanged: reworded titles match, dropped tasks are never re-created by Claude", async () => {
+  const reworded = await call("create_task", { title: "the Atlas pricing note draft", project: "atlas" });
+  assert.equal(reworded.data.duplicate, true);
+  const { data } = await call("create_task", { title: "Order new demo laptops", project: "atlas" });
+  const dropped = await call("update_task", { id: data.task.id, status: "dropped", evidence: "user asked in this session", user_confirmed: true });
+  assert.equal(dropped.error, false);
+  const back = await call("create_task", { title: "Order new demo laptops", project: "atlas" });
+  assert.equal(back.data.duplicate, true);
+  assert.match(back.data.match, /dropped/);
 });

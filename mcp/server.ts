@@ -1,24 +1,120 @@
 // Cockpit MCP server: lets any Claude session read and control the cockpit.
 // Run: node mcp/server.ts (stdio). Shares data/cockpit.db with the web app.
+import fs from "node:fs";
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { addDays, fridayAhead, mondayOf } from "../lib/dates.ts";
 
 process.env.COCKPIT_HOME ||= path.resolve(import.meta.dirname, "..");
 
 const db = await import("../lib/db.ts");
 const { localDate } = await import("../lib/config.ts");
 
-const server = new McpServer({ name: "cockpit", version: "0.1.0" });
+// Guard on closing: Claude closes a task only with evidence, and at most MAX_CLOSES per server
+// process (one process = one session or one headless /sync), so one bad run can't empty the board.
+const MAX_CLOSES = Number(process.env.COCKPIT_MAX_CLOSES) || 10;
+
+const { version } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "package.json"), "utf8"));
+
+// Sent to the client once, at connect; Claude Code adds it to the session's system prompt.
+const INSTRUCTIONS = `Cockpit is the user's local work manager: tasks, projects (with where the user left off), a timeline of context, people and topics, the calendar and the morning brief. All data is local.
+
+- Read before you write: get_today, get_project, search_context or get_entity for background; list_projects and list_entities before you name a project, person or topic, so names stay the same.
+- create_task when the user asks for a task or commits to something. created_by "me" if the user dictates it, "claude" if you derived it from a source (then always pass source and source_ref). duplicate=true means it exists: update that task instead, and never re-create a dropped one.
+- In a conversation with the user: fill in what the conversation makes clear and create the task at once. If the due date or the project is still unclear, ask ONE short question about only that, with the options in create_task's result, then update_task. Say in one line what you filled in.
+- Headless runs (/sync, /backfill, scheduled tasks) never ask: set only what the sources prove and leave the rest blank.
+- Close a task (status done or dropped) only with evidence: the commit, message or session that proves it, or "user asked in this session". At most ${MAX_CLOSES} closes per session; list the rest for the user.
+- Never delete: to remove a task, set its status to "dropped".
+- Every context item and derived task carries its source. No source, leave it out. Personal topics stay out.`;
+
+const server = new McpServer({ name: "cockpit", version }, { instructions: INSTRUCTIONS });
+
+// Titles and behaviour hints for every tool. All tools touch only the local database (openWorldHint
+// false). destructiveHint is true only where a call deletes rows: set_events replaces the day's
+// events, tag_context replaces the item's links, merge_entities removes the duplicate.
+// idempotentHint: repeating the same call changes nothing more.
+type Kind = "read" | "write" | "idempotent" | "destructive";
+const TOOLS: Record<string, { title: string; kind: Kind }> = {
+  get_today: { title: "Today at a glance", kind: "read" },
+  list_tasks: { title: "List tasks", kind: "read" },
+  create_task: { title: "Create task", kind: "idempotent" }, // same call again returns the task as duplicate
+  update_task: { title: "Update task", kind: "idempotent" },
+  list_projects: { title: "List projects", kind: "read" },
+  get_project: { title: "Get project", kind: "read" },
+  upsert_project: { title: "Create or update project", kind: "idempotent" },
+  push_context: { title: "Add context to the timeline", kind: "write" }, // idempotent only with source_ref
+  tag_context: { title: "Tag context item", kind: "destructive" }, // replaces the links of each kind passed
+  list_entities: { title: "List people and topics", kind: "read" },
+  get_entity: { title: "Get person or topic", kind: "read" },
+  upsert_entity: { title: "Create or update person or topic", kind: "idempotent" },
+  merge_entities: { title: "Merge duplicate person or topic", kind: "destructive" },
+  search_context: { title: "Search the timeline", kind: "read" },
+  set_events: { title: "Set the day's calendar", kind: "destructive" },
+  write_brief: { title: "Write the morning brief", kind: "idempotent" },
+  get_last_sync: { title: "Last sync run", kind: "read" },
+  record_sync: { title: "Record sync run", kind: "write" },
+};
+
+const ANNOTATIONS: Record<Kind, { readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint: false }> = {
+  read: { readOnlyHint: true, openWorldHint: false },
+  write: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  idempotent: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  destructive: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+};
+
+/** server.registerTool with the tool's title and annotations from TOOLS; a tool missing there is a bug. */
+const tool: typeof server.registerTool = (name, config, cb) => {
+  const meta = TOOLS[name];
+  if (!meta) throw new Error(`Tool ${name} has no entry in TOOLS`);
+  return server.registerTool(name, { title: meta.title, ...config, annotations: { title: meta.title, ...ANNOTATIONS[meta.kind] } }, cb);
+};
 
 const ok = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] });
 const fail = (msg: string) => ({ content: [{ type: "text" as const, text: msg }], isError: true });
 
+/**
+ * What a new task still lacks, with ready-made answers, so an interactive Claude can ask one short
+ * question (headless runs ignore it). Nothing here blocks the task: it is already created.
+ */
+function missingDetails(task: { due: string | null; project: string | null }) {
+  const missing = [...(task.due ? [] : ["due"]), ...(task.project ? [] : ["project"])];
+  if (!missing.length) return {};
+  const today = localDate();
+  const friday = fridayAhead(today) ?? addDays(mondayOf(today), 11);
+  return {
+    missing,
+    ask: "In a conversation with the user: if the conversation does not settle these, ask one short question with these options, then update_task. Headless runs (/sync, /backfill, scheduled): don't ask, leave them blank.",
+    ...(task.due
+      ? {}
+      : {
+          due_options: [
+            { label: "today", due: today },
+            { label: "tomorrow", due: addDays(today, 1) },
+            { label: "by Friday", due: friday },
+            { label: "no date", due: null },
+          ],
+        }),
+    ...(task.project
+      ? {}
+      : {
+          project_options: [
+            ...db
+              .listProjects()
+              .filter((p) => p.status === "active")
+              .slice(0, 8)
+              .map((p) => ({ slug: p.slug, name: p.name })),
+            { slug: null, name: "no project" },
+          ],
+        }),
+  };
+}
+
 const status = z.enum(["todo", "doing", "waiting", "done", "dropped"]);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 
-server.registerTool(
+tool(
   "get_today",
   {
     description:
@@ -28,7 +124,7 @@ server.registerTool(
   async ({ date: d }) => ok(db.getToday(d || localDate())),
 );
 
-server.registerTool(
+tool(
   "list_tasks",
   {
     description: "List tasks. Defaults to open tasks (todo, doing, waiting).",
@@ -43,11 +139,11 @@ server.registerTool(
   async (a) => ok(db.listTasks({ status: a.status, project: a.project, newOnly: a.new_only, dueBy: a.due_by, limit: a.limit })),
 );
 
-server.registerTool(
+tool(
   "create_task",
   {
     description:
-      "Create a task. If the project already has the same task, returns it with duplicate=true and match=<why> instead of creating a second one. Same task = same title, the same words in another order, or the same source_ref with mostly the same words; for created_by='claude' it also matches tasks the user dropped (ever) or finished (last 30 days), so never re-create those. If you are sure a flagged task is genuinely different, retry with allow_similar=true (exact titles are always refused). Set created_by='me' when the user dictates the task, 'claude' when you derived it from a source (it then shows as new for the user to triage). Always pass source and source_ref when the task comes from a meeting, session, message or email.",
+      "Create a task. If the project already has the same task, returns it with duplicate=true and match=<why> instead of creating a second one. Same task = same title, the same words in another order, or the same source_ref with mostly the same words; for created_by='claude' it also matches tasks the user dropped (ever) or finished (last 30 days), so never re-create those. If you are sure a flagged task is genuinely different, retry with allow_similar=true (exact titles are always refused). Set created_by='me' when the user dictates the task, 'claude' when you derived it from a source (it then shows as new for the user to triage). Always pass source and source_ref when the task comes from a meeting, session, message or email. Missing fields never block: the task is created, and when it has no due date or no project the result adds missing=[...] with due_options and project_options. In a conversation with the user, if the conversation doesn't settle them, ask one short question with those options and apply the answer with update_task; say what you filled in yourself. Headless runs (/sync, /backfill, scheduled tasks) never ask: they leave unproven fields blank.",
     inputSchema: {
       title: z.string().min(3).describe("Short imperative, e.g. 'Review Anna's website fields'"),
       notes: z.string().optional(),
@@ -62,15 +158,15 @@ server.registerTool(
       allow_similar: z.boolean().optional().describe("Only after a duplicate=true answer, when you are sure the tasks differ"),
     },
   },
-  async (a) => ok(db.createTask(a)),
+  async (a) => {
+    const r = db.createTask(a);
+    return ok(r.duplicate ? r : { ...r, ...missingDetails(r.task) });
+  },
 );
 
-// Guard on closing: Claude closes a task only with evidence, and at most MAX_CLOSES per server
-// process (one process = one session or one headless /sync), so one bad run can't empty the board.
-const MAX_CLOSES = Number(process.env.COCKPIT_MAX_CLOSES) || 10;
-let closes = 0;
+let closes = 0; // closes in this server process, see MAX_CLOSES
 
-server.registerTool(
+tool(
   "update_task",
   {
     description:
@@ -110,7 +206,7 @@ server.registerTool(
   },
 );
 
-server.registerTool(
+tool(
   "list_projects",
   {
     description: "Projects with status, summary, where the user left off, next step, last activity and open task count.",
@@ -119,7 +215,7 @@ server.registerTool(
   async ({ include_done }) => ok(db.listProjects({ includeDone: include_done })),
 );
 
-server.registerTool(
+tool(
   "get_project",
   {
     description: "One project with its open tasks, the people and topics around it (and which other projects they appear in), and recent context (timeline).",
@@ -140,7 +236,7 @@ server.registerTool(
   },
 );
 
-server.registerTool(
+tool(
   "upsert_project",
   {
     description:
@@ -159,7 +255,7 @@ server.registerTool(
   async (a) => ok(db.upsertProject(a)),
 );
 
-server.registerTool(
+tool(
   "push_context",
   {
     description:
@@ -188,7 +284,7 @@ server.registerTool(
   async (a) => ok(db.pushContext(a)),
 );
 
-server.registerTool(
+tool(
   "tag_context",
   {
     description:
@@ -203,7 +299,7 @@ server.registerTool(
   async ({ id, ...t }) => ok(db.tagContext(id, t)),
 );
 
-server.registerTool(
+tool(
   "list_entities",
   {
     description:
@@ -213,7 +309,7 @@ server.registerTool(
   async (a) => ok(db.listEntities(a)),
 );
 
-server.registerTool(
+tool(
   "get_entity",
   {
     description:
@@ -227,7 +323,7 @@ server.registerTool(
   },
 );
 
-server.registerTool(
+tool(
   "upsert_entity",
   {
     description:
@@ -242,7 +338,7 @@ server.registerTool(
   async (a) => ok(db.upsertEntity(a)),
 );
 
-server.registerTool(
+tool(
   "merge_entities",
   {
     description: "Merge a duplicate person or topic into another (links and aliases move over, the duplicate is removed).",
@@ -254,7 +350,7 @@ server.registerTool(
   },
 );
 
-server.registerTool(
+tool(
   "search_context",
   {
     description: "Search the timeline (all words must match title, body or people). Use for 'what did I promise X', 'why did we decide Y'.",
@@ -269,7 +365,7 @@ server.registerTool(
   async (a) => ok(db.listContext(a)),
 );
 
-server.registerTool(
+tool(
   "set_events",
   {
     description: "Replace the calendar for one day with these events (times HH:MM local).",
@@ -290,7 +386,7 @@ server.registerTool(
   async ({ date: d, events }) => ok(db.setEvents(d, events)),
 );
 
-server.registerTool(
+tool(
   "write_brief",
   {
     description: "Write the morning brief for a day (markdown, short: what matters today and what to start with).",
@@ -299,13 +395,13 @@ server.registerTool(
   async ({ date: d, markdown }) => ok(db.writeBrief(d || localDate(), markdown)),
 );
 
-server.registerTool(
+tool(
   "get_last_sync",
   { description: "The last completed sync run (its window_end is where the next sync starts).", inputSchema: {} },
   async () => ok(db.getLastSync()),
 );
 
-server.registerTool(
+tool(
   "record_sync",
   {
     description: "Record a finished sync run. Call it last in /sync. Also saves the day's database backup.",

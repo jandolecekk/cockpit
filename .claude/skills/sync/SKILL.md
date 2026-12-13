@@ -78,6 +78,7 @@ No filler, no greetings beyond the first word, no emoji.
 - Project names are short (1–3 words, e.g. "Atlas", "Website", "Pricing calculator"); the longer description goes in `summary`. Never rename a project the user already renamed.
 
 - Never invent. Every task and context item has a `source` / `source_ref`. No source → leave it out.
+- Never ask about a task's due date or project, even though `create_task` answers with `missing`, `due_options` and `project_options`: that hint is for conversations with the user. Here, set `due` and `project` only when the sources prove them and leave them blank otherwise; the user fills them in during triage.
 - Personal topics (career, salary, health, private chats) never enter the cockpit, even if they appear in prompts.
 - Customer data stays as it is in the sources; this is the user's private local database.
 - Re-running is safe: `push_context` with the same `source_ref` updates, `create_task` returns `duplicate: true` for the same task worded differently or one the user dropped, so don't retry it unless you are sure it differs (`allow_similar`). Still check before creating.
