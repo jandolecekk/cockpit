@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, ChevronLeft } from "lucide-react";
 import { carryAll, closeTheDay } from "@/app/actions";
@@ -12,6 +13,11 @@ import { carryTarget, closeDate, closeNote, dayClosed, doneToday, leftToday } fr
 import { listProjects } from "@/lib/db";
 import { capitalize } from "@/lib/format";
 import { locale, t } from "@/lib/i18n";
+import { shortcutHint } from "@/lib/shortcuts";
+
+export function generateMetadata(): Metadata {
+  return { title: t("closeDay") };
+}
 
 /**
  * Close the day, in the order of an evening: what got done (read-only), what is left over (move
@@ -80,7 +86,7 @@ export default function CloseDayPage() {
                 ))}
               </ul>
             </TriageKeys>
-            <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("closeKeys")}</p>
+            <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("close", t)}</p>
           </>
         ) : (
           <Empty>{t("closeLeftNone")}</Empty>

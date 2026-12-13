@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
-import { Check, Pencil } from "lucide-react";
-import { saveProject } from "@/app/project-actions";
+import { useRouter } from "next/navigation";
+import { Check, Pencil, Plus } from "lucide-react";
+import { newProject, saveProject } from "@/app/project-actions";
 import { PROJECT_LIMITS, PROJECT_STATUSES, PROJECT_STATUS_LABEL, changedProjectFields, isProjectStatus, type ProjectStatus } from "@/lib/project-edit";
 import { isProjectColor, paletteColor, type ProjectColorName } from "@/lib/ui-format";
 import type { Key } from "@/lib/i18n";
@@ -39,6 +40,42 @@ export type EditableProject = {
   left_off: string | null;
   next_step: string | null;
 };
+
+/** The palette as a radio group of ten swatches, with a line that says which projects already have the picked colour. */
+function ColorField({ color, onChange, sharedWith, hint }: { color: ProjectColorName | null; onChange: (c: ProjectColorName) => void; sharedWith: string[]; hint?: string }) {
+  const { t } = useI18n();
+  return (
+    <fieldset>
+      <legend className={label}>{t("projColor")}</legend>
+      {/* One row of ten; two rows of five where the sheet is narrow. */}
+      <div className="grid w-fit grid-cols-5 gap-2 pointer-coarse:gap-1.5 sm:grid-cols-10">
+        {SWATCHES.map((c) => (
+          <label key={c} title={t(COLOR_LABEL[c])} className="relative grid size-7 cursor-pointer place-items-center pointer-coarse:size-10">
+            <input
+              type="radio"
+              name="color"
+              value={c}
+              checked={color === c}
+              onChange={() => onChange(c)}
+              aria-label={t(COLOR_LABEL[c])}
+              className="peer absolute inset-0 cursor-pointer appearance-none rounded-full outline-none"
+            />
+            <span
+              aria-hidden
+              className="pointer-events-none grid size-6 place-items-center rounded-full ring-ink ring-offset-2 ring-offset-[var(--glass-solid)] transition-shadow peer-checked:ring-2 peer-focus-visible:outline-solid peer-focus-visible:outline-[3px] peer-focus-visible:outline-offset-[5px] peer-focus-visible:outline-[color-mix(in_srgb,var(--accent)_55%,transparent)] pointer-coarse:size-8"
+              style={{ background: paletteColor(c) }}
+            >
+              {color === c && <Check className="size-3.5 text-bg pointer-coarse:size-4" strokeWidth={3} />}
+            </span>
+          </label>
+        ))}
+      </div>
+      <p aria-live="polite" className="mt-1.5 min-h-[18px] text-[12px] leading-[18px] text-ink-3">
+        {sharedWith.length > 0 ? `${t("projColorTaken")} ${sharedWith.join(", ")}.` : hint}
+      </p>
+    </fieldset>
+  );
+}
 
 /**
  * "Edit" on the project page: a modal sheet with the project's name, description, colour,
@@ -159,35 +196,7 @@ function EditForm({
           />
         </div>
 
-        <fieldset>
-          <legend className={label}>{t("projColor")}</legend>
-          {/* One row of ten; two rows of five where the sheet is narrow. */}
-          <div className="grid w-fit grid-cols-5 gap-2 pointer-coarse:gap-1.5 sm:grid-cols-10">
-            {SWATCHES.map((c) => (
-              <label key={c} title={t(COLOR_LABEL[c])} className="relative grid size-7 cursor-pointer place-items-center pointer-coarse:size-10">
-                <input
-                  type="radio"
-                  name="color"
-                  value={c}
-                  checked={color === c}
-                  onChange={() => setColor(c)}
-                  aria-label={t(COLOR_LABEL[c])}
-                  className="peer absolute inset-0 cursor-pointer appearance-none rounded-full outline-none"
-                />
-                <span
-                  aria-hidden
-                  className="pointer-events-none grid size-6 place-items-center rounded-full ring-ink ring-offset-2 ring-offset-[var(--glass-solid)] transition-shadow peer-checked:ring-2 peer-focus-visible:outline-solid peer-focus-visible:outline-[3px] peer-focus-visible:outline-offset-[5px] peer-focus-visible:outline-[color-mix(in_srgb,var(--accent)_55%,transparent)] pointer-coarse:size-8"
-                  style={{ background: paletteColor(c) }}
-                >
-                  {color === c && <Check className="size-3.5 text-bg pointer-coarse:size-4" strokeWidth={3} />}
-                </span>
-              </label>
-            ))}
-          </div>
-          <p aria-live="polite" className="mt-1.5 min-h-[18px] text-[12px] leading-[18px] text-ink-3">
-            {sharedWith.length > 0 && `${t("projColorTaken")} ${sharedWith.join(", ")}.`}
-          </p>
-        </fieldset>
+        <ColorField color={color} onChange={setColor} sharedWith={sharedWith} />
 
         <fieldset className="-mt-2">
           <legend className={label}>{t("projStatus")}</legend>
@@ -260,6 +269,161 @@ function EditForm({
           className="inline-flex h-7 items-center rounded-md bg-accent-fill px-3 text-[13px] font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60 pointer-coarse:h-9 pointer-coarse:px-4"
         >
           {t("projSave")}
+        </button>
+      </footer>
+    </form>
+  );
+}
+
+/**
+ * "New project" on the Projects page: the same sheet with what a project needs to exist (name,
+ * description, colour, an optional folder). The slug is derived on the server; afterwards the new
+ * project's page opens. `others` = the projects that are not archived, for the colour line.
+ */
+export function NewProject({ others }: { others: { name: string; color: string | null }[] }) {
+  const { t } = useI18n();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={quietButton}>
+        <Plus className="size-3.5 text-ink-2" aria-hidden />
+        {t("projNew")}
+      </button>
+      <dialog
+        ref={dialog}
+        aria-labelledby={titleId}
+        onClose={() => setOpen(false)}
+        onClick={(e) => e.target === e.currentTarget && setOpen(false)}
+        className="glass m-auto max-h-[calc(100dvh-1.5rem)] w-[min(520px,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl p-0 text-ink backdrop:bg-[var(--scrim)]"
+      >
+        {open && <CreateForm others={others} titleId={titleId} onDone={() => setOpen(false)} />}
+      </dialog>
+    </>
+  );
+}
+
+function CreateForm({ others, titleId, onDone }: { others: { name: string; color: string | null }[]; titleId: string; onDone: () => void }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const id = useId();
+  // No colour picked: the server hands out the first free one.
+  const [color, setColor] = useState<ProjectColorName | null>(null);
+  const [error, setError] = useState<{ text: string; field?: string } | null>(null);
+  const [pending, start] = useTransition();
+  const sharedWith = color ? others.filter((o) => o.color === color).map((o) => o.name) : [];
+
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const text = (k: string) => String(fd.get(k) ?? "");
+    setError(null);
+    start(async () => {
+      const r = await newProject({ name: text("name"), summary: text("summary"), folder: text("folder"), ...(color ? { color } : {}) }).catch(() => null);
+      if (r?.ok) {
+        onDone();
+        return router.push(`/projects/${encodeURIComponent(r.slug)}`);
+      }
+      const key: Key =
+        r?.error === "nameRequired"
+          ? "projErrName"
+          : r?.error === "nameChars"
+            ? "projErrNameChars"
+            : r?.error === "tooLong"
+              ? "projErrTooLong"
+              : r?.error === "nameTaken"
+                ? "projErrTaken"
+                : r?.error === "excluded"
+                  ? "projErrExcluded"
+                  : r?.error === "badFolder"
+                    ? "projErrFolder"
+                    : "projErrSave";
+      setError({ text: t(key).replace("{name}", (r && !r.ok && r.other) || ""), field: r?.field });
+    });
+  };
+  const invalid = (k: string) => (error?.field === k ? true : undefined);
+
+  return (
+    <form onSubmit={submit} className="flex flex-col">
+      <h2 id={titleId} className="px-5 pt-4 text-[17px] leading-[22px] font-semibold tracking-[-0.01em]">{t("projNew")}</h2>
+
+      <div className="flex flex-col gap-4 px-5 pt-3 pb-4">
+        <div>
+          <label htmlFor={`${id}name`} className={label}>
+            {t("projName")}
+          </label>
+          <input
+            id={`${id}name`}
+            name="name"
+            required
+            autoFocus
+            maxLength={PROJECT_LIMITS.name}
+            autoComplete="off"
+            aria-invalid={invalid("name")}
+            className={clsx(field, "h-8 pointer-coarse:h-10")}
+          />
+        </div>
+
+        <div>
+          <label htmlFor={`${id}summary`} className={label}>
+            {t("projSummary")}
+          </label>
+          <input
+            id={`${id}summary`}
+            name="summary"
+            maxLength={PROJECT_LIMITS.summary}
+            autoComplete="off"
+            aria-invalid={invalid("summary")}
+            className={clsx(field, "h-8 pointer-coarse:h-10")}
+          />
+        </div>
+
+        <ColorField color={color} onChange={setColor} sharedWith={sharedWith} hint={color ? undefined : t("projColorAuto")} />
+
+        <div className="-mt-2">
+          <label htmlFor={`${id}folder`} className={label}>
+            {t("projFolder")}
+          </label>
+          <input
+            id={`${id}folder`}
+            name="folder"
+            maxLength={300}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            placeholder="~/projects/website"
+            aria-describedby={`${id}folderhint`}
+            aria-invalid={invalid("folder")}
+            className={clsx(field, "h-8 font-mono text-[13px] pointer-coarse:h-10")}
+          />
+          <p id={`${id}folderhint`} className="mt-1 text-[12px] leading-[18px] text-ink-3">
+            {t("projFolderHint")}
+          </p>
+        </div>
+      </div>
+
+      <footer className="flex items-center gap-2 border-t border-line px-5 py-3">
+        <p role="alert" className="min-w-0 flex-1 text-[13px] leading-[18px] text-danger">
+          {error?.text}
+        </p>
+        <button type="button" onClick={onDone} className={quietButton}>
+          {t("projCancel")}
+        </button>
+        <button
+          type="submit"
+          disabled={pending}
+          className="inline-flex h-7 items-center rounded-md bg-accent-fill px-3 text-[13px] font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60 pointer-coarse:h-9 pointer-coarse:px-4"
+        >
+          {t("projCreate")}
         </button>
       </footer>
     </form>

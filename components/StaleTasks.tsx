@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { fridayAhead } from "@/lib/dates";
 import { t } from "@/lib/i18n";
+import { shortcutHint } from "@/lib/shortcuts";
 import { DROP_ALL_DAYS, groupStale, staleHintCount } from "@/lib/stale";
 import type { StaleTask } from "@/lib/stale-tasks";
 import { DropAllStale } from "./StaleDrop";
@@ -67,7 +68,7 @@ export function StaleTasks({ tasks, today, projectNames }: { tasks: StaleTask[];
           })}
         </div>
       </TriageKeys>
-      <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("staleKeys")}</p>
+      <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("stale", t)}</p>
     </section>
   );
 }

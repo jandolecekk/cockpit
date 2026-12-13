@@ -34,11 +34,11 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
   - **New from Claude**: tasks Claude created, waiting for you to keep, snooze, mark as already done or drop, with keyboard shortcuts,
   - due today, up next (plan a task for today, tomorrow or by Friday with one key) and the last sync, as one list or grouped by project,
   - waiting on, with a follow-up date (3 working days after you park a task, unless you set one).
-- **Tasks**: a kanban board with drag and drop, and a task drawer with the source and context of every task. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches tasks, projects, people and the timeline, ignoring diacritics and case.
-- **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page.
+- **Tasks**: a list and a kanban board with drag and drop, a filter field that narrows either by text, and a task drawer with the source and context of every task. Dropped tasks stay listed and can be restored. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches tasks, projects, people and the timeline, ignoring diacritics and case; `?` shows every keyboard shortcut.
+- **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page, and "New project" creates one that has no folder yet.
 - **Close the day**: in the evening, two minutes: what got done, move or drop what is left over, an optional line about the day.
 - **Week**: a weekly review per project, with the old tasks that never got a date to plan or drop.
-- **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
+- **People & topics** and **Graph**: who and what comes up across projects, linked through shared context. Rename an entry, describe it, turn a person into a topic or merge a duplicate into the right one; the list filters as you type.
 - **Timeline**: every context item with its source: an "Open source" link to the meeting notes, message, pull request or commit when the source tool gives one, and a one-click `claude --resume` command for a session.
 - **Meeting prep**: before a meeting, who it is with, what came out of the last occurrence (what you owe, what they owe, what was done since), what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
 - **MCP server** with 22 tools, so any Claude Code session can use the cockpit.

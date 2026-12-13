@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
@@ -8,6 +9,7 @@ import { fridayAhead, missedWorkdays } from "@/lib/dates";
 import { followUpDue } from "@/lib/waiting";
 import { briefLead, capitalize, daysSince, greeting, longDate, relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { shortcutHint } from "@/lib/shortcuts";
 import { keepAll } from "./actions";
 import { CloseDayPrompt } from "@/components/CloseDay";
 import { Card, Empty, Markdown, PageTitle, Pill, SectionTitle } from "@/components/ui";
@@ -24,6 +26,10 @@ import { TriageKeys } from "@/components/TriageKeys";
 import { QuickAdd } from "@/components/QuickAdd";
 import { StaleHint } from "@/components/StaleTasks";
 import { staleTasks } from "@/lib/stale-tasks";
+
+export function generateMetadata(): Metadata {
+  return { title: t("today") };
+}
 
 /**
  * Today, in the order of a morning: what Claude added (triage), what is on today, the day's
@@ -105,7 +111,7 @@ export default async function TodayPage() {
               <TriageKeys>
                 <TaskList tasks={d.fresh} projectNames={names} triage />
               </TriageKeys>
-              <p className="hidden pt-1.5 pb-1 text-[11px] text-ink-3 pointer-fine:block">{t("triageKeys")}</p>
+              <p className="hidden pt-1.5 pb-1 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("triage", t)}</p>
             </section>
           )}
 
@@ -150,7 +156,7 @@ export default async function TodayPage() {
                   + {laterTodo.length - upNextShown} {t("moreInTasks")}
                 </p>
               )}
-              <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("planKeys")}</p>
+              <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("plan", t)}</p>
             </Card>
           )}
 
@@ -185,7 +191,7 @@ export default async function TodayPage() {
             ) : (
               <Empty>{t("nothing")}</Empty>
             )}
-            {followUps > 0 && <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("followUpKeys")}</p>}
+            {followUps > 0 && <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("followUp", t)}</p>}
             {waiting.length > 0 && <p className="pt-2 text-[12px] leading-4 text-ink-3">{t("followUpHint")}</p>}
           </Card>
 

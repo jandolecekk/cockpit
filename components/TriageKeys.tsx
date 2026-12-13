@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { goPending } from "@/lib/keys";
+import { ROW_KEYS } from "@/lib/shortcuts";
 
 /**
  * Keyboard triage for a task list ("New from Claude", "Up next"): J/K move between rows, then
@@ -21,7 +22,8 @@ export function TriageKeys({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const rows = () => [...el.querySelectorAll<HTMLElement>("[data-row]")];
+    // Rows a filter hid (the Tasks page) are not there for the keys either.
+    const rows = () => [...el.querySelectorAll<HTMLElement>("[data-row]")].filter((r) => !r.hidden);
     const focusAt = (i: number) => {
       const r = rows();
       if (r.length) r[Math.max(0, Math.min(i, r.length - 1))].focus();
@@ -47,7 +49,7 @@ export function TriageKeys({ children }: { children: React.ReactNode }) {
         return;
       }
       if (idx === -1) return;
-      const act = ({ e: "keep", d: "done", x: "drop", t: "today", s: "snooze", w: "week", r: "reply", n: "nudge", q: "giveup", p: "pick", u: "undate" } as Record<string, string>)[key];
+      const act = ROW_KEYS[key]; // the shared list, lib/shortcuts.ts
       if (!act) return;
       const btn = r[idx].querySelector<HTMLButtonElement>(`[data-act="${act}"]`);
       if (!btn) return;

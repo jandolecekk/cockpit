@@ -8,6 +8,8 @@ import type { Task, TaskStatus } from "@/lib/db";
 import { dueInfo, projectColor } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import { useOpenTask } from "./TaskOpen";
+import { useTaskFilter } from "./TaskFilter";
+import { taskFilterText, taskMatches } from "@/lib/task-filter";
 import { NewDot, PriorityFlag } from "./ui";
 import type { Key } from "@/lib/i18n";
 
@@ -98,6 +100,8 @@ export function Board({ tasks: initial, projectNames }: { tasks: Task[]; project
   const [over, setOver] = useState<TaskStatus | null>(null);
   const [dragId, setDragId] = useState<number | null>(null);
   const [, start] = useTransition();
+  // The page's text filter narrows the cards; a column's count then says how many of its cards show.
+  const filter = useTaskFilter();
   // Moves still being saved: new server data (a live refresh landing mid-move) keeps them, so a
   // dropped card does not jump back to its old column and forward again.
   const moving = useRef(new Map<number, TaskStatus>());
@@ -127,7 +131,7 @@ export function Board({ tasks: initial, projectNames }: { tasks: Task[]; project
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
       {COLUMNS.map(({ status, label }) => {
-        const col = tasks.filter((x) => x.status === status);
+        const col = tasks.filter((x) => x.status === status && taskMatches(filter, taskFilterText(x)));
         return (
           <section
             key={status}

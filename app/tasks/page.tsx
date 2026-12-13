@@ -1,9 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import clsx from "clsx";
 import { ChevronRight, Flag, KanbanSquare, List } from "lucide-react";
 import { listProjects, listTasks, type Task } from "@/lib/db";
 import { projectColor } from "@/lib/ui-format";
 import { t, type Key } from "@/lib/i18n";
+import { shortcutHint } from "@/lib/shortcuts";
 import { Board } from "@/components/Board";
 import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
@@ -11,8 +13,19 @@ import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
 import { TriageKeys } from "@/components/TriageKeys";
 import { localDate } from "@/lib/config";
 import { followUpDue } from "@/lib/waiting";
+import { DroppedTasks } from "@/components/DroppedTasks";
+import { TaskFilter, TaskFilterEmpty } from "@/components/TaskFilter";
+import { taskFilterIndex } from "@/lib/task-filter";
+import { countDropped, listDropped } from "@/lib/dropped";
 
-type Params = { project?: string; view?: string; group?: string; done?: string };
+type Params = { project?: string; view?: string; group?: string; done?: string; dropped?: string };
+
+/** Dropped tasks listed at once, newest first; a line says so when there are more. */
+const DROPPED_LIMIT = 200;
+
+export function generateMetadata(): Metadata {
+  return { title: t("tasks") };
+}
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
@@ -20,6 +33,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const view = sp.view === "board" ? "board" : "list";
   const group = sp.group === "project" ? "project" : "status";
   const showDone = sp.done === "1";
+  const showDropped = sp.dropped === "1";
   const today = localDate();
   const projects = listProjects();
   const names = Object.fromEntries(listProjects({ includeDone: true }).map((p) => [p.slug, p.name]));
@@ -29,6 +43,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const done = tasks
     .filter((x) => x.status === "done")
     .sort((a, b) => (b.done_at || b.updated_at).localeCompare(a.done_at || a.updated_at));
+  // Dropped tasks are kept, never deleted: counted always, loaded only when asked for.
+  const droppedCount = countDropped(project);
+  const dropped = showDropped && droppedCount ? listDropped({ project, limit: DROPPED_LIMIT }) : [];
+  // What the text filter searches: the rows this page renders, in the list or on the board.
+  const filterIndex = taskFilterIndex([...open, ...(view === "board" || showDone ? done : []), ...dropped]);
   const withTasks = projects.filter((p) => p.open_tasks > 0);
   // The legend explains only the marks that are on the page.
   const hasNew = open.some((x) => x.reviewed === 0);
@@ -36,7 +55,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
   const href = (patch: Partial<Params>) => {
     const q = new URLSearchParams();
-    const next = { project, view: sp.view, group: sp.group, done: sp.done, ...patch };
+    const next = { project, view: sp.view, group: sp.group, done: sp.done, dropped: sp.dropped, ...patch };
     for (const [k, v] of Object.entries(next)) if (v) q.set(k, v);
     const s = q.toString();
     return s ? `/tasks?${s}` : "/tasks";
@@ -79,11 +98,12 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     );
 
   return (
-    <div className="flex flex-col gap-8">
+    <div data-task-lists="" className="flex flex-col gap-8">
       <header className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PageTitle>{t("tasks")}</PageTitle>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-start">
+            <TaskFilter index={filterIndex} />
             {view === "list" && (
               <div className={track}>
                 <Link href={href({ group: undefined })} aria-current={group === "status" ? "page" : undefined} className={seg(group === "status")}>
@@ -143,12 +163,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         )}
       </header>
 
+      <TaskFilterEmpty index={filterIndex} />
       {view === "board" ? (
         <Board tasks={tasks} projectNames={names} />
       ) : (
         <div className="flex flex-col gap-8">
           {groups.filter((g) => g.tasks.length || groups.every((x) => !x.tasks.length)).map((g) => (
-            <details key={g.key} open className="group">
+            <details key={g.key} open data-filter-group="" className="group">
               <summary className="-ml-[22px] flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md pb-1 select-none max-sm:ml-0 [&::-webkit-details-marker]:hidden">
                 <ChevronRight className="size-4 shrink-0 text-ink-3 transition-transform group-open:rotate-90 max-sm:hidden" aria-hidden />
                 <SectionTitle as="h2" count={g.tasks.length} className="min-w-0">
@@ -161,7 +182,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                   <TriageKeys>
                     <TaskList tasks={g.tasks} projectNames={names} showProject={!project} waiting={{ today }} />
                   </TriageKeys>
-                  <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("followUpKeys")}</p>
+                  <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("followUp", t)}</p>
                 </>
               ) : g.tasks.length ? (
                 // Grouped by project, a due follow-up still gets its buttons, but no keys in a mixed list.
@@ -172,7 +193,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             </details>
           ))}
           {done.length > 0 && (
-            <section>
+            <section data-filter-group={showDone ? "" : undefined}>
               <header className="flex min-h-8 items-baseline gap-2 pb-1">
                 <SectionTitle count={done.length}>{t("recentlyDone")}</SectionTitle>
                 <Link href={href({ done: showDone ? undefined : "1" })} className="ml-auto text-[13px] text-accent hover:underline pointer-coarse:py-2.5">
@@ -183,6 +204,26 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             </section>
           )}
         </div>
+      )}
+      {droppedCount > 0 && (
+        // Under the list and under the board alike: quiet, closed until asked for.
+        <section data-filter-group={showDropped ? "" : undefined} className={view === "board" ? "mt-2" : undefined}>
+          <header className="flex min-h-8 items-baseline gap-2 pb-1">
+            <SectionTitle count={droppedCount}>{t("dropped")}</SectionTitle>
+            <Link href={href({ dropped: showDropped ? undefined : "1" })} scroll={false} className="ml-auto text-[13px] text-accent hover:underline pointer-coarse:py-2.5">
+              {showDropped ? t("hideDropped") : t("showDropped")}
+            </Link>
+          </header>
+          {showDropped && (
+            <>
+              <p className="pb-1 text-[12px] leading-4 text-ink-3">
+                {t("droppedHint")}
+                {droppedCount > dropped.length && ` ${t("droppedLatest").replace("{n}", String(dropped.length)).replace("{total}", String(droppedCount))}`}
+              </p>
+              <DroppedTasks tasks={dropped} projectNames={names} showProject={!project} />
+            </>
+          )}
+        </section>
       )}
     </div>
   );

@@ -1,7 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { PageTitle } from "@/components/ui";
+
+export function generateMetadata(): Metadata {
+  return { title: t("notFoundTitle") };
+}
 
 /** Unknown page, project, person or topic: stay in the app's look and offer the way back. */
 export default function NotFound() {

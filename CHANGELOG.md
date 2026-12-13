@@ -14,6 +14,19 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 - Search is full-text. It ignores diacritics and case ("schuzka" finds "Schůzka", and the other way round), matches words as you type them ("sch" is enough), and stays fast as the timeline grows. Every word you type must match, in any order. This covers the command palette (`⌘K`), the Timeline search and Claude's `search_context`. Note the one difference from before: a word is matched from its beginning, no longer from its middle.
 - The command palette also searches project summaries and "where I left off", and lists up to five matching timeline items, each with the line of text around the match; choosing one opens the Timeline on that search. The best match comes first, with a match in the title above one in the text.
 - The index is built on the first start after the update, nothing to do. `npm run doctor` checks it and tells you how to rebuild it if it ever falls out of step.
+- Tasks: dropped tasks are no longer out of sight. "Show dropped" at the bottom of the Tasks page (list and board) lists them with the day each was dropped; "Restore" puts a task back where it was before the drop: to do, in progress or waiting on the same person.
+- Tasks: a filter field narrows the list or the board as you type, by title, notes or who you wait on. It says how many tasks match, Esc clears it.
+- People & topics: "Edit" on a person's or topic's page changes the name, the description and the kind (person or topic). "Merge into…" joins a duplicate with the entry you pick: it says how many mentions move, keeps the old name as another name of the target and opens the target's page.
+- People & topics: a filter box narrows people and topics as you type.
+- Projects: "New project" creates a project in the app: name, description, colour and, if you like, its folder. A name on your `exclude` list, or one that a project has or had before, is refused with the reason.
+- Keyboard shortcuts: press `?` (or choose "Keyboard shortcuts" in the ⌘K palette) to see every key, grouped by where it works.
+
+**Improved**
+- Every page has its own browser title ("Tasks · Cockpit", "Week 50 · Cockpit", a project's or person's name), so tabs, history and the window list tell pages apart.
+- Graph on a phone: with many nodes only projects are named. Tap a node to see its name and what it is linked to, tap again to open it; names return as you zoom in.
+
+**Fixed**
+- Pressing C, / or G in a sheet (for example on a colour in the project editor) no longer opens the palette or leaves the page behind it.
 
 ## 0.5.1 — 2026-12-13
 
