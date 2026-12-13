@@ -36,7 +36,7 @@ Three parts, one repo, one database:
 |---|---|---|
 | `projects` | slug, name, status, summary, left_off, next_step, folder, color, updated_at | "where I left off" = the most useful field. status: `active`, `paused`, `personal`, `done` (= archived). `color` = a palette name, assigned on creation so live projects stay distinct; editable in the UI and over MCP |
 | `tasks` | id, title, project, status, due, priority, source, source_ref, created_by | status: `todo → doing → waiting → done` (+ `dropped`), `reviewed = 0` = new from Claude, not seen yet |
-| `context_items` | id, ts, project, kind, title, body, source_ref | kind: session, meeting, slack (a thread from any chat tool), email, decision, note. This is the timeline / context graph |
+| `context_items` | id, ts, project, kind, title, body, source_ref, url | kind: session, meeting, slack (a thread from any chat tool), email, decision, note. This is the timeline / context graph. `url` = the source's permalink (http(s) only, validated on write and on render, `lib/links.ts`); `source_ref` stays the id an item is recognised by |
 | `people` + `item_people` | name, role, notes | who's connected to what |
 | `briefs` | date, markdown | the morning brief, kept for history |
 
