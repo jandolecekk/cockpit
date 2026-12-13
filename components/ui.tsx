@@ -101,9 +101,9 @@ export function Card({
 }
 
 /**
- * A small info button that shows a short explanation: the text is its tooltip on hover and a
- * popover on click, tap or Enter (native `popover`, light dismiss, Esc closes), placed under the
- * button with CSS anchor positioning. `label` names the button for screen readers.
+ * A small info button that shows a short explanation in a popover on click, tap or Enter (native
+ * `popover`, light dismiss, Esc closes), placed under the button with CSS anchor positioning where
+ * the browser has it. No tooltip, so the text never shows twice. `label` names the button.
  */
 export function InfoTip({ id, label, text }: { id: string; label: string; text: string }) {
   const anchor = `--${id}`;
@@ -113,7 +113,6 @@ export function InfoTip({ id, label, text }: { id: string; label: string; text: 
         type="button"
         popoverTarget={id}
         aria-label={label}
-        title={text}
         style={{ anchorName: anchor }}
         className="grid size-5 shrink-0 place-items-center self-center rounded-full text-ink-3 transition-colors hover:text-ink pointer-coarse:-my-2 pointer-coarse:size-9"
       >

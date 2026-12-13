@@ -123,10 +123,16 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
     return groupItems(items).map((g) => ({ ...g, start: (i += g.items.length) - g.items.length }));
   }, [items]);
 
-  // Keep the selected row in view while the arrows move through a long list.
+  // Keep the selected row in view while the arrows move through a long list (not when the pointer
+  // selects: the list must not move under it). The first row of a group brings its header along.
+  const arrowed = useRef(false);
   useEffect(() => {
-    if (open) document.getElementById(`palette-opt-${sel}`)?.scrollIntoView({ block: "nearest" });
-  }, [sel, open]);
+    if (!open || !arrowed.current) return;
+    arrowed.current = false;
+    const first = groups.find((g) => g.start === sel);
+    if (first) document.getElementById(`palette-group-${first.group}`)?.scrollIntoView({ block: "nearest" });
+    document.getElementById(`palette-opt-${sel}`)?.scrollIntoView({ block: "nearest" });
+  }, [sel, open, groups]);
 
   const run = async (item: Item | undefined) => {
     if (!item) return;
@@ -226,18 +232,23 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
             placeholder={t("palettePlaceholder")}
             aria-label={t("palettePlaceholder")}
             role="combobox"
-            aria-expanded="true"
+            aria-expanded={items.length > 0}
             aria-controls="palette-list"
             aria-autocomplete="list"
             aria-activedescendant={items[sel] ? `palette-opt-${sel}` : undefined}
             className="h-12 w-full bg-transparent text-[17px] text-ink outline-none placeholder:text-ink-3"
             onKeyDown={(e) => {
               if (e.key === "Escape") setOpen(false);
+              // The field is the palette's only stop: Tab must not move the focus behind it, where the
+              // page's own keys would answer.
+              else if (e.key === "Tab") e.preventDefault();
               else if (e.key === "ArrowDown") {
                 e.preventDefault();
+                arrowed.current = true;
                 setSel((s) => Math.min(items.length - 1, s + 1));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
+                arrowed.current = true;
                 setSel((s) => Math.max(0, s - 1));
               } else if (e.key === "Enter") {
                 e.preventDefault();
@@ -252,17 +263,22 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
         {/* A listbox in groups (the ARIA grouped-listbox pattern): the input keeps the focus and points at
             the selected option; headers are not options, so the arrows never land on them. */}
         <div className="max-h-[50vh] overflow-y-auto p-1.5">
-          {items.length === 0 && <p className="px-3 py-6 text-center text-[13px] text-ink-3">{t("noResults")}</p>}
-          <div id="palette-list" role="listbox" aria-label={t("searchAndAdd")}>
-            {groups.map((g) => (
-              <ul key={g.group} role="group" aria-labelledby={`palette-group-${g.group}`} className="not-first:mt-1.5">
-                <li role="presentation" id={`palette-group-${g.group}`} className="px-3 pt-1.5 pb-1 text-[12px] leading-4 font-semibold text-ink-3 select-none">
-                  {t(PALETTE_GROUP_LABEL[g.group])}
-                </li>
-                {g.items.map((item, j) => row(item, g.start + j))}
-              </ul>
-            ))}
-          </div>
+          {items.length === 0 ? (
+            <p role="status" className="px-3 py-6 text-center text-[13px] text-ink-3">
+              {t("noResults")}
+            </p>
+          ) : (
+            <div id="palette-list" role="listbox" aria-label={t("paletteResults")}>
+              {groups.map((g) => (
+                <ul key={g.group} role="group" aria-labelledby={`palette-group-${g.group}`} className="not-first:mt-1.5">
+                  <li role="presentation" id={`palette-group-${g.group}`} className="px-3 pt-1.5 pb-1 text-[12px] leading-4 font-semibold text-ink-3 select-none">
+                    {t(PALETTE_GROUP_LABEL[g.group])}
+                  </li>
+                  {g.items.map((item, j) => row(item, g.start + j))}
+                </ul>
+              ))}
+            </div>
+          )}
         </div>
         <div className="border-t border-line px-4 py-2 text-[11px] leading-[14px] text-ink-3">{paletteHint(t)}</div>
       </div>

@@ -193,13 +193,24 @@ body {
   filter: brightness(1.1);
 }
 
-/* InfoTip (components/ui.tsx): the popover sits under its button; without anchor positioning it
-   stays where the browser puts a popover. */
-.info-tip {
-  inset: auto;
-  margin: 4px 0 0;
-  position-area: bottom span-right;
-  position-try-fallbacks: flip-inline, flip-block;
+/* InfoTip (components/ui.tsx): where CSS anchor positioning works, the popover sits under its
+   button and flips when it would leave the window; elsewhere it keeps the browser's default, a
+   popover centred in the window. */
+@supports (position-area: bottom) {
+  .info-tip {
+    inset: auto;
+    margin: 4px 0 0;
+    position-area: bottom span-right;
+    position-try-options: flip-inline, flip-block;
+    position-try-fallbacks: flip-inline, flip-block;
+  }
+}
+
+/* With forced colours (Windows High Contrast) the row's own focus fill is gone: outline it instead. */
+@media (forced-colors: active) {
+  [data-row]:focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 
 /* Day strip: the elapsed part of the day is a shade darker */
