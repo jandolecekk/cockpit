@@ -276,7 +276,7 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 
 ## Configuration
 
-Open **Settings** in the app (foot of the sidebar, `G` then `S`, or "Settings" in the ⌘K palette; on a phone the palette or the link at the foot of the page) to change most of this without touching the file: your name, addresses, language and timezone, the projects folder and the exclude list, when Today offers "Close the day", notifications, sources and `syncTools`, the "Work on it" command, backups and the update check. Changes apply right away: the app, the MCP server and the notifier read the file again when it changes, so nothing needs a restart.
+Open **Settings** in the app (foot of the sidebar, `G` then `S`, or "Settings" in the ⌘K palette; on a phone the palette or the link at the foot of the page) to change most of this without touching the file: your name, addresses, language and timezone, the projects folder and the exclude list, when Today offers "Close the day", your working day, notifications, sources and `syncTools`, the "Work on it" command, backups and the update check. Changes apply right away: the app, the MCP server and the notifier read the file again when it changes, so nothing needs a restart.
 
 ![Settings page with demo data](docs/screenshots/settings.png)
 
@@ -294,6 +294,7 @@ Or edit `cockpit.config.json` by hand; it is git-ignored, and [`cockpit.config.e
 | `sources` | `{}` | Which tool `/sync` reads `calendar`, `meetings` and `chat` with: a name as a hint, `false` for off, left out for any connected tool (see [Sources](#sources)) |
 | `syncTools` | `[]` | Tool names the headless `/sync` and `/backfill` runs may call besides the known connectors: `"mcp__<server>__<tool>"` or `"mcp__<server>"`, e.g. `"mcp__my-notes-mcp__list_notes"`. Anything else is ignored (doctor lists it) |
 | `closeDayFrom` | `"16:00"` | From this time Today offers "Close the day"; `null` never offers it (the command palette always has it) |
+| `workday` | `{ "start": "09:00", "end": "17:00" }` | Your working day. Today's day load counts free time between these times, around your meetings ("3 h 30 min free", from now once the day has started); the end must come after the start |
 | `notifications.enabled` | `false` | macOS notifications; `npm run notify:install` turns them on (see [Notifications](#notifications)) |
 | `notifications.newTasks` | `true` | Tasks Claude added or closed, and the "sync done" summary |
 | `notifications.morningAt` / `afternoonAt` | `"08:30"` / `"16:00"` | Morning summary with follow-ups, afternoon reminder; `null` turns one off |
