@@ -7,6 +7,7 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 
 **New**
 - `git config cockpit.requireDatabase true` makes the guard refuse a commit or push when it finds no usable database, instead of warning. `npm run setup` sets it when it enables the guard (re-run setup to get it in an existing clone); `npm run doctor` shows it. Clones that never ran setup and CI keep the warning.
+- Today: a "List / By project" switch for the Today and Up next lists. By project puts the tasks under their project (colour, name, count), projects with the most urgent task first and "No project" last; a long group in Today shows its first five tasks and "Show N more", and Up next shows up to three tasks of each project (twelve in all), the rest in All tasks. The choice is remembered in the browser, and the keys (J/K, T, S, W) work across the groups.
 
 **Fixed**
 - Git guard in a git worktree: it looked for your database and config inside the worktree, found none and checked no names or projects, with only a faint note. It now reads both from the main checkout on its own, so commits from a worktree (for example a Claude Code session working in one) are checked like any other. The repo's own name is no longer flagged there.
