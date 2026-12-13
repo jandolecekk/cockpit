@@ -35,7 +35,7 @@ export function TaskRow({
   const twoLine = !!aged && !!due && !done;
   const projectName = task.project ? projectNames?.[task.project] || task.project : null;
   const btn =
-    "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9 pointer-coarse:px-3";
+    "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9 pointer-coarse:px-3 @max-md:pointer-coarse:px-2";
   const secondary = clsx(btn, "bg-panel text-ink-2 shadow-btn ring-1 ring-line-strong/60 ring-inset hover:bg-panel-3 hover:text-ink");
   return (
     <li
@@ -136,7 +136,8 @@ export function TaskRow({
 
         {triage && (
           // Labelled buttons, keys in the tooltip. On a narrow row they move under the title.
-          <div className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:pb-2.5">
+          // On a phone the four fit one line with tighter padding; a longer language wraps instead of overflowing.
+          <div className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:flex-wrap @max-3xl:pb-2.5 @max-md:gap-1">
             <form action={keepTask}>
               <input type="hidden" name="id" value={task.id} />
               <button data-act="keep" title={`${t("keep")} (E)`} className={clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110")}>
@@ -174,7 +175,7 @@ export function TaskRow({
           <div
             className={clsx(
               "flex shrink-0 items-center gap-1.5",
-              "pointer-coarse:-mt-1 pointer-coarse:basis-full pointer-coarse:pb-2.5",
+              "pointer-coarse:-mt-1 pointer-coarse:basis-full pointer-coarse:flex-wrap pointer-coarse:pb-2.5",
               "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:right-2 pointer-fine:-translate-y-1/2 pointer-fine:rounded-md pointer-fine:bg-panel-2 pointer-fine:pl-3 pointer-fine:opacity-0",
               "pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 pointer-fine:group-focus:pointer-events-auto pointer-fine:group-focus:opacity-100 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100",
             )}
