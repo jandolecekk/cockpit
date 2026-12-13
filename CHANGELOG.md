@@ -8,6 +8,7 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 **New**
 - "Create a task ..." in a Claude Code session: Claude fills in what the conversation makes clear, says what it filled, and asks one short question only when the due date or the project is unclear (today / tomorrow / by Friday / no date; an active project / none). `/sync`, `/backfill` and scheduled runs never ask and leave unproven fields blank.
 - The MCP server tells Claude how to use the cockpit (MCP `instructions`: read before writing, no duplicates, close only with evidence, never delete) and marks every tool with a title and MCP annotations (read-only, destructive, idempotent), so clients that honour them can ask for fewer permissions. The server reports the cockpit's version.
+- The open app updates on its own: a task Claude adds over MCP, a finished `/sync` or a new session shows up within 30 seconds, or as soon as you switch back to the window, without losing an open task, what you are typing or your scroll position.
 
 ## 0.3.0 — 2026-12-07
 

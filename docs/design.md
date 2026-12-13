@@ -50,6 +50,7 @@ System font stack `-apple-system, BlinkMacSystemFont, system-ui, …` (SF Pro on
 - **Buttons**: macOS push buttons, 24px (36px on touch). Filled accent for the primary action, white with a hairline ring for the rest. Every action has a text label; its key is in the tooltip.
 - **Segmented control**: `bg-ink/[0.06]` track, selected segment `--segment` (white; `#5a5a5e` in dark, lighter than the track as on macOS) with a shadow.
 - **Liquid Glass** (`.glass`): only on the floating layer (sidebar, tab bar, ⌘K palette, task drawer), never in content. Blur 28px, saturation 1.5, a hairline edge and a top highlight. With Reduce Transparency or Increase Contrast it turns opaque with a stronger border.
+- **Live refresh** (`components/LiveRefresh.tsx`): the open app stays current when Claude, `/sync` or a hook changes the data. While the window is visible it fetches a change stamp (`/api/changes`, `changeStamp()` in `lib/db.ts`: counts and newest timestamps of what the pages show, plus the date) every 30 s and when the window comes back to the front, and calls `router.refresh()` only when the stamp changed. That re-renders the server components and keeps client state and scroll, so an open drawer or palette stays open; while a field has focus it waits until you leave it. No reload button.
 - **Focus**: one focus-visible style, a 3px accent halo like macOS. Reduced motion is respected; there is no decorative animation.
 
 ## Today page
