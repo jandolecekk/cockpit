@@ -1,8 +1,12 @@
 {
   "userName": "Alex",
+  "userEmails": [
+    "alex@example.com"
+  ],
   "language": "en",
   "projectsRoot": "~/projects",
   "exclude": [],
+  "sources": {},
   "syncTools": [],
   "backups": 14,
   "agent": { "command": "claude {prompt}", "name": "Claude" }

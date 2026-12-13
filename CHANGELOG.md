@@ -17,6 +17,18 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 - A session opened this way is linked to its task: the task detail lists "Sessions on this task", and Today starts with an "In progress" group showing each task's last session line and its resume command.
 - Another coding agent instead of Claude Code: set `"agent": { "command": "<cli> {prompt}", "name": "<name>" }` in `cockpit.config.json` (`{prompt}` on its own, without quotes; `npm run doctor` checks it).
 - MCP: `get_task_history` (read-only), for one task or across tasks. `/sync` may read what you dropped last week to avoid creating the same kind of task again.
+- Meeting prep. Click a meeting in the day strip to see who it is with (people linked to their pages), what you last discussed with them (up to three items with date and source) and what is open on both sides: your tasks that involve them and the tasks where you wait on them. A meeting that starts within two hours also gets a "Next meeting" card on Today. It is computed from what the cockpit already holds, without a model call; with nothing to show, nothing is shown.
+- MCP: `get_meeting_prep` (an event id or "next") returns the same prep, so "prep me for my next meeting" works in any Claude Code session.
+- Bring your own calendar, meeting-notes and chat tools. `/sync` and `/backfill` no longer name specific products: they look at the tools connected in your Claude and use what fits. The new optional `"sources"` block in `cockpit.config.json` names the tool to use for `calendar`, `meetings` or `chat`, or switches one off with `false`. A source that is not connected is skipped and named in the sync summary. See README, "Sources".
+- `/setup` asks which tools you use for calendar, meeting notes and chat and writes them to the config; `npm run setup` takes `--calendar`, `--meetings` and `--chat`; `npm run doctor` shows the sources and how many connector tools a headless sync may call.
+- `"userEmails"` in the config: your own e-mail addresses, so a calendar event that lists them never counts you as an attendee. `npm run setup` takes `--emails`.
+
+**Changed**
+- `/sync` stores each meeting's attendees by full name (or e-mail address) instead of first names, and tags meeting notes with everyone who was present, so meeting prep can match them. Existing data keeps working: first names match when only one person has that name.
+- Attendees are stored one per line, so a name such as "Novak, Anna" stays one person. Events stored earlier are still read.
+- `"syncTools"` accepts only MCP names (`mcp__<server>` or `mcp__<server>__<tool>`) and a few built-in read tools; anything else is ignored and `npm run doctor` lists it. A hint in `"sources"` that names another product leaves the built-in connectors of that source off the headless allow list, and doctor warns when a hinted source has no tool a headless run may call.
+- The headless runners stop with a message when they cannot work out their tool list, instead of running without connectors.
+- The headless runners (`scripts/run_sync.sh`, `scripts/run_backfill.sh`) take their list of connector tools from `lib/sources.ts` and your `"syncTools"`. Nothing to do when you update: the same connectors as before are allowed, minus any source you switch off.
 
 **Fixed**
 - Git guard in a git worktree: it looked for your database and config inside the worktree, found none and checked no names or projects, with only a faint note. It now reads both from the main checkout on its own, so commits from a worktree (for example a Claude Code session working in one) are checked like any other. The repo's own name is no longer flagged there.

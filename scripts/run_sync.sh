@@ -14,12 +14,18 @@ fi
 trap 'rmdir "$LOCK"' EXIT
 log="logs/sync_$(date +%Y-%m-%d_%H%M).log"
 CLAUDE_BIN="${CLAUDE_BIN:-$(command -v claude || echo "$HOME/.local/bin/claude")}"
-# Extra tools from cockpit.config.json ("syncTools"), one per line.
-EXTRA_TOOLS=(${(f)"$(node --no-warnings -e "
+# Connector tools this run may call, one per line: the known calendar, meeting-notes and chat
+# connectors of every source that is not switched off ("sources" in cockpit.config.json), plus the
+# user's own ("syncTools"). See lib/sources.ts and the README, "Sources".
+if ! SOURCE_TOOLS_OUT="$(node --no-warnings -e "
   process.env.COCKPIT_HOME = process.cwd();
-  const { getConfig } = await import('./lib/config.ts');
-  console.log(getConfig().syncTools.join('\\n'));
-" 2>/dev/null)"})
+  const { headlessTools } = await import('./lib/sources.ts');
+  console.log(headlessTools().join('\\n'));
+")"; then
+  echo "cockpit: could not work out which connector tools this run may use (lib/sources.ts, cockpit.config.json); see the error above. Not starting." >&2
+  exit 1
+fi
+SOURCE_TOOLS=(${(f)SOURCE_TOOLS_OUT})
 
 # Wait up to 10 min for the network (a Mac waking from sleep).
 for i in {1..10}; do
@@ -33,11 +39,7 @@ COCKPIT_ACTOR=sync "$CLAUDE_BIN" -p "/sync" \
   --allowedTools \
     "Bash(node --no-warnings scripts/collect.ts:*)" Read ToolSearch \
     mcp__cockpit \
-    mcp__claude_ai_Fyxer__search_meetings mcp__claude_ai_Fyxer__get_meeting \
-    mcp__claude_ai_Meetings__list_meetings mcp__claude_ai_Meetings__get_meeting mcp__claude_ai_Meetings__get_meeting_action_items \
-    mcp__claude_ai_Google_Calendar__list_events \
-    mcp__claude_ai_Slack__slack_search_public_and_private mcp__claude_ai_Slack__slack_read_thread \
-    "${EXTRA_TOOLS[@]}" \
+    "${SOURCE_TOOLS[@]}" \
   < /dev/null >> "$log" 2>&1
 rc=$?
 echo "exit $rc" >> "$log"

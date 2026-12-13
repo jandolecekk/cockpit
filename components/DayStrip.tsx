@@ -3,28 +3,33 @@
 import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import type { CalEvent } from "@/lib/db";
+import type { MeetingPrep } from "@/lib/meeting-prep";
+import { attendeeLine } from "@/lib/events";
 import { useI18n } from "./I18n";
+import { nowMinutes, PrepBody, PrepPeople, toMin } from "./MeetingPrep";
 
-const toMin = (hhmm: string | null) => {
-  if (!hhmm) return null;
-  const [h, m] = hhmm.split(":").map(Number);
-  return Number.isFinite(h) ? h * 60 + (m || 0) : null;
-};
 const fmt = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 
 /** Width a meeting's block needs for its label: padding and gap (28px), the start time (32px) and the title at 12px medium (up to 7px a character). */
 const labelWidth = (title: string) => 28 + 32 + Math.ceil(title.length * 7);
 
-function nowMinutes(timezone: string) {
-  const s = new Date().toLocaleTimeString("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false });
-  return toMin(s)!;
-}
-
 /**
  * Today's meetings on a time ruler, like a flight strip: the elapsed part of the day is hatched,
  * a red line marks now, as in Calendar. The signature element of the design (docs/design.md).
+ * A picked meeting shows its details under the strip, with its prep (lib/meeting-prep.ts) when
+ * the cockpit knows someone in it.
  */
-export function DayStrip({ events, now: serverNow, timezone }: { events: CalEvent[]; now: number; timezone: string }) {
+export function DayStrip({
+  events,
+  now: serverNow,
+  timezone,
+  preps = {},
+}: {
+  events: CalEvent[];
+  now: number;
+  timezone: string;
+  preps?: Record<number, MeetingPrep>;
+}) {
   const { t } = useI18n();
   const [now, setNow] = useState(serverNow);
   const ref = useRef<HTMLDivElement>(null);
@@ -79,6 +84,7 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
   // The now badge (~40px wide, centred on the needle) hides an hour label it would cover.
   const underBadge = (h: number) => nowIn && Math.abs(h - now) < 36 / pxPerMin;
   const picked = placed.find((x) => x.e.id === open);
+  const pickedPrep = picked ? preps[picked.e.id] : undefined;
 
   return (
     <section aria-label={t("dayPlan")} className="relative overflow-hidden rounded-panel bg-panel-2">
@@ -120,7 +126,7 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
                   onKeyDown={(ev) => ev.key === "Escape" && setOpen(null)}
                   aria-expanded={shown}
                   aria-controls="day-strip-detail"
-                  title={`${fmt(s)}–${fmt(end)} ${e.title}${e.attendees ? `\n${e.attendees}` : ""}`}
+                  title={`${fmt(s)}–${fmt(end)} ${e.title}${e.attendees ? `\n${attendeeLine(e.attendees)}` : ""}`}
                   className={clsx(
                     "relative flex size-full cursor-pointer items-center overflow-hidden rounded-md text-left",
                     live ? "bg-accent-fill text-accent-ink" : past ? "bg-panel-3/50 text-ink-3" : "bg-accent-soft text-ink",
@@ -157,17 +163,25 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
         )}
       </div>
       {!timed.length && <p className="absolute right-4 bottom-2.5 text-[12px] text-ink-3">{t("noEvents")}</p>}
-      <p id="day-strip-detail" aria-live="polite" className={clsx("border-t border-line px-3 py-2 text-[13px] leading-[18px] text-ink sm:px-4", !picked && "hidden")}>
+      <div id="day-strip-detail" aria-live="polite" className={clsx("border-t border-line px-3 py-2 sm:px-4", !picked && "hidden")}>
         {picked && (
           <>
-            <span className="clock mr-2 text-[12px] text-ink-3">
-              {fmt(picked.s)}–{fmt(picked.end)}
-            </span>
-            <span className="font-medium">{picked.e.title}</span>
-            {picked.e.attendees && <span className="text-ink-3"> · {picked.e.attendees}</span>}
+            <p className="text-[13px] leading-[18px] text-ink">
+              <span className="clock mr-2 text-[12px] text-ink-3">
+                {fmt(picked.s)}–{fmt(picked.end)}
+              </span>
+              <span className="font-medium">{picked.e.title}</span>
+              {!pickedPrep && picked.e.attendees && <span className="text-ink-3"> · {attendeeLine(picked.e.attendees)}</span>}
+            </p>
+            {pickedPrep && (
+              <div className="flex flex-col gap-3 pt-2 pb-1.5">
+                <PrepPeople prep={pickedPrep} />
+                <PrepBody prep={pickedPrep} />
+              </div>
+            )}
           </>
         )}
-      </p>
+      </div>
     </section>
   );
 }

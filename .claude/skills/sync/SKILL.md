@@ -1,17 +1,33 @@
 ---
 name: sync
-description: Push the user's work context into the cockpit app - Claude Code sessions, git commits, calendar, meetings and Slack since the last sync - then create tasks, update project status ("where I left off"), close tasks a source proves done and write the morning brief. Use when the user says /sync, "sync cockpit", "naplň cockpit", or when the scheduled morning run starts.
+description: Push the user's work context into the cockpit app - Claude Code sessions, git commits, calendar, meeting notes and chat since the last sync - then create tasks, update project status ("where I left off"), close tasks a source proves done and write the morning brief. Use when the user says /sync, "sync cockpit", "naplň cockpit", or when the scheduled morning run starts.
 ---
 
 # /sync
 
 Fill the cockpit with everything that happened since the last sync. Run from the cockpit repo root. Work in silence and do not ask questions: this often runs headless on a schedule.
 
-Read `cockpit.config.json` first: `userName`, `language` (write task titles, context and the brief in this language; keep names, products and technical terms as they are), `exclude` (projects that never enter the cockpit).
+Read `cockpit.config.json` first: `userName`, `language` (write task titles, context and the brief in this language; keep names, products and technical terms as they are), `exclude` (projects that never enter the cockpit), `sources` (which tool to read the calendar, meeting notes and chat with; optional, see step 0).
 
-## 0. Tools
+## 0. Tools and sources
 
-Load with ToolSearch in one call: the cockpit tools (`get_last_sync`, `list_tasks`, `create_task`, `update_task`, `get_task_history`, `list_projects`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `set_events`, `write_brief`, `record_sync`), the calendar `list_events`, the meeting tools of every connected notetaker (e.g. Claude Meetings `list_meetings` / `get_meeting`, Fyxer `search_meetings` / `get_meeting`, or any other meeting connector), and Slack search. If a connector is missing or fails, skip it, carry on, and name it in the sync summary.
+Load the cockpit tools with ToolSearch in one call: `get_last_sync`, `list_tasks`, `create_task`, `update_task`, `get_task_history`, `list_projects`, `upsert_project`, `push_context`, `list_entities`, `upsert_entity`, `set_events`, `write_brief`, `record_sync`.
+
+Then find the outside sources. The cockpit names three capabilities, not products; the user may have any tool behind each:
+
+| Source | What you need from it | Typical tools (examples only) |
+|---|---|---|
+| `calendar` | list today's events with start, end, title and attendees | any connected calendar: Google Calendar, Outlook, Apple Calendar, a CalDAV server |
+| `meetings` | list the meetings in a time window; read one meeting's summary, action items and attendees | any connected meeting-notes or transcript tool: a notetaker, a video-call app's recordings, a notes app |
+| `chat` | search messages in a time window (mentions, direct messages, the user's own); read a thread | any connected chat tool: Slack, Microsoft Teams, Discord, Mattermost |
+
+For each source:
+1. `sources.<name>` in the config is `false` → never read it. It is switched off, not missing: leave it out of the summary.
+2. `sources.<name>` is a text → a hint from the user (a tool's or an MCP server's name, or a few words such as "work calendar only"). Search the session's tools for it (ToolSearch) and use that tool. If nothing matches the hint, do not fall back to another tool: skip the source and say "<name>: <hint> not connected" in the sync summary.
+3. No setting → discover: look through the tools this session has (ToolSearch for the capability, e.g. "calendar events", "meeting notes transcript", "chat messages search") and use what is there. Several tools for one source: use all of them and keep one copy of anything that appears twice (the same meeting in two notetakers). A tool that only writes (sends messages, creates events) is not a source.
+4. Nothing connected for a source, or its tool fails or is not permitted in this run → skip that source cleanly, carry on with the rest, and name it in the sync summary ("calendar: not connected", "chat: failed"). Never invent what a missing source would have said.
+
+Read-only on every source: never send a message, never create or change an event or a note. Use only list, search, get and read tools.
 
 ## 1. Window and local work
 
@@ -23,26 +39,36 @@ Load with ToolSearch in one call: the cockpit tools (`get_last_sync`, `list_task
 
 Every `push_context` call also carries the graph links:
 - `people`: everyone involved, by the name already used in `list_entities` (full name the first time you see someone, e.g. "Anna Novak"; later "Anna" also resolves to her). Colleagues only by name; never tag the user themself.
-- `topics`: 1–4 short tags for things that recur across projects: systems ("Supabase", "HubSpot", "Salesforce"), workstreams ("pilot feedback", "AI fields", "pricing benchmarks"), recurring problems. Reuse existing topic names exactly; create a new one only when nothing fits. No generic tags ("meeting", "work", "update").
+- `topics`: 1–4 short tags for things that recur across projects: systems (a database, a CRM, a billing tool, by the name the user uses), workstreams ("pilot feedback", "AI fields", "pricing benchmarks"), recurring problems. Reuse existing topic names exactly; create a new one only when nothing fits. No generic tags ("meeting", "work", "update").
 - `related_projects`: other project slugs the item touches (e.g. a Atlas session that decides something for `pricing-calc`). Plain mentions of project names are detected automatically.
 - When a source says who someone is (role, team, what they own) and the entity has no notes yet, call `upsert_entity` with short work-only notes ("Sales ops, owns the pricing page, leaving soon").
 
 ## 2. Calendar
 
-`list_events` for today (local, whole day). Keep meetings with at least one other attendee that the user didn't decline; drop focus time, OOO and all-day blocks. `set_events(today, [...])` with start/end as `HH:MM`, title, attendees (first names). If you run after 16:00 local, also set tomorrow.
+Skip when the `calendar` source is off or not connected (then leave the cockpit's calendar as it is: do not call `set_events`).
+
+List the events of today (local, whole day) with the calendar tool. Keep meetings with at least one other attendee that the user didn't decline; drop focus time, OOO and all-day blocks. `set_events(today, [...])` with start/end as `HH:MM`, title, `source_ref` (the event's id or link) and **attendees: everyone invited except the user**, one entry per person:
+- the name already used in `list_entities` when the person is known (match by name or by e-mail address),
+- otherwise the name as the calendar gives it, full name if it has one; only an address → the address.
+Never shorten a full name to a first name: the cockpit matches attendees to people to prepare the meeting (who it is with, what was discussed last time, what is open; `get_meeting_prep`), and "Anna" cannot be told from another Anna. A room, a mailing list or a resource is not an attendee. If you run after 16:00 local, also set tomorrow.
 
 ## 3. Meetings in the window
 
-Search meetings that started inside the window (every connected notetaker; the same meeting may be in several, keep one). For each, read the summary and action items (not the full transcript).
-- `push_context` kind `meeting`: title, 3–6 bullet body (decisions, what was agreed, numbers), people, `source_ref` = meeting id or link, `ts` = start, `project` when it clearly belongs to one.
-- Action items the user owns → `create_task` (`created_by: "claude"`, `source: "meeting <date> <title>"`, `source_ref`, `due` by the date rule in step 6).
-- Things someone else promised the user → `create_task` with `waiting_on: "<name>"`.
+Skip when the `meetings` source is off or not connected.
 
-## 4. Slack
+Search meetings that started inside the window (every meeting-notes tool you found in step 0; the same meeting may be in several, keep one). For each, read the summary and action items (not the full transcript).
+- `push_context` kind `meeting`: title, 3–6 bullet body (decisions, what was agreed, numbers), `source_ref` = the meeting's id or link, `ts` = start, `project` when it clearly belongs to one, and **`people` = everyone who was present, except the user** (not only the ones who spoke or got an action item), by the names in `list_entities`. This tag is what the prep for the next meeting with these people is built from: a meeting without `people` will never show up as "last time". If the tool gives no attendee list, take the people from the summary and, when the meeting is on the calendar, from the event's attendees.
+- When a meeting's item already exists but has no people (an earlier run), `tag_context` adds them.
+- Action items the user owns → `create_task` (`created_by: "claude"`, `source: "meeting <date> <title>"`, `source_ref` = the same as the meeting's item, `due` by the date rule in step 6).
+- Things someone else promised the user → `create_task` with `waiting_on: "<name>"` (the name in `list_entities`).
 
-Search messages in the window that mention the user or are DMs to the user, plus the user's own messages that promise something ("I'll send", "pošlu", "udělám"). Ignore bots, channel joins, emoji-only replies and automated posts (bots, digests, status logs).
-- Something the user needs to answer or do → `create_task` (`source: "slack #channel / DM <name>"`, `source_ref` = message link).
-- An important thread (decision, new request, blocker) → `push_context` kind `slack`.
+## 4. Chat
+
+Skip when the `chat` source is off or not connected.
+
+Search messages in the window that mention the user or are direct messages to the user, plus the user's own messages that promise something ("I'll send", "pošlu", "udělám"). Ignore bots, channel joins, emoji-only replies and automated posts (bots, digests, status logs).
+- Something the user needs to answer or do → `create_task` (`source: "chat #channel"` or `"chat DM <name>"`, `source_ref` = the message's link).
+- An important thread (decision, new request, blocker) → `push_context` kind `slack` with `people` = who took part. (`slack` is the timeline's kind for a chat thread from any chat tool; the name is historical.)
 
 ## 5. Sessions and commits, per project
 
@@ -58,7 +84,7 @@ For each project in the collect digest (skip `exclude`; skip `scratch`/`home` se
 For every task you create in steps 3–5, and for the open tasks:
 - **Date.** Set `due` whenever the source gives one: an exact date, a weekday, or a relative deadline ("tomorrow", "by Friday", "do pátku", "do konce týdne", "next week" → Monday of next week, "end of the month" → its last working day). Resolve it against the date of the source, not today, and add the phrase to the notes (`due from "by Friday", <source>`). No date words in the source → no `due`; never guess one. When a source in the window gives a date to an open task that has none, or moves it, `update_task` with the new `due` and the same kind of note.
 - **Dropped last week?** Optional, once per run before creating tasks: `get_task_history` with `kind: "triage"`, `value: "dropped"` and `since` seven days ago lists the new tasks the user dropped at triage, each with its title, project and source. Use it as guidance only: when a candidate is the same kind of task from the same kind of source (e.g. housekeeping chores from sessions, or FYI messages from one channel), don't create it. It never overrides an explicit commitment or request in a source, and it is no reason to close or drop anything.
-- **Already done?** Before `create_task`, check the rest of the window (later prompts and replies, other sessions, commits, Slack) for proof that the work was finished. If it was, don't create the task; the session's context item already says what was done.
+- **Already done?** Before `create_task`, check the rest of the window (later prompts and replies, other sessions, commits, chat) for proof that the work was finished. If it was, don't create the task; the session's context item already says what was done.
 - **Waiting on.** For each open task with `waiting_on`: if a message, meeting or session in the window shows that the person answered or delivered, `update_task` → `status: "todo"` and append a line to the notes (`[reply <date>] <name>: <one line> (<source ref>)`), keeping the existing notes. A waiting task with no `due` gets one: 3 working days after its last change (`updated_at`), or today if that has passed. That date is when the user follows up.
 
 ## 7. Brief
@@ -72,7 +98,7 @@ No filler, no greetings beyond the first word, no emoji.
 
 ## 8. Finish
 
-`record_sync` with `window_start`, `window_end` (the time you started) and a one-line `summary` (counts: context items, tasks created/closed/dated, waiting tasks answered; sources that failed or are not connected; a connected source with nothing in the window needs no mention). If the window covers more than one working morning, start the summary with "catch-up of N days". Print the same line. `record_sync` also saves the day's database backup; if its result has `backup_error`, add "backup failed: <error>" to the printed line.
+`record_sync` with `window_start`, `window_end` (the time you started) and a one-line `summary` (counts: context items, tasks created/closed/dated, waiting tasks answered; sources that failed or are not connected, as in step 0; a connected source with nothing in the window and a source switched off in the config need no mention). If the window covers more than one working morning, start the summary with "catch-up of N days". Print the same line. `record_sync` also saves the day's database backup; if its result has `backup_error`, add "backup failed: <error>" to the printed line.
 
 ## Rules
 

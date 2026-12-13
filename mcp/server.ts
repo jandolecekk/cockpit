@@ -24,7 +24,7 @@ const { version } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, ".
 // Sent to the client once, at connect; Claude Code adds it to the session's system prompt.
 const INSTRUCTIONS = `Cockpit is the user's local work manager: tasks, projects (with where the user left off), a timeline of context, people and topics, the calendar and the morning brief. All data is local.
 
-- Read before you write: get_today, get_project, search_context or get_entity for background; list_projects and list_entities before you name a project, person or topic, so names stay the same.
+- Read before you write: get_today, get_project, search_context or get_entity for background, get_meeting_prep before a meeting; list_projects and list_entities before you name a project, person or topic, so names stay the same.
 - create_task when the user asks for a task or commits to something. created_by "me" if the user dictates it, "claude" if you derived it from a source (then always pass source and source_ref). duplicate=true means it exists: update that task instead, and never re-create a dropped one.
 - In a conversation with the user: fill in what the conversation makes clear and create the task at once. If the due date or the project is still unclear, ask ONE short question about only that, with the options in create_task's result, then update_task. Say in one line what you filled in.
 - Headless runs (/sync, /backfill, scheduled tasks) never ask: set only what the sources prove and leave the rest blank.
@@ -60,6 +60,7 @@ const TOOLS: Record<string, { title: string; kind: Kind }> = {
   search_context: { title: "Search the timeline", kind: "read" },
   set_events: { title: "Set the day's calendar", kind: "destructive" },
   write_brief: { title: "Write the morning brief", kind: "idempotent" },
+  get_meeting_prep: { title: "Prepare for a meeting", kind: "read" },
   get_last_sync: { title: "Last sync run", kind: "read" },
   record_sync: { title: "Record sync run", kind: "write" },
 };
@@ -159,7 +160,7 @@ tool(
       priority: z.number().int().min(1).max(3).optional().describe("1 high, 2 normal (default), 3 low"),
       due: date.optional(),
       waiting_on: z.string().optional().describe("Who we wait on; sets status to waiting"),
-      source: z.string().optional().describe("e.g. 'meeting 2026-11-24 Website sync', 'session website', 'slack #atlas-pilot'"),
+      source: z.string().optional().describe("e.g. 'meeting 2026-11-24 Website sync', 'session website', 'chat #atlas-pilot'"),
       source_ref: z.string().optional().describe("Link or id of the source"),
       created_by: z.enum(["claude", "me"]).optional(),
       allow_similar: z.boolean().optional().describe("Only after a duplicate=true answer, when you are sure the tasks differ"),
@@ -308,7 +309,7 @@ tool(
   "push_context",
   {
     description:
-      "Store one piece of context on the timeline: a session summary, meeting, Slack thread, email, decision or note. If source_ref matches an existing item of the same kind it is updated, so re-running a sync is safe. Write the body as concise markdown that a future session can act on.",
+      "Store one piece of context on the timeline: a session summary, meeting, chat thread (kind slack, whatever the chat tool), email, decision or note. If source_ref matches an existing item of the same kind it is updated, so re-running a sync is safe. Write the body as concise markdown that a future session can act on.",
     inputSchema: {
       kind: z.enum(["session", "meeting", "slack", "email", "decision", "note", "commit"]),
       title: z.string(),
@@ -318,7 +319,7 @@ tool(
       people: z
         .array(z.string())
         .optional()
-        .describe("People involved, as named in existing entities (list_entities) - full name the first time, then the same name"),
+        .describe("People involved, as named in existing entities (list_entities) - full name the first time, then the same name. For a meeting: everyone present except the user; meeting prep is built from this"),
       topics: z
         .array(z.string())
         .optional()
@@ -417,7 +418,8 @@ tool(
 tool(
   "set_events",
   {
-    description: "Replace the calendar for one day with these events (times HH:MM local).",
+    description:
+      "Replace the calendar for one day with these events (times HH:MM local). attendees: everyone invited except the user, one entry per person - the name used in list_entities when the person is known, else the full name or e-mail address the calendar gives (not a bare first name); get_meeting_prep matches them to people.",
     inputSchema: {
       date,
       events: z.array(
@@ -433,6 +435,29 @@ tool(
     },
   },
   async ({ date: d, events }) => ok(db.setEvents(d, events)),
+);
+
+const prep = await import("../lib/meeting-prep.ts");
+
+tool(
+  "get_meeting_prep",
+  {
+    description:
+      "Prep for a meeting in the cockpit's calendar, computed from what the cockpit holds: who it is with (attendees matched to known people, by name, alias or e-mail; unmatched = attendees it does not know), last_time (the most recent meetings, chat threads, e-mails, sessions and decisions tagged with these people, each with its source), and what is open on both sides: mine (the user's open tasks that name them or came from a source with them) and waiting (tasks where the user waits on them). Use for 'prep me for my next meeting', 'what do I have open with Anna before the 2 pm'. Brief the user only from what is returned; empty lists mean the cockpit has nothing, not that there is nothing. get_today lists today's events with their ids.",
+    inputSchema: {
+      event: z
+        .union([z.number().int(), z.literal("next")])
+        .optional()
+        .describe('An event id from get_today, or "next" (default): the meeting that is running or comes next'),
+    },
+  },
+  async ({ event }) => {
+    const which = event ?? "next";
+    const p = prep.getMeetingPrep(which);
+    if (!p) return fail(which === "next" ? "No upcoming meeting in the cockpit's calendar (set_events fills it during /sync)." : `No event ${which}. get_today lists today's events.`);
+    const { lastTime, ...rest } = p;
+    return ok({ ...rest, last_time: lastTime });
+  },
 );
 
 tool(

@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up cockpit for the user end to end - clone the repo if needed, check Node and Claude Code, ask a few questions, run npm run setup, turn on notifications, check connectors, run the first /sync, offer a backfill and schedule the morning sync. The user only answers and approves. Use when the user says /setup, "set up cockpit", "nastav mi cockpit", or pastes the cockpit repo link and asks to install it.
+description: Set up cockpit for the user end to end - clone the repo if needed, check Node and Claude Code, ask a few questions, run npm run setup, turn on notifications, ask which calendar, meeting-notes and chat tools to read, run the first /sync, offer a backfill and schedule the morning sync. The user only answers and approves. Use when the user says /setup, "set up cockpit", "nastav mi cockpit", or pastes the cockpit repo link and asks to install it.
 ---
 
 # Set up cockpit
@@ -35,6 +35,7 @@ Run and report in one short list:
 
 Detect first, then ask, showing your guesses as defaults:
 - **First name** for the greeting (guess from `git config user.name` or the OS user name).
+- **Their e-mail address(es)** as their calendar shows them (optional; guess from `git config user.email` only if it is not a noreply address). They go to `"userEmails"` in the config (`--emails`), so meeting prep never takes the user for an attendee of their own meetings.
 - **Language**: English or Czech (`en` / `cs`). Guess from the language they write in.
 - **Projects folder**: the folder with one subfolder per project. Look for likely candidates (`~/projects`, `~/code`, `~/dev`, `~/src`, `~/Developer`, `~/Projects`, `~/Claude`, `~/GitHub`) and for folders that hold many git repos or Claude Code sessions (`ls ~/.claude/projects` shows the folders where they used Claude Code, with `/` written as `-`). Offer the best 2–3 with how many subfolders each has. Tell them that Claude Code sessions in folders outside it still show up, as projects named after their folder; they can keep those out with the next question.
 - **Folders to keep out** (optional): private or unrelated folders, inside the projects folder or elsewhere (folder names).
@@ -50,7 +51,7 @@ Detect first, then ask, showing your guesses as defaults:
 
 ```bash
 cd <repo> && npm install --no-audit --no-fund
-cd <repo> && npm run setup -- --yes --name "<name>" --lang <en|cs> --root "<projects folder>" [--exclude "<folder>,<folder>"] [--no-mcp] [--no-hook] [--no-app] [--no-notify] [--no-guard]
+cd <repo> && npm run setup -- --yes --name "<name>" --lang <en|cs> --root "<projects folder>" [--exclude "<folder>,<folder>"] [--emails "<address>,<address>"] [--calendar "<tool|off>"] [--meetings "<tool|off>"] [--chat "<tool|off>"] [--no-mcp] [--no-hook] [--no-app] [--no-notify] [--no-guard]
 ```
 
 Add a `--no-…` flag for every part they turned off. `--yes` turns on everything without a flag, notifications and the git guard included, so never leave out `--no-notify` or `--no-guard` for a part they did not choose. `--yes` accepts the defaults for everything else; the installer itself never overwrites an existing `cockpit.config.json` and skips what is already in place. Folders to keep out go in `--exclude` as folder names, not paths, so they are never turned into projects. If `cockpit.config.json` already existed, add them to its `"exclude"` list instead, before anything else runs.
@@ -61,13 +62,27 @@ If notifications are on: run `cd <repo> && npm run notify -- --test` (give the c
 
 If they want a Dock icon on macOS: `cd <repo> && npm run app:dock` (Google Chrome by default; pass another Chromium browser name after `--`), or tell them to open http://localhost:3333 in Safari and use **File → Add to Dock**.
 
-## 4. Connectors
+## 4. Sources: calendar, meeting notes, chat
 
-`/sync` reads calendar, meeting notes and Slack through the connectors in their Claude account. Check which ones this session has (ToolSearch for `calendar list_events`, `slack search`, `meetings`), and check each one works with one small read: today's calendar events, a Slack search for their own messages today, meetings from today. Approving these reads here also shows them what the sync will read. Tell them in one short list what is connected and what is missing, and that they add missing ones in Claude under **Settings → Connectors** (Google Calendar, Slack, and a meeting notetaker such as Claude Meetings). Everything works without them; sessions and git are always read.
+`/sync` reads three outside sources through whatever tools are connected in their Claude account. No product is required and each source is optional; sessions and git are always read.
+
+| Source | Feeds | Any tool that can |
+|---|---|---|
+| `calendar` | today's meetings in the day strip, with attendees | list a day's events |
+| `meetings` | meeting notes on the timeline, tasks from action items, people, the prep before a meeting | list meetings in a window and read a summary |
+| `chat` | messages to answer, promises, important threads | search messages in a window |
+
+1. Look at what this session has: ToolSearch for each capability ("calendar events", "meeting notes transcript", "chat messages search"). Do not assume any product.
+2. Ask one question with what you found as the defaults: "Which tool do you use for your calendar, for meeting notes and for chat? (found: …; say 'none' to leave a source out)". A user may name a tool that is not connected yet.
+3. Write the answers to `"sources"` in `<repo>/cockpit.config.json` (edit the file; keep every other key). On a new install you can pass them to the installer instead: `--calendar "<tool>" --meetings "<tool>" --chat "<tool>"`, with `off` for a source they do not want.
+   - a tool they named → the name its tools carry (look at the tool names ToolSearch showed: for `mcp__acme_notes__list_meetings` write `"acme notes"`), e.g. `"meetings": "<their notetaker>"`. It is a hint: `/sync` looks for a connected tool that matches it and uses only that one, and a headless run keeps only allow-list tools whose name carries it.
+   - "none" / they do not want it read → `false`.
+   - "whatever is connected" or no preference → leave the key out.
+4. For each source that is on and connected, check it with one small read (today's events; meetings from today; a search for their own messages today). Approving these reads here also shows them what the sync will read.
+5. Tell them in one short list what is connected, what is missing and what is off. Missing tools are connected by them in Claude under **Settings → Connectors** (or as an MCP server in Claude Code); you never touch credentials.
+6. Headless runs (`scripts/run_sync.sh`, `scripts/run_backfill.sh`, cron) may only call tools on their allow list. `cd <repo> && npm run doctor` prints how many connector tools that is and warns when a hinted source has none; the list of known ones is `KNOWN_TOOLS` in `<repo>/lib/sources.ts`. If the tool they use is not there, add its read-only tool names (list, search, get; as ToolSearch shows them, e.g. `mcp__<server>__<tool>`, or `mcp__<server>` for the whole server) to `"syncTools"` in the config. The scheduled task in the Claude desktop app (step 7) needs no list.
 
 "Work on it" in a task copies a command that opens a coding agent in the task's project folder. It runs `claude` by default; if they use another agent CLI, set `"agent": { "command": "<their cli> {prompt}", "name": "<its name>" }` in `cockpit.config.json` (`{prompt}` is where the opening prompt goes: write it on its own, without quotes, and use the plain command without flags that skip permission prompts; `npm run doctor` checks it). The command holds only the task's number, so the agent needs the cockpit MCP server to read the task.
-
-If they use a connector whose tools are not in the headless runners' list, its tool names go into `"syncTools"` in `cockpit.config.json`.
 
 ## 5. First sync
 
@@ -99,7 +114,7 @@ Work in the folder <repo> (the cockpit repo). Read and follow its skill file <re
 
 Rules:
 - Work silently and do not ask questions; this runs unattended.
-- Use the cockpit MCP tools and whichever calendar, meeting and Slack connectors are connected. Load them with ToolSearch first. If a connector is missing or fails, skip it and name it in the sync summary.
+- Use the cockpit MCP tools and whichever calendar, meeting-notes and chat tools are connected, as the skill's step 0 says ("sources" in cockpit.config.json names a tool or switches a source off). Load them with ToolSearch first. If a source is not connected or fails, skip it and name it in the sync summary.
 - Read-only on every source: never send messages, never change calendar events, never edit files outside the cockpit's data. The only writes are through the cockpit tools.
 - Never invent data, never delete tasks, close tasks only with evidence, and keep folders listed in cockpit.config.json "exclude" out.
 - Write in the language set in cockpit.config.json.
@@ -109,6 +124,6 @@ Rules:
 ## 8. Wrap up
 
 End with a short summary:
-- what is installed (config, projects found, MCP, hook, app, notifications, guard, morning sync) and what was skipped,
+- what is installed (config, projects found, sources and the tool behind each, MCP, hook, app, notifications, guard, morning sync) and what was skipped,
 - where things are: the app at http://localhost:3333, data in `<repo>/data/` (private, git-ignored), settings in `<repo>/cockpit.config.json`,
 - three things to try: open the app and triage **New from Claude**; in any Claude Code session ask "what's on today?"; run `npm run doctor` if something looks off.

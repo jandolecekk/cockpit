@@ -13,6 +13,8 @@ import { CloseDayPrompt } from "@/components/CloseDay";
 import { Card, Empty, Markdown, PageTitle, Pill, SectionTitle } from "@/components/ui";
 import { projectColor, todayEmptyText } from "@/lib/ui-format";
 import { DayStrip } from "@/components/DayStrip";
+import { NextMeeting } from "@/components/MeetingPrep";
+import { getDayPreps } from "@/lib/meeting-prep";
 import { TaskList } from "@/components/TaskRow";
 import { GroupedTasks } from "@/components/GroupedTasks";
 import { TodayViewSwitch } from "@/components/TodayViewSwitch";
@@ -39,6 +41,10 @@ export default async function TodayPage() {
   // A fresh install: no sync has run yet, so show how to start instead of empty boxes.
   const firstRun = !d.lastSync;
   const now = localTime(new Date()).split(":").map(Number);
+  const nowMin = now[0] * 60 + now[1];
+  // Prep for today's meetings with someone the cockpit knows (lib/meeting-prep.ts).
+  const preps = getDayPreps(d.events);
+  const timezone = getConfig().timezone;
 
   // One "Today" list: overdue and due first (oldest due on top), then what is in progress.
   const dueSorted = [...d.dueToday].sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : a.priority - b.priority));
@@ -76,8 +82,11 @@ export default async function TodayPage() {
       </header>
 
       <div className="-mt-3">
-        <DayStrip events={d.events} now={now[0] * 60 + now[1]} timezone={getConfig().timezone} />
+        <DayStrip events={d.events} now={nowMin} timezone={timezone} preps={preps} />
       </div>
+
+      {/* On a narrow screen the next meeting comes before the lists; on a wide one it leads the side column. */}
+      <NextMeeting events={d.events} preps={preps} now={nowMin} timezone={timezone} className="lg:hidden" />
 
       <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
         <div className="flex min-w-0 flex-col gap-8">
@@ -168,6 +177,7 @@ export default async function TodayPage() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-8">
+          <NextMeeting events={d.events} preps={preps} now={nowMin} timezone={timezone} className="max-lg:hidden" />
           <Card title={t("waiting")} count={d.waiting.length}>
             {waiting.length ? (
               <TriageKeys>
