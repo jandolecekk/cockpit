@@ -11,3 +11,7 @@ logs/
 .omc/
 CLAUDE.local.md
 private/
+# Exports under their default names (npm run export, Settings → Export): your data, never committed
+cockpit-*.json
+cockpit-*.csv
+cockpit-*.md

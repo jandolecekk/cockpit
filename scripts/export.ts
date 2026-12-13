@@ -27,8 +27,12 @@ if (!fs.existsSync(dbPath())) {
 
 const file = exportFile(args.format, { includeDone: args.includeDone, includeDropped: args.includeDropped });
 if (args.out) {
-  fs.writeFileSync(args.out, file.body);
-  process.stderr.write(`export: wrote ${args.format} to ${args.out}\n`);
+  // npm run starts scripts in the package folder: a relative --out means the folder npm was run
+  // in (INIT_CWD), never the repository, where a private export could end up in a commit.
+  const out = path.resolve(process.env.INIT_CWD || process.cwd(), args.out);
+  fs.writeFileSync(out, file.body, { mode: 0o600 });
+  fs.chmodSync(out, 0o600); // also when the file was already there
+  process.stderr.write(`export: wrote ${args.format} to ${out}\n`);
 } else {
   process.stdout.write(file.body);
 }

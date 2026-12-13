@@ -154,7 +154,7 @@ function parseCsv(text: string): string[][] {
 
 test("CSV: BOM, a header row, CRLF line ends", () => {
   const csv = ex.exportCsv();
-  assert.ok(csv.startsWith("﻿id,title,status,project,project_name,priority,due,waiting_on,created_by,created_at,updated_at,done_at,notes,source,source_ref\r\n"));
+  assert.ok(csv.startsWith("\uFEFFid,title,status,project,project_name,priority,due,waiting_on,created_by,created_at,updated_at,done_at,notes,source,source_ref\r\n"));
   assert.ok(csv.endsWith("\r\n"));
   const rows = parseCsv(csv.slice(1));
   assert.ok(rows.every((r) => r.length === ex.CSV_COLUMNS.length));
@@ -260,7 +260,7 @@ test("CLI arguments", () => {
   });
   assert.deepEqual(ex.parseExportArgs(["--format=md", "-o", "snap.md"]), { format: "md", out: "snap.md", includeDone: true, includeDropped: false, help: false });
   assert.equal((ex.parseExportArgs(["--help"]) as { help: boolean }).help, true);
-  for (const bad of [["--format", "xml"], ["--format"], ["--out"], ["--verbose"], ["extra"], ["--dropped=yes"]]) assert.ok("error" in ex.parseExportArgs(bad), bad.join(" "));
+  for (const bad of [["--format", "xml"], ["--format"], ["--out"], ["--out", "--dropped"], ["-o", "-f", "csv"], ["--out="], ["--verbose"], ["extra"], ["--dropped=yes"]]) assert.ok("error" in ex.parseExportArgs(bad), bad.join(" "));
 });
 
 const cli = (...args: string[]) =>
@@ -272,7 +272,7 @@ const cli = (...args: string[]) =>
 test("CLI: standard output by default, a file with --out", () => {
   const csv = cli("--format", "csv");
   assert.equal(csv.status, 0, csv.stderr);
-  assert.ok(csv.stdout.startsWith("﻿id,title,"));
+  assert.ok(csv.stdout.startsWith("\uFEFFid,title,"));
   assert.ok(csv.stdout.includes("Žluťoučký kůň"));
   const json = cli();
   assert.equal(JSON.parse(json.stdout).format, "cockpit-export");
@@ -281,6 +281,31 @@ test("CLI: standard output by default, a file with --out", () => {
   assert.equal(md.status, 0, md.stderr);
   assert.equal(md.stdout, "");
   assert.ok(fs.readFileSync(out, "utf8").includes("## Website relaunch"));
+});
+
+test("CLI: a relative --out is the folder npm was run in, not the repository, and only the owner can read it", () => {
+  const where = fs.mkdtempSync(path.join(dir, "run-from-"));
+  const r = spawnSync(process.execPath, ["--no-warnings", path.join(REPO, "scripts", "export.ts"), "--format", "csv", "--out", "tasks.csv"], {
+    // As under npm run: the script starts in the package folder, INIT_CWD is where npm was run.
+    cwd: REPO,
+    env: { ...process.env, COCKPIT_DB: dbFile, COCKPIT_CONFIG: cfg, INIT_CWD: where },
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const file = path.join(where, "tasks.csv");
+  assert.ok(fs.existsSync(file));
+  assert.ok(!fs.existsSync(path.join(REPO, "tasks.csv")), "nothing in the repository");
+  assert.ok(r.stderr.includes(file), "the real path is printed");
+  if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  // A file that was already there is made private too.
+  fs.chmodSync(file, 0o644);
+  spawnSync(process.execPath, ["--no-warnings", path.join(REPO, "scripts", "export.ts"), "--out", file], { env: { ...process.env, COCKPIT_DB: dbFile, COCKPIT_CONFIG: cfg }, encoding: "utf8" });
+  if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
+test("the download names are git-ignored", () => {
+  const r = spawnSync("git", ["check-ignore", "--no-index", "cockpit-2026-12-13.json", "cockpit-2026-12-13.csv", "cockpit-2026-12-13.md"], { cwd: REPO, encoding: "utf8" });
+  assert.equal(r.stdout.trim().split("\n").length, 3, r.stdout + r.stderr);
 });
 
 test("CLI: a wrong argument or a missing database is an error, and creates nothing", () => {

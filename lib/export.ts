@@ -58,7 +58,12 @@ const TIMESTAMPS = new Set(["ts", "created_at", "updated_at", "done_at", "last_a
 /** Never exported: always null on what is exported (hidden items are left out). */
 const OMIT = new Set(["hidden_at"]);
 
-/** A moment as UTC ISO 8601. One written without a zone ("2026-12-01 09:00:00", as SQLite writes) is UTC. */
+/**
+ * A moment as UTC ISO 8601. The app writes every timestamp with a zone, so one without a zone
+ * ("2026-12-01 09:00:00") comes from SQLite's own CURRENT_TIMESTAMP or a hand edit; SQLite's is UTC,
+ * so it is read as UTC here on purpose. (toIso in lib/db.ts would read it in this machine's zone,
+ * and the export would then depend on where it runs.)
+ */
 function isoValue(v: unknown): unknown {
   if (typeof v !== "string" || /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
   const zoneless = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(v.trim());
@@ -76,6 +81,21 @@ function shape(table: Table, row: Row): Row {
     out[k] = TIMESTAMPS.has(k) ? isoValue(v) : v;
   }
   return out;
+}
+
+/**
+ * Run the reads of one export in one read transaction, so it is a single snapshot: a link never
+ * points at an item that another process added or hid between two queries.
+ */
+function snapshot<T>(fn: () => T): T {
+  const db = getDb();
+  if ((db as unknown as { isTransaction?: boolean }).isTransaction) return fn();
+  db.exec("BEGIN");
+  try {
+    return fn();
+  } finally {
+    db.exec("COMMIT");
+  }
 }
 
 function rows(table: Table, sql: string): Row[] {
@@ -105,7 +125,7 @@ export type CockpitExport = {
 /** Everything in the database a person would call their data, as plain objects in a stable order. */
 export function exportData(opts: Pick<ExportOptions, "now"> = {}): CockpitExport {
   const visible = visibleContext("c");
-  return {
+  return snapshot(() => ({
     format: "cockpit-export",
     format_version: 1,
     version: VERSION,
@@ -126,7 +146,7 @@ export function exportData(opts: Pick<ExportOptions, "now"> = {}): CockpitExport
     events: rows("events", "SELECT * FROM events ORDER BY date, start, id"),
     briefs: rows("briefs", "SELECT * FROM briefs ORDER BY date"),
     sync_runs: rows("sync_runs", "SELECT * FROM sync_runs ORDER BY id"),
-  };
+  }));
 }
 
 export function exportJson(opts: ExportOptions = {}): string {
@@ -189,7 +209,7 @@ export function exportCsv(opts: ExportOptions = {}): string {
     const row = t as unknown as Record<string, unknown>;
     lines.push(CSV_COLUMNS.map((c) => csvField(TIMESTAMPS.has(c) ? isoValue(row[c]) : row[c])).join(","));
   }
-  return "﻿" + lines.join("\r\n") + "\r\n";
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
 }
 
 // ---------- Markdown ----------
@@ -223,6 +243,10 @@ function field(label: string, text: string | null): string | null {
  * asked); tasks without a project at the end. Archived projects with nothing to list are left out.
  */
 export function exportMarkdown(opts: ExportOptions = {}): string {
+  return snapshot(() => markdown(opts));
+}
+
+function markdown(opts: ExportOptions): string {
   const now = opts.now ?? new Date();
   const d = dictionaryOf(opts.language ?? lang());
   const since = new Date(now.getTime() - RECENT_DAYS * 86_400_000).toISOString();
@@ -344,10 +368,10 @@ export function exportResponse(url: URL, now: Date = new Date()): Response {
 export type ExportArgs = { format: ExportFormat; out: string | null; includeDone: boolean; includeDropped: boolean; help: boolean };
 
 export const EXPORT_USAGE = `Usage: npm run export -- [--format json|csv|md] [--out file] [--no-done] [--dropped]
-  --format   json: everything (default); csv: tasks; md: a readable snapshot
-  --out, -o  write to this file instead of standard output
-  --no-done  csv, md: leave done tasks out
-  --dropped  csv, md: include dropped tasks
+  --format, -f  json: everything (default); csv: tasks; md: a readable snapshot
+  --out, -o     write to this file (relative to the folder you ran npm in) instead of standard output
+  --no-done     csv, md: leave done tasks out
+  --dropped     csv, md: include dropped tasks
 `;
 
 /** The CLI's arguments (scripts/export.ts); an error text for anything it does not know. */
@@ -362,7 +386,7 @@ export function parseExportArgs(argv: string[]): ExportArgs | { error: string } 
       args.format = v;
     } else if (name === "--out" || name === "-o") {
       const v = value();
-      if (!v) return { error: "--out needs a file name" };
+      if (!v || (inline === null && v.startsWith("-"))) return { error: "--out needs a file name" };
       args.out = v;
     } else if (name === "--no-done" && inline === null) args.includeDone = false;
     else if (name === "--dropped" && inline === null) args.includeDropped = true;
