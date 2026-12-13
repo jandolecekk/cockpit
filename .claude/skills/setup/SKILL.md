@@ -42,7 +42,7 @@ Detect first, then ask, showing your guesses as defaults:
   - MCP server for every Claude Code session
   - SessionStart and Stop hooks (each session starts with the project's status; where you left off is saved when Claude stops)
   - Always-on app at http://localhost:3333 (macOS)
-  - Notifications (macOS): a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review; quiet from 20:00 to 7:00
+  - Notifications (macOS): a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review; quiet from 20:00 to 7:00. An evening nudge to close the day is off by default (`notifications.closeDayAt`, e.g. `"17:30"`)
   - Morning sync every weekday
   - Git guard (only if they plan to change cockpit's code and push it)
 

@@ -36,12 +36,13 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
   - waiting on, with a follow-up date (3 working days after you park a task, unless you set one).
 - **Tasks**: a kanban board with drag and drop, and a task drawer with the source and context of every task. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches.
 - **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page.
+- **Close the day**: in the evening, two minutes: what got done, move or drop what is left over, an optional line about the day.
 - **Week**: a weekly review per project.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
 - **Timeline**: every context item with its source.
 - **MCP server** with 18 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
-- **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync and the Friday weekly review. A click opens the cockpit.
+- **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review and, if you turn it on, an evening nudge to close the day. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
 - English and Czech UI.
 
@@ -192,6 +193,7 @@ To add both by hand, put this in `~/.claude/settings.json`:
 | Afternoon | `afternoonAt`: what is still due today | Today |
 | Sync missing | `syncCheckAt` on working days, when the morning `/sync` has not run | Today |
 | Weekly review | `weeklyReviewAt` on Fridays: done, added and open this week | Week |
+| Close the day | `closeDayAt` (off by default): done today and still due; skipped once the day is closed | Close the day |
 
 Tasks you add yourself never notify. Nothing shows in the quiet hours; event notifications held there come when they end. A scheduled one still comes up to 3 hours late when the Mac was asleep, otherwise it is skipped for that day.
 
@@ -213,12 +215,14 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 | `timezone` | system timezone | Used for "today", the calendar and the brief |
 | `backups` | `14` | Daily database backups to keep in `data/backups/`; `0` turns them off |
 | `syncTools` | `[]` | Extra tools for the headless `/sync` and `/backfill` runs, e.g. `"mcp__claude_ai_Granola__list_meetings"` |
+| `closeDayFrom` | `"16:00"` | From this time Today offers "Close the day"; `null` never offers it (the command palette always has it) |
 | `notifications.enabled` | `false` | macOS notifications; `npm run notify:install` turns them on (see [Notifications](#notifications)) |
 | `notifications.newTasks` | `true` | Tasks Claude added or closed, and the "sync done" summary |
 | `notifications.morningAt` / `afternoonAt` | `"08:30"` / `"16:00"` | Morning summary with follow-ups, afternoon reminder; `null` turns one off |
 | `notifications.dueChanges` | `true` | Claude's tasks that became due today after the morning summary |
 | `notifications.syncCheckAt` | `"10:00"` | Working days: warns when the morning `/sync` has not run |
 | `notifications.weeklyReviewAt` | `"15:00"` | Fridays: the week in numbers |
+| `notifications.closeDayAt` | `null` (off) | Evening nudge to close the day, e.g. `"17:30"`; keep it before the quiet hours |
 | `notifications.quietHours` | `["20:00", "07:00"]` | Nothing shows in between; `null` for none |
 | `notifications.weekends` | `false` | Scheduled summaries on weekends too |
 | `notifications.url` | `"http://localhost:3333"` | What a click opens |

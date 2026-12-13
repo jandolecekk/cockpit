@@ -14,7 +14,7 @@ process.env.COCKPIT_CONFIG = path.join(home, "data", "demo.config.json");
 fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(
   process.env.COCKPIT_CONFIG,
-  JSON.stringify({ userName: "Alex", language: process.env.COCKPIT_DEMO_LANG || "en", projectsRoot: "~/projects", exclude: [], updateCheck: false }, null, 2) + "\n",
+  JSON.stringify({ userName: "Alex", language: process.env.COCKPIT_DEMO_LANG || "en", projectsRoot: "~/projects", exclude: [], updateCheck: false, closeDayFrom: "00:00" }, null, 2) + "\n",
 );
 for (const f of [file, `${file}-wal`, `${file}-shm`]) fs.rmSync(f, { force: true });
 
@@ -187,6 +187,18 @@ for (let i = 0; i < 18; i++) {
   const { task } = db.createTask({ title: `Small fix #${i + 1}`, project, source: "session", created_by: "claude", allow_similar: true });
   const done = at(1 + Math.floor(rand() * 50));
   raw.prepare("UPDATE tasks SET status = 'done', reviewed = 1, created_at = ?, done_at = ?, updated_at = ? WHERE id = ?").run(done, done, done, task.id);
+}
+
+// Finished today, for step 1 of "Close the day" (the demo config offers it at any hour).
+for (const [title, project] of [["Reply to the two candidates", "hiring"], ["Fix the broken link in email 2", "onboarding"], ["Merge the allowlist fix", "data-pipeline"]]) {
+  const { task } = db.createTask({ title, project, source: "session", created_by: "claude", allow_similar: true });
+  const done = new Date(now - 3600e3).toISOString();
+  raw.prepare("UPDATE tasks SET status = 'done', reviewed = 1, created_at = ?, done_at = ?, updated_at = ? WHERE id = ?").run(at(2), done, done, task.id);
+}
+// Due today and yesterday and still open, for step 2.
+for (const [title, project, due] of [["Book the room for the hiring debrief", "hiring", 0], ["Send the staging link to Chloe", "website", 0], ["Check the nightly job's alert channel", "data-pipeline", -1]] as const) {
+  const { task } = db.createTask({ title, project, due: localDate(new Date(now + due * DAY)), source: "session", created_by: "claude", allow_similar: true });
+  raw.prepare("UPDATE tasks SET reviewed = 1, created_at = ?, updated_at = ? WHERE id = ?").run(at(3), at(3), task.id);
 }
 
 const today = localDate();
