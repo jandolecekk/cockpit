@@ -102,6 +102,13 @@ export async function loadTaskDetail(id: number) {
   return { ...d, projects: listProjects({ includeDone: true }).map((p) => ({ slug: p.slug, name: p.name })) };
 }
 
+/** "Work on it": the command was copied, so the task is in progress (unless it is closed). Recorded in its history. */
+export async function startWork(id: number) {
+  const task = changeTask(id, (t) => (t.status === "done" || t.status === "dropped" || t.status === "doing" ? null : { status: "doing", reviewed: 1 }));
+  refresh();
+  return task;
+}
+
 export async function saveTask(
   id: number,
   patch: Partial<Pick<Task, "title" | "notes" | "project" | "status" | "priority" | "due" | "waiting_on">>,

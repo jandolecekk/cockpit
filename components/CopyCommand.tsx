@@ -5,7 +5,7 @@ import { Check, Copy } from "lucide-react";
 import clsx from "clsx";
 
 /** Clipboard API first; the old execCommand route where it is not allowed (some embedded browsers). */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
