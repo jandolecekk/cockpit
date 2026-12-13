@@ -51,6 +51,7 @@ Print one line: window, context items written (by kind), tasks created, people/t
 - Project names are short (1–3 words, e.g. "Atlas", "Website", "Pricing calculator"); the longer description goes in `summary`. Never rename a project the user already renamed.
 
 - Never invent. No source → leave it out.
+- Never ask about a task's due date or project, even though `create_task` answers with `missing`, `due_options` and `project_options`: that hint is for conversations with the user. Set them only when the sources prove them; otherwise leave them blank.
 - Personal topics (career, salary, health, private chats, personal projects) never enter the cockpit.
 - Re-running is safe: the same `source_ref` updates the existing item.
 - Do not write a brief, calendar events or a sync record.
