@@ -49,6 +49,6 @@ test("the index is keyed by task id and long notes are cut", () => {
 test("a board card carries no notes, only that there are some", () => {
   const full = { id: 3, title: "Card", notes: "n".repeat(4000), status: "todo", priority: 1, reviewed: 0, waiting_on: null, project: "website", due: "2026-03-02", source: "x", created_at: "", updated_at: "" };
   const [card, bare] = boardTasks([full, { ...full, id: 4, notes: null }] as never);
-  assert.deepEqual(card, { id: 3, title: "Card", status: "todo", priority: 1, reviewed: 0, waiting_on: null, project: "website", due: "2026-03-02", has_notes: true });
+  assert.deepEqual(card, { id: 3, title: "Card", status: "todo", priority: 1, reviewed: 0, waiting_on: null, project: "website", due: "2026-03-02", recurrence: null, has_notes: true });
   assert.equal(bare.has_notes, false);
 });

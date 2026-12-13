@@ -133,7 +133,7 @@ export async function startWork(id: number) {
 
 export async function saveTask(
   id: number,
-  patch: Partial<Pick<Task, "title" | "notes" | "project" | "status" | "priority" | "due" | "waiting_on">>,
+  patch: Partial<Pick<Task, "title" | "notes" | "project" | "status" | "priority" | "due" | "waiting_on" | "recurrence">>,
 ) {
   const clean = { ...patch };
   if (clean.title !== undefined) clean.title = clean.title.trim() || getTask(id)?.title || "";

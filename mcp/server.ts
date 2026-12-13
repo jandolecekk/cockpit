@@ -5,9 +5,10 @@ import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { addDays, fridayAhead, mondayOf } from "../lib/dates.ts";
+import { addDays, fridayAhead, isDate, mondayOf } from "../lib/dates.ts";
 import { httpUrl } from "../lib/links.ts";
 import { DROP_REASONS } from "../lib/drop-reasons.ts";
+import { RECURRENCES } from "../lib/recurrence.ts";
 import { oneLine } from "../lib/limits.ts";
 import { dayLoad } from "../lib/day-load.ts";
 import { toMin } from "../lib/events.ts";
@@ -130,7 +131,15 @@ function missingDetails(task: { due: string | null; project: string | null }) {
 }
 
 const status = z.enum(["todo", "doing", "waiting", "done", "dropped"]);
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
+const date = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD")
+  .refine((s) => isDate(s) && addDays(s, 0) === s, "Not a calendar date");
+const recurrence = z
+  .enum(RECURRENCES)
+  .nullable()
+  .optional()
+  .describe("Repeat: when the task is done, the next one is created with the next due date. null = no repeat");
 
 tool(
   "get_today",
@@ -186,6 +195,7 @@ tool(
       source_ref: z.string().optional().describe("Link or id of the source"),
       created_by: z.enum(["claude", "me"]).optional(),
       allow_similar: z.boolean().optional().describe("Only after a duplicate=true answer, when you are sure the tasks differ"),
+      recurrence,
     },
   },
   async (a) => {
@@ -217,7 +227,7 @@ tool(
   "update_task",
   {
     description:
-      `Update a task: change status, due date, priority, project, title, notes or waiting_on. Set reviewed=true to mark a new task as seen. Closing (status done or dropped) requires evidence: the source that proves it finished (session, commit, message link) or "user asked in this session". The evidence is added to the task's notes. When dropping, pass reason if the user or the source says why (done = it was already done, not_mine = someone else's, duplicate = the same task exists, irrelevant = not worth a task); it is kept in the task's history, and reason alone records it on a task that is already dropped. At most ${MAX_CLOSES} closes per session; past that, list the remaining ones for the user instead (or pass user_confirmed=true when the user explicitly asked to close them).`,
+      `Update a task: change status, due date, priority, project, title, notes, waiting_on or recurrence (null stops the repeat). Set reviewed=true to mark a new task as seen. Closing (status done or dropped) requires evidence: the source that proves it finished (session, commit, message link) or "user asked in this session". The evidence is added to the task's notes. When dropping, pass reason if the user or the source says why (done = it was already done, not_mine = someone else's, duplicate = the same task exists, irrelevant = not worth a task); it is kept in the task's history, and reason alone records it on a task that is already dropped. At most ${MAX_CLOSES} closes per session; past that, list the remaining ones for the user instead (or pass user_confirmed=true when the user explicitly asked to close them).`,
     inputSchema: {
       id: z.number().int(),
       evidence: z.string().optional().describe("Required when closing: what proves it is done/dropped, with a link or ref"),
@@ -231,6 +241,7 @@ tool(
       due: date.nullable().optional(),
       waiting_on: z.string().nullable().optional(),
       reviewed: z.boolean().optional(),
+      recurrence,
     },
   },
   async ({ id, reviewed, evidence, user_confirmed, reason, ...rest }) => {

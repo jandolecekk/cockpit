@@ -71,7 +71,8 @@ export function weekActivity(monday: string): WeekData {
       .all(lo, hi),
   ).filter((t) => inWeek(t.done_at));
   const added = plainAll<Task>(
-    db.prepare("SELECT * FROM tasks WHERE created_at >= ? AND created_at < ? ORDER BY created_at ASC").all(lo, hi),
+    // Next occurrences of recurring tasks are not new work (recurs_from).
+    db.prepare("SELECT * FROM tasks WHERE recurs_from IS NULL AND created_at >= ? AND created_at < ? ORDER BY created_at ASC").all(lo, hi),
   ).filter((t) => inWeek(t.created_at));
   return { monday, sunday, context, done, added };
 }

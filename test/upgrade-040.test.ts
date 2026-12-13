@@ -168,7 +168,7 @@ function open(file: string) {
 const OLD_TABLES = ["projects", "tasks", "context_items", "events", "briefs", "entities", "context_entities", "context_projects", "sync_runs", "sessions", "app_state"];
 const NEW_COLUMNS: Record<string, string> = { projects: "former_names", sessions: "task_id", context_items: "url" };
 // Columns added after 0.5.0 (they have their own upgrade test, test/upgrade-051.test.ts): not part of the 0.4.0 rows.
-const LATER_COLUMNS: Record<string, string[]> = { tasks: ["sync_id"], context_items: ["sync_id", "hidden_at"], sync_runs: ["begun_at", "finished_at", "undone_at"] };
+const LATER_COLUMNS: Record<string, string[]> = { tasks: ["sync_id", "recurrence", "recurs_from"], context_items: ["sync_id", "hidden_at"], sync_runs: ["begun_at", "finished_at", "undone_at"] };
 
 /** Every row of every 0.4.0 table, limited to the columns 0.4.0 had. */
 function rows040(raw: DatabaseSync) {

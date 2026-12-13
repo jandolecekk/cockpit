@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
-import { Hourglass, StickyNote } from "lucide-react";
+import { Hourglass, Repeat, StickyNote } from "lucide-react";
 import { moveTask } from "@/app/actions";
 import type { TaskStatus } from "@/lib/db";
 import { dueInfo, projectColor } from "@/lib/ui-format";
@@ -10,6 +10,7 @@ import { useI18n } from "./I18n";
 import { useOpenTask } from "./TaskOpen";
 import { useTaskFilter } from "./TaskFilter";
 import { taskMatches, type BoardTask } from "@/lib/task-filter";
+import { isRecurrence, RECURRENCE_LABEL } from "@/lib/recurrence";
 import { NewDot, PriorityFlag } from "./ui";
 import type { Key } from "@/lib/i18n";
 
@@ -35,6 +36,7 @@ function Card({
   const open = useOpenTask();
   const due = dueInfo(task.due, today, locale, { overdue: t("overdue"), today: t("dueTodayShort"), tomorrow: t("tomorrow") });
   const done = task.status === "done";
+  const repeats = isRecurrence(task.recurrence) && !done ? `${t("repeats")}: ${t(RECURRENCE_LABEL[task.recurrence])}` : null;
   return (
     <div
       role="button"
@@ -77,11 +79,18 @@ function Card({
           )
         )}
         {task.has_notes && <StickyNote className="size-3 shrink-0" aria-label={t("notes")} />}
+        {repeats && (
+          // As in the rows: right before the date, the task comes back when done.
+          <span title={repeats} className={clsx("ml-auto inline-flex shrink-0", due && "-mr-1")}>
+            <Repeat className="size-3" role="img" aria-label={repeats} />
+          </span>
+        )}
         {due && !done && (
           <span
             title={due.title}
             className={clsx(
-              "ml-auto shrink-0 tabular-nums",
+              "shrink-0 tabular-nums",
+              !repeats && "ml-auto",
               due.tone === "danger" && "font-medium text-danger",
               due.tone === "warn" && "font-medium text-warn",
             )}

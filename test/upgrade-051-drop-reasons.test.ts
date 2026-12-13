@@ -94,8 +94,8 @@ function open(file: string) {
   process.env.COCKPIT_DB = file;
   return db.getDb();
 }
-/** Columns added after 0.5.1 by other features (undo the last sync): plain nullable, null on every old row. */
-const LATER = ["sync_id", "hidden_at", "begun_at", "finished_at", "undone_at"];
+/** Columns added after 0.5.1 by other features (undo the last sync, recurring tasks): plain nullable, null on every old row. */
+const LATER = ["sync_id", "hidden_at", "begun_at", "finished_at", "undone_at", "recurrence", "recurs_from"];
 const as051 = (row: unknown) => {
   const r = { ...(row as Record<string, unknown>) };
   for (const k of LATER) {
