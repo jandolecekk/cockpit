@@ -7,8 +7,10 @@ import { CheckSquare, CornerDownLeft, FolderKanban, Hash, Plus, Search, User } f
 import { quickAdd, search } from "@/app/actions";
 import type { SearchHit } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
+import { taskSubtitle } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import { ParsedChips } from "./QuickAdd";
+import { useOpenTask } from "./TaskOpen";
 
 const ICON = { task: CheckSquare, project: FolderKanban, person: User, topic: Hash };
 const GO: Record<string, string> = { d: "/", t: "/tasks", p: "/projects", w: "/review", l: "/people", f: "/graph", h: "/timeline" };
@@ -18,7 +20,9 @@ type Item = { kind: "create"; label: string } | { kind: "hit"; hit: SearchHit };
 export function CommandPalette({ projects }: { projects: { slug: string; name: string }[] }) {
   const router = useRouter();
   const path = usePathname();
-  const { t, today } = useI18n();
+  const { t, today, locale } = useI18n();
+  const openTask = useOpenTask();
+  const subtitle = (hit: SearchHit) => (hit.type === "task" ? taskSubtitle(hit.subtitle, locale) : hit.subtitle);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -29,7 +33,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
   // Global shortcuts: ⌘K / Ctrl+K / "/" search, "c" create, "g" + letter navigate.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
+      const typing = e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]");
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen((o) => !o);
@@ -66,9 +70,10 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
     return () => clearTimeout(handle);
   }, [q, open]);
 
+  // The input mounts with the palette and takes focus in the same commit (autoFocus), so keys typed
+  // right after ⌘K land in it. A timer here used to lose the first ones.
   useEffect(() => {
-    if (open) setTimeout(() => inputRef.current?.focus(), 0);
-    else setQ("");
+    if (!open) setQ("");
   }, [open]);
 
   const parsed = useMemo(() => parseQuickAdd(q, projects, today), [q, projects, today]);
@@ -84,12 +89,14 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
     if (item.kind === "create") {
       const task = await quickAdd(item.label);
       setOpen(false);
-      if (task) router.push(`${path}?task=${task.id}`, { scroll: false });
+      if (task) openTask(task.id);
       return;
     }
     setOpen(false);
     const href = item.hit.href;
-    router.push(href.startsWith("?") ? `${path}${href}` : href, { scroll: !href.startsWith("?") });
+    const taskId = /^\?task=(\d+)$/.exec(href)?.[1];
+    if (taskId) openTask(Number(taskId));
+    else router.push(href.startsWith("?") ? `${path}${href}` : href, { scroll: !href.startsWith("?") });
   };
 
   if (!open) return null;
@@ -107,6 +114,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
           <Search className="size-[18px] shrink-0 text-ink-3" aria-hidden />
           <input
             ref={inputRef}
+            autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t("palettePlaceholder")}
@@ -172,7 +180,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                     <span className="block truncate text-[14px] leading-5">{item.hit.title}</span>
                     {item.hit.subtitle && (
                       <span className={clsx("block truncate text-[12px] leading-4", active ? "text-accent-ink/90" : "text-ink-3")}>
-                        {item.hit.subtitle}
+                        {subtitle(item.hit)}
                       </span>
                     )}
                   </span>

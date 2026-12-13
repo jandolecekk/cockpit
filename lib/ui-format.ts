@@ -13,24 +13,73 @@ export function daysBetween(a: string, b: string): number {
 
 export type DueTone = "danger" | "warn" | "muted";
 
+const isCs = (locale: string) => locale.startsWith("cs");
+
+/** "1 day" / "3 days"; cs "1 den" / "3 dny" / "5 dní". */
+export function dayCount(n: number, locale: string): string {
+  if (isCs(locale)) return `${n} ${n === 1 ? "den" : n >= 2 && n <= 4 ? "dny" : "dní"}`;
+  return `${n} ${n === 1 ? "day" : "days"}`;
+}
+
+const yearNow = () => new Date().getFullYear();
+
+/**
+ * The one short date format: en "1 Dec", cs "1. 12."; with the year when it is not `thisYear`
+ * ("1 Dec 2025", "1. 12. 2025"). Takes YYYY-MM-DD; no timezone shift.
+ */
+export function shortDate(date: string, locale: string, thisYear: number = yearNow()): string {
+  const day = date.slice(0, 10);
+  const opts: Intl.DateTimeFormatOptions = isCs(locale)
+    ? { day: "numeric", month: "numeric", timeZone: "UTC" }
+    : { day: "numeric", month: "short", timeZone: "UTC" };
+  if (Number(day.slice(0, 4)) !== thisYear) opts.year = "numeric";
+  return new Date(day + "T12:00:00Z").toLocaleDateString(locale, opts);
+}
+
+/** Long form for tooltips: en "Wednesday 16 December", cs "středa 16. prosince"; with the year when it is not `thisYear`. */
+export function fullDate(date: string, locale: string, thisYear: number = yearNow()): string {
+  const day = date.slice(0, 10);
+  const opts: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" };
+  if (Number(day.slice(0, 4)) !== thisYear) opts.year = "numeric";
+  // English puts a comma after the weekday once there is a year; keep both forms alike.
+  return new Date(day + "T12:00:00Z").toLocaleDateString(locale, opts).replace(",", "");
+}
+
+/** YYYY-MM-DD of an instant in a timezone (the configured one), for client components. */
+export function dateIn(iso: string, timezone: string): string {
+  return new Date(iso).toLocaleDateString("sv-SE", { timeZone: timezone });
+}
+
+/**
+ * A task's search subtitle is "Project · YYYY-MM-DD" (either part may be missing): show the due
+ * date in the app's format. Only a last segment that is exactly a date counts.
+ */
+export function taskSubtitle(subtitle: string | undefined, locale: string): string | undefined {
+  if (!subtitle) return subtitle;
+  const parts = subtitle.split(" · ");
+  const last = parts[parts.length - 1];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(last) || Number.isNaN(Date.parse(last + "T00:00:00Z"))) return subtitle;
+  return [...parts.slice(0, -1), shortDate(last, locale)].join(" · ");
+}
+
 export function dueInfo(
   due: string | null,
   today: string,
   locale: string,
   words: { overdue: string; today: string; tomorrow: string },
-): { text: string; tone: DueTone } | null {
+): { text: string; tone: DueTone; title: string } | null {
   if (!due) return null;
   const diff = daysBetween(today, due);
-  if (diff < 0) return { text: `${words.overdue} ${-diff} d`, tone: "danger" };
-  if (diff === 0) return { text: words.today, tone: "warn" };
-  if (diff === 1) return { text: words.tomorrow, tone: "muted" };
-  return {
-    text: new Date(due + "T12:00:00").toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "numeric" }),
-    tone: "muted",
-  };
+  const year = Number(today.slice(0, 4));
+  const title = fullDate(due, locale, year);
+  if (diff < 0) return { text: `${dayCount(-diff, locale)} ${words.overdue}`, tone: "danger", title };
+  if (diff === 0) return { text: words.today, tone: "warn", title };
+  if (diff === 1) return { text: words.tomorrow, tone: "muted", title };
+  return { text: shortDate(due, locale, year), tone: "muted", title };
 }
 
-export function relativeTime(iso: string | null, locale: string): string {
+/** "3 hours ago" up to a week, then the short date. dateOf maps the instant to a local YYYY-MM-DD. */
+export function relativeTime(iso: string | null, locale: string, dateOf?: (iso: string) => string): string {
   if (!iso) return "–";
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const diff = (Date.parse(iso) - Date.now()) / 1000;
@@ -39,7 +88,7 @@ export function relativeTime(iso: string | null, locale: string): string {
   if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
   if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
   if (abs < 86400 * 7) return rtf.format(Math.round(diff / 86400), "day");
-  return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short" });
+  return shortDate(dateOf ? dateOf(iso) : new Date(iso).toLocaleDateString("sv-SE"), locale);
 }
 
 /**
