@@ -9,6 +9,7 @@ import { ENTITY_KINDS, ENTITY_LIMITS, matchesQuery, type EntityKindName } from "
 import type { Key } from "@/lib/i18n";
 import { useI18n } from "./I18n";
 import { quietButton } from "./styles";
+import { pluralForm } from "@/lib/ui-format";
 
 const label = "mb-1 block text-[13px] font-medium text-ink-2";
 const field =
@@ -257,7 +258,7 @@ function EditForm({
                           >
                             <span className="min-w-0 flex-1 truncate">{x.name}</span>
                             <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">
-                              {t("mentions")}: {x.items}
+                              {pluralForm(t("mentionCount"), x.items)}
                             </span>
                           </button>
                         </li>

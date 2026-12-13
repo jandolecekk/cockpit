@@ -120,6 +120,14 @@
   letter-spacing: -0.02em;
 }
 
+/* A row that scrolls sideways without showing a scrollbar (the project chips on a phone) */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Times and other numbers that line up in columns */
 @utility clock {
   font-variant-numeric: tabular-nums;
@@ -158,6 +166,50 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* One filled button per view (docs/design.md, "Buttons"). A row's default action (data-default; Keep in
+   triage, which TaskRow draws filled) is a bordered button with an accent label, so a list of rows does
+   not show a column of filled buttons. In a keyboard list (TriageKeys, [data-triage]) the row the keyboard
+   is on fills it, the macOS default button. Unlayered, so it wins over the buttons' own utilities. */
+[data-row] :is([data-default], [data-act="keep"]) {
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 60%, transparent),
+    var(--btn-shadow);
+  filter: none;
+}
+[data-row] :is([data-default], [data-act="keep"]):hover {
+  background: var(--panel-2); /* not --panel-3: the accent label keeps 4.5:1 in dark */
+}
+[data-triage] [data-row]:is(:focus-visible, :has(:focus-visible)) :is([data-default], [data-act="keep"]) {
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+[data-triage] [data-row]:is(:focus-visible, :has(:focus-visible)) :is([data-default], [data-act="keep"]):hover {
+  filter: brightness(1.1);
+}
+
+/* InfoTip (components/ui.tsx): where CSS anchor positioning works, the popover sits under its
+   button and flips when it would leave the window; elsewhere it keeps the browser's default, a
+   popover centred in the window. */
+@supports (position-area: bottom) {
+  .info-tip {
+    inset: auto;
+    margin: 4px 0 0;
+    position-area: bottom span-right;
+    position-try-options: flip-inline, flip-block;
+    position-try-fallbacks: flip-inline, flip-block;
+  }
+}
+
+/* With forced colours (Windows High Contrast) the row's own focus fill is gone: outline it instead. */
+@media (forced-colors: active) {
+  [data-row]:focus-visible {
+    outline: 2px solid Highlight;
   }
 }
 

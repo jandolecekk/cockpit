@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import clsx from "clsx";
 import { Archive, ArchiveRestore, ArrowRight, ChevronLeft } from "lucide-react";
 import { EntityChip } from "@/components/EntityBits";
 import { entitiesForContext, getProject, listContext, listEntities, listProjects, listSessions, listTasks, resumeCommand, type SessionRow } from "@/lib/db";
@@ -38,6 +39,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   // The other live projects, so the editor can say when a colour is already theirs.
   const others = all.filter((x) => x.slug !== slug && x.status !== "done").map((x) => ({ name: x.name, color: x.color }));
   const sessions = listSessions({ project: slug, limit: 5 });
+  const side = sessions.length > 0 || around.length > 0;
 
   return (
     <div className="flex flex-col gap-8">
@@ -71,21 +73,26 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
         </p>
       </header>
 
-      <Card title={t("leftOff")} className="max-w-[72ch] -mt-2">
-        <p className="text-[15px] leading-[22px] text-ink-2">{p.left_off || t("noLeftOff")}</p>
-        {p.next_step && (
-          <p className="mt-2 flex items-start gap-2 text-[14px] leading-5 text-ink">
-            <ArrowRight className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
-            <span>
-              <span className="sr-only">{t("nextStep")}: </span>
-              <span className="font-medium">{p.next_step}</span>
-            </span>
-          </p>
-        )}
-      </Card>
-
-      <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
+      {/* Two columns on a wide screen, every section of the page in one of them: the main column (where I
+          left off, tasks, activity, timeline) and the side column (sessions, people and topics), so all
+          main sections share one width and a section's right-hand label ends at its own column. The side
+          column spans both rows; the second row is 1fr so a tall side column never pushes the main
+          sections apart. On a narrow screen: the main column's top, the side column, then the rest.
+          With nothing for the side column the main one takes the width. */}
+      <div className={clsx("-mt-2 grid gap-x-10 gap-y-8", side && "lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)] lg:grid-rows-[auto_1fr]")}>
         <div className="flex min-w-0 flex-col gap-8">
+          <Card title={t("leftOff")} className="max-w-[72ch]">
+            <p className="text-[15px] leading-[22px] text-ink-2">{p.left_off || t("noLeftOff")}</p>
+            {p.next_step && (
+              <p className="mt-2 flex items-start gap-2 text-[14px] leading-5 text-ink">
+                <ArrowRight className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+                <span>
+                  <span className="sr-only">{t("nextStep")}: </span>
+                  <span className="font-medium">{p.next_step}</span>
+                </span>
+              </p>
+            )}
+          </Card>
           <Card title={t("openTasksTitle")} count={open.length}>
             {open.length ? <TaskList tasks={open} showProject={false} /> : <Empty>{t("allClear")}</Empty>}
             <div className="mt-2">
@@ -99,41 +106,44 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           )}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-8">
-          {sessions.length > 0 && <SessionsCard sessions={sessions} />}
-          {around.length > 0 && (
-            <Card title={t("peopleAndTopics")}>
-              <div className="flex flex-col gap-3 pt-1">
-                {(["person", "topic"] as const).map((kind) => {
-                  const list = around.filter((e) => e.kind === kind);
-                  if (!list.length) return null;
-                  return (
-                    <ul key={kind} className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                      {list.map((e) => {
-                        const elsewhere = (e.projects || "").split(",").filter((x) => x && x !== slug);
-                        return (
-                          <li key={e.id} className="inline-flex min-w-0 items-center gap-1.5">
-                            <EntityChip id={e.id} kind={e.kind} name={e.name} />
-                            {elsewhere.length > 0 && (
-                              <span className="text-[12px] text-ink-3">+ {elsewhere.map((x) => names[x] || x).join(", ")}</span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  );
-                })}
-              </div>
-            </Card>
-          )}
+        {side && (
+          <div className="flex min-w-0 flex-col gap-8 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            {sessions.length > 0 && <SessionsCard sessions={sessions} />}
+            {around.length > 0 && (
+              <Card title={t("peopleAndTopics")}>
+                <div className="flex flex-col gap-3 pt-1">
+                  {(["person", "topic"] as const).map((kind) => {
+                    const list = around.filter((e) => e.kind === kind);
+                    if (!list.length) return null;
+                    return (
+                      <ul key={kind} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        {list.map((e) => {
+                          const elsewhere = (e.projects || "").split(",").filter((x) => x && x !== slug);
+                          return (
+                            <li key={e.id} className="inline-flex min-w-0 items-center gap-1.5">
+                              <EntityChip id={e.id} kind={e.kind} name={e.name} />
+                              {elsewhere.length > 0 && (
+                                <span className="text-[12px] text-ink-3">+ {elsewhere.map((x) => names[x] || x).join(", ")}</span>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    );
+                  })}
+                </div>
+              </Card>
+            )}
+          </div>
+        )}
+
+        <div className="flex min-w-0 flex-col gap-8 lg:col-start-1 lg:row-start-2">
+          <ActivityCard project={slug} />
+          <Card title={t("timeline")}>
+            {context.length ? <ContextFeed items={context} showProject={false} entities={entitiesForContext(context.map((c) => c.id))} /> : <Empty>{t("nothing")}</Empty>}
+          </Card>
         </div>
       </div>
-
-      <ActivityCard project={slug} />
-
-      <Card title={t("timeline")}>
-        {context.length ? <ContextFeed items={context} showProject={false} entities={entitiesForContext(context.map((c) => c.id))} /> : <Empty>{t("nothing")}</Empty>}
-      </Card>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { parseQuickAdd } from "@/lib/parse";
 import { PALETTE_MODAL, endGoPrefix, globalKeyBlocked, goPending, openModals, startGoPrefix } from "@/lib/keys";
 import { leaveBlocked } from "@/lib/leave-guard";
 import { GO_KEYS, paletteHint } from "@/lib/shortcuts";
+import { PALETTE_GROUP_LABEL, groupItems } from "@/lib/palette-groups";
 import { SHORTCUTS_EVENT } from "./ShortcutsSheet";
 import { taskSubtitle } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
@@ -113,8 +114,25 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
     else for (const cmd of [closeDay, shortcuts, settings]) if (cmd.label.toLowerCase().includes(needle)) list.push(cmd);
     // Enter opens the best match; creating is the fallback (or Cmd/Ctrl+Enter).
     if (q.trim().length >= 2) list.push({ kind: "create", label: q.trim() });
-    return list;
+    // Under group headers (Projects, Tasks, People & topics, Timeline, Commands), in the order of
+    // each group's first item: the best match stays first. The flat list is what the arrows walk.
+    return groupItems(list).flatMap((g) => g.items);
   }, [hits, q, t]);
+  const groups = useMemo(() => {
+    let i = 0;
+    return groupItems(items).map((g) => ({ ...g, start: (i += g.items.length) - g.items.length }));
+  }, [items]);
+
+  // Keep the selected row in view while the arrows move through a long list (not when the pointer
+  // selects: the list must not move under it). The first row of a group brings its header along.
+  const arrowed = useRef(false);
+  useEffect(() => {
+    if (!open || !arrowed.current) return;
+    arrowed.current = false;
+    const first = groups.find((g) => g.start === sel);
+    if (first) document.getElementById(`palette-group-${first.group}`)?.scrollIntoView({ block: "nearest" });
+    document.getElementById(`palette-opt-${sel}`)?.scrollIntoView({ block: "nearest" });
+  }, [sel, open, groups]);
 
   const run = async (item: Item | undefined) => {
     if (!item) return;
@@ -134,6 +152,62 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
     const taskId = /^\?task=(\d+)$/.exec(href)?.[1];
     if (taskId) openTask(Number(taskId));
     else go(href.startsWith("?") ? `${path}${href}` : href, { scroll: !href.startsWith("?") });
+  };
+
+  // One option: the selection follows the pointer, a click or tap runs it. A press does not take the
+  // focus from the field, which keeps pointing at the selected option.
+  const option = (i: number, className: string) => ({
+    id: `palette-opt-${i}`,
+    role: "option" as const,
+    "aria-selected": i === sel,
+    onMouseEnter: () => setSel(i),
+    onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
+    onClick: () => run(items[i]),
+    className: clsx(
+      "flex w-full cursor-pointer rounded-lg px-3 text-left pointer-coarse:min-h-9",
+      i === sel ? "bg-accent-fill text-accent-ink" : "text-ink",
+      className,
+    ),
+  });
+  const icon = (active: boolean) => clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3");
+  const row = (item: Item, i: number) => {
+    const active = i === sel;
+    if (item.kind === "create") {
+      return (
+        <li key="create" {...option(i, "flex-col gap-1 py-2")}>
+          <span className="flex min-w-0 items-center gap-2 text-[14px] leading-5">
+            <Plus className={icon(active)} aria-hidden />
+            <span className={clsx("shrink-0", active ? "text-accent-ink/90" : "text-ink-3")}>{t("createTask")}:</span>
+            <span className="truncate font-medium">{parsed.title || item.label}</span>
+            {active && <CornerDownLeft className="ml-auto size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
+          </span>
+          <ParsedChips parsed={parsed} projects={projects} onAccent={active} className="pl-6" />
+        </li>
+      );
+    }
+    if (item.kind === "go") {
+      const Icon = item.href === "/settings" ? Settings : item.href ? Sunset : Keyboard;
+      return (
+        <li key={item.href ?? "shortcuts"} {...option(i, "items-center gap-3 py-1.5")}>
+          <Icon className={icon(active)} aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-[14px] leading-5">{item.label}</span>
+          {active && <CornerDownLeft className="size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
+        </li>
+      );
+    }
+    const Icon = ICON[item.hit.type];
+    return (
+      <li key={item.hit.id} {...option(i, "items-center gap-3 py-1.5")}>
+        <Icon className={icon(active)} aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] leading-5">{item.hit.title}</span>
+          {item.hit.subtitle && (
+            <span className={clsx("block truncate text-[12px] leading-4", active ? "text-accent-ink/90" : "text-ink-3")}>{subtitle(item.hit)}</span>
+          )}
+        </span>
+        {active && <CornerDownLeft className="size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
+      </li>
+    );
   };
 
   if (!open) return null;
@@ -157,14 +231,24 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
             onChange={(e) => setQ(e.target.value)}
             placeholder={t("palettePlaceholder")}
             aria-label={t("palettePlaceholder")}
+            role="combobox"
+            aria-expanded={items.length > 0}
+            aria-controls="palette-list"
+            aria-autocomplete="list"
+            aria-activedescendant={items[sel] ? `palette-opt-${sel}` : undefined}
             className="h-12 w-full bg-transparent text-[17px] text-ink outline-none placeholder:text-ink-3"
             onKeyDown={(e) => {
               if (e.key === "Escape") setOpen(false);
+              // The field is the palette's only stop: Tab must not move the focus behind it, where the
+              // page's own keys would answer.
+              else if (e.key === "Tab") e.preventDefault();
               else if (e.key === "ArrowDown") {
                 e.preventDefault();
+                arrowed.current = true;
                 setSel((s) => Math.min(items.length - 1, s + 1));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
+                arrowed.current = true;
                 setSel((s) => Math.max(0, s - 1));
               } else if (e.key === "Enter") {
                 e.preventDefault();
@@ -176,82 +260,26 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
           <kbd className="rounded-[5px] bg-ink/[0.06] px-1.5 py-0.5 font-sans text-[11px] leading-[14px] text-ink-3">esc</kbd>
         </div>
 
-        <ul className="max-h-[50vh] overflow-y-auto p-1.5">
-          {items.length === 0 && <li className="px-3 py-6 text-center text-[13px] text-ink-3">{t("noResults")}</li>}
-          {items.map((item, i) => {
-            const active = i === sel;
-            if (item.kind === "create") {
-              return (
-                <li key="create">
-                  <button
-                    onMouseEnter={() => setSel(i)}
-                    onClick={() => run(item)}
-                    className={clsx(
-                      "flex w-full flex-col gap-1 rounded-lg px-3 py-2 text-left",
-                      active ? "bg-accent-fill text-accent-ink" : "text-ink",
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2 text-[14px] leading-5">
-                      <Plus className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
-                      <span className={clsx("shrink-0", active ? "text-accent-ink/90" : "text-ink-3")}>{t("createTask")}:</span>
-                      <span className="truncate font-medium">{parsed.title || item.label}</span>
-                      {active && <CornerDownLeft className="ml-auto size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
-                    </span>
-                    <ParsedChips parsed={parsed} projects={projects} onAccent={active} className="pl-6" />
-                  </button>
-                </li>
-              );
-            }
-            if (item.kind === "go") {
-              return (
-                <li key={item.href ?? "shortcuts"}>
-                  <button
-                    onMouseEnter={() => setSel(i)}
-                    onClick={() => run(item)}
-                    className={clsx(
-                      "flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left",
-                      active ? "bg-accent-fill text-accent-ink" : "text-ink",
-                    )}
-                  >
-                    {item.href === "/settings" ? (
-                      <Settings className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
-                    ) : item.href ? (
-                      <Sunset className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
-                    ) : (
-                      <Keyboard className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
-                    )}
-                    <span className="min-w-0 flex-1 truncate text-[14px] leading-5">{item.label}</span>
-                    {active && <CornerDownLeft className="size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
-                  </button>
-                </li>
-              );
-            }
-            const Icon = ICON[item.hit.type];
-            return (
-              <li key={item.hit.id}>
-                <button
-                  onMouseEnter={() => setSel(i)}
-                  onClick={() => run(item)}
-                  className={clsx(
-                    "flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left",
-                    active ? "bg-accent-fill text-accent-ink" : "text-ink",
-                  )}
-                >
-                  <Icon className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] leading-5">{item.hit.title}</span>
-                    {item.hit.subtitle && (
-                      <span className={clsx("block truncate text-[12px] leading-4", active ? "text-accent-ink/90" : "text-ink-3")}>
-                        {subtitle(item.hit)}
-                      </span>
-                    )}
-                  </span>
-                  {active && <CornerDownLeft className="size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        {/* A listbox in groups (the ARIA grouped-listbox pattern): the input keeps the focus and points at
+            the selected option; headers are not options, so the arrows never land on them. */}
+        <div className="max-h-[50vh] overflow-y-auto p-1.5">
+          {items.length === 0 ? (
+            <p role="status" className="px-3 py-6 text-center text-[13px] text-ink-3">
+              {t("noResults")}
+            </p>
+          ) : (
+            <div id="palette-list" role="listbox" aria-label={t("paletteResults")}>
+              {groups.map((g) => (
+                <ul key={g.group} role="group" aria-labelledby={`palette-group-${g.group}`} className="not-first:mt-1.5">
+                  <li role="presentation" id={`palette-group-${g.group}`} className="px-3 pt-1.5 pb-1 text-[12px] leading-4 font-semibold text-ink-3 select-none">
+                    {t(PALETTE_GROUP_LABEL[g.group])}
+                  </li>
+                  {g.items.map((item, j) => row(item, g.start + j))}
+                </ul>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="border-t border-line px-4 py-2 text-[11px] leading-[14px] text-ink-3">{paletteHint(t)}</div>
       </div>
     </div>

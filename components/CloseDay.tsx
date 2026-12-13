@@ -73,6 +73,8 @@ export function DoneList({ tasks, projectNames }: { tasks: Task[]; projectNames:
 /**
  * Step 2: one task that was due and is still open, with Tomorrow (or "Monday" when the weekend is
  * skipped) / Pick a date / No date / Drop (keys S, P, U, X through TriageKeys). Buttons are always visible: deciding is the point here.
+ * None is filled: Tomorrow, the default, has an accent label and fills only on the row the keyboard is on,
+ * so "Close the day" stays the page's one filled button.
  */
 export function CarryRow({
   task,
@@ -91,9 +93,15 @@ export function CarryRow({
   const btn =
     "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9 pointer-coarse:px-3 @max-md:pointer-coarse:px-2";
   const secondary = clsx(btn, "bg-panel text-ink-2 shadow-btn ring-1 ring-line-strong/60 ring-inset hover:bg-panel-3 hover:text-ink");
-  const act = (action: string, dataAct: string, label: string, key: string, className: string) => {
+  const act = (action: string, dataAct: string, label: string, key: string, className: string, isDefault = false) => {
     const button = (
-      <button data-act={dataAct} title={`${label} (${key})`} aria-label={`${label}: ${task.title}`} className={className}>
+      <button
+        data-act={dataAct}
+        data-default={isDefault ? "" : undefined}
+        title={`${label} (${key})`}
+        aria-label={`${label}: ${task.title}`}
+        className={className}
+      >
         {label}
       </button>
     );
@@ -139,7 +147,8 @@ export function CarryRow({
           </span>
         </TaskOpen>
         <div className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:flex-wrap @max-3xl:pb-2.5 @max-md:gap-1">
-          {act("tomorrow", "snooze", tomorrowLabel, "S", clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110"))}
+          {/* The default action: accent label, filled only on the row the keyboard is on (app/globals.css). */}
+          {act("tomorrow", "snooze", tomorrowLabel, "S", secondary, true)}
           <PickDate
             id={task.id}
             min={addDays(today, 1)}

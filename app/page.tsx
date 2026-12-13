@@ -14,7 +14,7 @@ import { t } from "@/lib/i18n";
 import { shortcutHint } from "@/lib/shortcuts";
 import { keepAll } from "./actions";
 import { CloseDayPrompt } from "@/components/CloseDay";
-import { Card, Empty, Markdown, PageTitle, Pill, SectionTitle } from "@/components/ui";
+import { Card, Empty, KeyHint, Markdown, PageTitle, Pill, SectionTitle } from "@/components/ui";
 import { projectColor, todayEmptyText } from "@/lib/ui-format";
 import { DayStrip } from "@/components/DayStrip";
 import { NextMeeting } from "@/components/MeetingPrep";
@@ -123,7 +123,7 @@ export default async function TodayPage() {
               <TriageKeys>
                 <TaskList tasks={d.fresh} projectNames={names} triage />
               </TriageKeys>
-              <p className="hidden pt-1.5 pb-1 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("triage", t)}</p>
+              <KeyHint className="pb-1">{shortcutHint("triage", t)}</KeyHint>
             </section>
           )}
 
@@ -168,7 +168,7 @@ export default async function TodayPage() {
                   + {laterTodo.length - upNextShown} {t("moreInTasks")}
                 </p>
               )}
-              <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("plan", t)}</p>
+              <KeyHint>{shortcutHint("plan", t)}</KeyHint>
             </Card>
           )}
 
@@ -195,7 +195,11 @@ export default async function TodayPage() {
 
         <div className="flex min-w-0 flex-col gap-8">
           <NextMeeting events={d.events} preps={preps} now={nowMin} timezone={timezone} className="max-lg:hidden" />
-          <Card title={t("waiting")} count={d.waiting.length}>
+          <Card
+            title={t("waiting")}
+            count={d.waiting.length}
+            info={waiting.length > 0 ? { id: "waiting-info", label: t("followUpInfo"), text: t("followUpHint") } : undefined}
+          >
             {waiting.length ? (
               <TriageKeys>
                 <TaskList tasks={waiting} projectNames={names} age="updated" showProject={false} waiting={{ today: d.date }} />
@@ -203,8 +207,7 @@ export default async function TodayPage() {
             ) : (
               <Empty>{t("nothing")}</Empty>
             )}
-            {followUps > 0 && <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("followUp", t)}</p>}
-            {waiting.length > 0 && <p className="pt-2 text-[12px] leading-4 text-ink-3">{t("followUpHint")}</p>}
+            {followUps > 0 && <KeyHint>{shortcutHint("followUp", t)}</KeyHint>}
           </Card>
 
           <SyncCard sync={sync} />

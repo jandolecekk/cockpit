@@ -9,7 +9,7 @@ import { shortcutHint } from "@/lib/shortcuts";
 import { Board } from "@/components/Board";
 import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
-import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
+import { Empty, KeyHint, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
 import { TriageKeys } from "@/components/TriageKeys";
 import { localDate } from "@/lib/config";
 import { followUpDue } from "@/lib/waiting";
@@ -93,7 +93,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   // Capsule filter: the chosen one filled with the accent.
   const tag = (active: boolean) =>
     clsx(
-      "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors pointer-coarse:h-9",
+      "inline-flex h-7 shrink-0 snap-start items-center gap-1.5 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors pointer-coarse:h-9",
       active ? "bg-accent-fill text-accent-ink" : "bg-panel-2 text-ink-2 hover:bg-panel-3 hover:text-ink",
     );
 
@@ -125,7 +125,12 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
         <QuickAdd projects={projects.map((p) => ({ slug: p.slug, name: p.name }))} defaultProject={project} />
-        <nav className="flex flex-wrap gap-1.5">
+        {/* Wraps on a wide screen; on a phone one row that scrolls sideways from edge to edge, without a
+            scrollbar, with room above and below for the focus ring. */}
+        <nav
+          aria-label={t("projects")}
+          className="flex flex-wrap gap-1.5 max-sm:-mx-5 max-sm:-my-1 max-sm:no-scrollbar max-sm:snap-x max-sm:scroll-px-5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-5 max-sm:py-1"
+        >
           <Link href={href({ project: undefined })} aria-current={!project ? "page" : undefined} className={clsx(tag(!project), "font-medium")}>
             {t("all")}
           </Link>
@@ -182,7 +187,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                   <TriageKeys>
                     <TaskList tasks={g.tasks} projectNames={names} showProject={!project} waiting={{ today }} />
                   </TriageKeys>
-                  <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("followUp", t)}</p>
+                  <KeyHint>{shortcutHint("followUp", t)}</KeyHint>
                 </>
               ) : g.tasks.length ? (
                 // Grouped by project, a due follow-up still gets its buttons, but no keys in a mixed list.

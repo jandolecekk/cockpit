@@ -93,7 +93,7 @@ function ProjectList({
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className={clsx("truncate text-[14px] leading-5 font-semibold", quiet ? "text-ink-2" : "text-ink")}>{p.name}</span>
                   {p.summary && (
-                    <span title={p.summary} className="truncate text-[13px] leading-[18px] text-ink-3">
+                    <span title={p.summary} className="line-clamp-2 text-[13px] leading-[18px] break-words text-ink-3">
                       {p.summary}
                     </span>
                   )}
