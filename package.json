@@ -15,6 +15,7 @@
   "scripts": {
     "setup": "node --no-warnings scripts/setup.ts",
     "doctor": "node --no-warnings scripts/doctor.ts",
+    "audit:data": "node --no-warnings scripts/audit.ts",
     "backup": "node --no-warnings scripts/backup.ts",
     "guard": "node --no-warnings scripts/guard.ts scan",
     "dev": "next dev -H 127.0.0.1 -p 3334",
