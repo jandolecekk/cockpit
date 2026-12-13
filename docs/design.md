@@ -64,6 +64,7 @@ System font stack `-apple-system, BlinkMacSystemFont, system-ui, …` (SF Pro on
 ## Tasks page
 
 - **Filter**: a compact field in the title row, left of the view switches (its own row on a phone), separate from quick add by position, size and glyph. It searches the title, the notes and who the task waits on, over the rows the page renders: the list hides rows and empty sections, the board its cards (a column's count then says how many show). J/K skip hidden rows; typing in the field never triggers a row key.
+- **Project chips**: wrap on a wide screen. Below 640px they are one row that scrolls sideways from edge to edge of the window (`no-scrollbar`, snapping to a chip's start), so the controls do not take half the first screen; the row keeps 4px above and below for the focus ring. On a phone the filter field and quick add are equally wide (the filter's count takes room only while it shows).
 - **Dropped** (`components/DroppedTasks.tsx`, `lib/dropped.ts`): under the list and under the board, a section title with the count and "Show dropped" (`?dropped=1`), closed by default like "Done recently". Rows are struck through with a quiet ✕ where the checkbox is, the project, "dropped 3 Dec" (the day from the task's history, full date in the tooltip) and a "Restore" button. Restore returns the task to the open status its history says it was dropped from (to do when it does not say, and never to done) and, for a waiting task, to who it waited on; the tooltip names the status. The newest 200 are listed. Nothing is deleted.
 
 ## People and topics

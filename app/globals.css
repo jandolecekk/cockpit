@@ -120,6 +120,14 @@
   letter-spacing: -0.02em;
 }
 
+/* A row that scrolls sideways without showing a scrollbar (the project chips on a phone) */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Times and other numbers that line up in columns */
 @utility clock {
   font-variant-numeric: tabular-nums;

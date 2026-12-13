@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import clsx from "clsx";
 import { ListFilter, X } from "lucide-react";
 import { taskMatches } from "@/lib/task-filter";
 import { useI18n } from "./I18n";
@@ -63,8 +64,9 @@ export function TaskFilter({ index }: { index: Record<number, string> }) {
 
   const total = Object.keys(index).length;
   return (
-    <div className="flex items-center gap-2 max-sm:order-last max-sm:w-full">
-      <p role="status" className="text-[12px] leading-4 whitespace-nowrap text-ink-3 tabular-nums max-sm:order-last">
+    // No gap while the count is empty, so on a phone the field is as wide as quick add under it.
+    <div className="flex items-center max-sm:order-last max-sm:w-full">
+      <p role="status" className={clsx("text-[12px] leading-4 whitespace-nowrap text-ink-3 tabular-nums max-sm:order-last", active && "mr-2 max-sm:mr-0 max-sm:ml-2")}>
         {active ? t("filterCount").replace("{n}", String(count(q, index))).replace("{total}", String(total)) : ""}
       </p>
       <div className="relative w-44 max-sm:w-full max-sm:flex-1">
