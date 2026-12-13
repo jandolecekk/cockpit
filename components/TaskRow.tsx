@@ -4,7 +4,7 @@ import type { Task } from "@/lib/db";
 import { ageLabel, dueLabel } from "@/lib/format";
 import { projectColor } from "@/lib/ui-format";
 import { locale, t } from "@/lib/i18n";
-import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
+import { doneAtTriage, dropStale, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
 import { followUpDue } from "@/lib/waiting";
 import { fmtDate } from "@/lib/dates";
 import { FollowUpActions } from "./FollowUpActions";
@@ -26,8 +26,8 @@ export function TaskRow({
   showProject?: boolean;
   /** Triage row: shows why the task exists (source) and Keep / Tomorrow / Drop. */
   triage?: boolean;
-  /** Planning row (not planned yet): Today / Tomorrow / By Friday. week: offer "by Friday" (Monday–Thursday). */
-  plan?: { week: boolean };
+  /** Planning row (not planned yet): Today / Tomorrow / By Friday. week: offer "by Friday" (Monday–Thursday). drop: also Drop, with a note (old undated tasks in the weekly review). */
+  plan?: { week: boolean; drop?: boolean };
   /** Age tag: "created" = carried since, "updated" = days without change (waiting-on). */
   age?: "created" | "updated";
   /** Waiting-on row: once the follow-up date has come, Got a reply / Nudge again / Give up. */
@@ -224,6 +224,19 @@ export function TaskRow({
                 </button>
               </form>
             ))}
+            {plan.drop && (
+              <form action={dropStale}>
+                <input type="hidden" name="id" value={task.id} />
+                <button
+                  data-act="drop"
+                  title={`${t("drop")} (X)`}
+                  aria-label={`${t("drop")}: ${task.title}`}
+                  className={clsx(btn, "text-ink-3 hover:bg-panel-3 hover:text-danger")}
+                >
+                  {t("drop")}
+                </button>
+              </form>
+            )}
           </div>
         )}
       </div>
@@ -244,7 +257,7 @@ export function TaskList({
   projectNames?: Record<string, string>;
   showProject?: boolean;
   triage?: boolean;
-  plan?: { week: boolean };
+  plan?: { week: boolean; drop?: boolean };
   age?: "created" | "updated";
   waiting?: { today: string };
 }) {

@@ -15,6 +15,8 @@ import { TaskOpen } from "@/components/TaskOpen";
 import { TriageKeys } from "@/components/TriageKeys";
 import { QuickAdd } from "@/components/QuickAdd";
 import { UndoToast } from "@/components/UndoToast";
+import { StaleHint } from "@/components/StaleTasks";
+import { staleTasks } from "@/lib/stale-tasks";
 
 /**
  * Today, in the order of a morning: what Claude added (triage), what is on today, the day's
@@ -126,6 +128,8 @@ export default function TodayPage() {
               <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("planKeys")}</p>
             </Card>
           )}
+
+          <StaleHint count={staleTasks(d.date).length} />
 
           {d.brief && (
             <details className="group">
