@@ -144,7 +144,7 @@ for (const [i, it] of items.entries()) {
   });
 }
 
-type T = { title: string; project?: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; source_ref?: string; reviewed?: boolean; doneDaysAgo?: number; dropDaysAgo?: number; createdDaysAgo: number; notes?: string };
+type T = { title: string; project?: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; source_ref?: string; reviewed?: boolean; doneDaysAgo?: number; dropDaysAgo?: number; dropReason?: "done" | "not_mine" | "duplicate" | "irrelevant"; createdDaysAgo: number; notes?: string };
 const tasks: T[] = [
   { title: "Send interview feedback for candidate C", project: "hiring", priority: 1, due: 0, source: "meeting Final interview: candidate C", source_ref: "demo:meeting:1:Final interview: can", createdDaysAgo: 1 },
   { title: "Vote on Chloe's two hero copy options", project: "website", source: "slack #website / Chloe Martin", createdDaysAgo: 1 },
@@ -161,8 +161,12 @@ const tasks: T[] = [
   { title: "Write email 4 (case study)", project: "onboarding", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 12 },
   { title: "Add the pipeline runbook to the wiki", project: "data-pipeline", priority: 3, source: "session data-pipeline", reviewed: true, createdDaysAgo: 15 },
   { title: "Accessibility pass on the nav", project: "website", source: "session website", reviewed: true, createdDaysAgo: 9 },
-  { title: "Rename the staging bucket", project: "data-pipeline", source: "session data-pipeline", reviewed: true, createdDaysAgo: 2, dropDaysAgo: 1 },
-  { title: "Reply to the conference invite", project: "hiring", source: "slack DM Eva Horvat", reviewed: true, createdDaysAgo: 3, dropDaysAgo: 2 },
+  { title: "Rename the staging bucket", project: "data-pipeline", source: "session data-pipeline", reviewed: true, createdDaysAgo: 2, dropDaysAgo: 1, dropReason: "done" },
+  { title: "Reply to the conference invite", project: "hiring", source: "slack DM Eva Horvat", reviewed: true, createdDaysAgo: 3, dropDaysAgo: 2, dropReason: "not_mine" },
+  // Dropped with a reason (and one without): the weekly review counts them, /sync learns from them.
+  { title: "Send the launch date to the agency", project: "website", source: "meeting Website weekly", reviewed: true, createdDaysAgo: 2, dropDaysAgo: 1, dropReason: "duplicate" },
+  { title: "Read the vendor's product newsletter", project: "onboarding", source: "chat #announcements", reviewed: true, createdDaysAgo: 1, dropDaysAgo: 0, dropReason: "irrelevant" },
+  { title: "Update the interview scorecard template", project: "hiring", source: "meeting Hiring sync", reviewed: true, createdDaysAgo: 1, dropDaysAgo: 0 },
   // One project with most of the open work, so Today's "By project" view has something to fold.
   { title: "Check the pricing page in Safari", project: "website", due: -1, source: "session website", reviewed: true, createdDaysAgo: 5 },
   { title: "Fix the mobile menu overlap", project: "website", due: 0, source: "session website", reviewed: true, createdDaysAgo: 3 },
@@ -221,6 +225,8 @@ for (const t of tasks) {
     raw.prepare("UPDATE tasks SET status = 'dropped', updated_at = ? WHERE id = ?").run(dropped, task.id);
     hist(task.id, dropped, "me", "triage", null, "dropped");
     hist(task.id, dropped, "me", "status", "todo", "dropped");
+    // Picked in the toast a few seconds after the drop.
+    if (t.dropReason) hist(task.id, new Date(Date.parse(dropped) + 4000).toISOString(), "me", "drop_reason", null, t.dropReason);
   }
 }
 // One task with a longer story: asked, nudged twice, the date moved by Claude after a Slack message.

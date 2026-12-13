@@ -9,7 +9,6 @@ import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
 import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
 import { TriageKeys } from "@/components/TriageKeys";
-import { UndoToast } from "@/components/UndoToast";
 import { localDate } from "@/lib/config";
 import { followUpDue } from "@/lib/waiting";
 
@@ -185,7 +184,6 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           )}
         </div>
       )}
-      <UndoToast />
     </div>
   );
 }

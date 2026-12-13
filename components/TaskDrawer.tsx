@@ -35,6 +35,8 @@ import { SourceActions } from "./SourceBits";
 import { dateIn, dueInfo, projectColor, relativeTime, shortDate } from "@/lib/ui-format";
 import type { Key } from "@/lib/i18n";
 import { historyRows, type HistoryRow } from "@/lib/history";
+import { DROP_REASON_LABEL, isDropReason } from "@/lib/drop-reasons";
+import { announceDrop } from "./DropAnnounce";
 import { CopyCommand } from "./CopyCommand";
 import { WorkOnTask } from "./WorkOnTask";
 
@@ -285,6 +287,7 @@ function History({ events, projects }: { events: Detail["history"]; projects: De
   const year = Number(today.slice(0, 4));
   const day = (d: string | null) => (d ? shortDate(d, locale, year) : "");
   const fill = (key: Key, x: string | null) => t(key).replace("{x}", x || "–");
+  const reasonLabel = (v: string | null) => (isDropReason(v) ? t(DROP_REASON_LABEL[v]).toLocaleLowerCase(locale) : v || "–");
   const text = (r: HistoryRow): string => {
     const v = r.value;
     switch (r.what) {
@@ -311,8 +314,12 @@ function History({ events, projects }: { events: Detail["history"]; projects: De
       case "follow_up":
         if (v === "nudge") return r.detail ? fill("histNudgeNext", day(r.detail)) : t("histNudge");
         return t(v === "reply" ? "histReply" : "histGiveUp");
+      case "drop_reason":
+        return fill("histDropReason", reasonLabel(v));
     }
   };
+  // "Dropped: duplicate": the reason on the line that dropped the task.
+  const line = (r: HistoryRow) => (r.reason && r.what !== "drop_reason" ? `${text(r)}: ${reasonLabel(r.reason)}` : text(r));
   const shown = all ? rows : rows.slice(0, HISTORY_FIRST);
   return (
     <section>
@@ -321,7 +328,7 @@ function History({ events, projects }: { events: Detail["history"]; projects: De
         {shown.map((r) => (
           <li key={r.id} className="flex items-baseline gap-2 py-[3px] text-[13px] leading-[18px] text-ink-2">
             <span className="min-w-0 flex-1" title={r.what === "note" && r.value ? r.value : undefined}>
-              {text(r)}
+              {line(r)}
               {r.actor !== "me" && <span className="text-ink-3"> {t(r.actor === "sync" ? "histBySync" : "histByClaude")}</span>}
             </span>
             <time dateTime={r.ts} title={new Date(r.ts).toLocaleString(locale, { timeZone: timezone })} className="shrink-0 text-[12px] text-ink-3 tabular-nums">
@@ -421,6 +428,7 @@ export function TaskDrawer() {
   const task = data?.task.id === id ? data.task : null;
   const save = (patch: Parameters<typeof saveTask>[1]) => {
     if (!task) return;
+    if (patch.status === "dropped" && task.status !== "dropped") announceDrop({ ids: [task.id], title: task.title });
     setData((d) => (d ? { ...d, task: { ...d.task, ...patch } as Task } : d));
     startTransition(async () => {
       const updated = await saveTask(task.id, patch);

@@ -9,6 +9,7 @@ import { dayClosed } from "@/lib/day-close-db";
 import type { Task } from "@/lib/db";
 import { dueLabel } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { DropForm } from "./DropAnnounce";
 import { PickDate } from "./PickDate";
 import { quietButton } from "./styles";
 import { TaskOpen } from "./TaskOpen";
@@ -90,15 +91,27 @@ export function CarryRow({
   const btn =
     "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9 pointer-coarse:px-3 @max-md:pointer-coarse:px-2";
   const secondary = clsx(btn, "bg-panel text-ink-2 shadow-btn ring-1 ring-line-strong/60 ring-inset hover:bg-panel-3 hover:text-ink");
-  const act = (action: string, dataAct: string, label: string, key: string, className: string) => (
-    <form action={carryTask}>
-      <input type="hidden" name="id" value={task.id} />
-      <input type="hidden" name="action" value={action} />
+  const act = (action: string, dataAct: string, label: string, key: string, className: string) => {
+    const button = (
       <button data-act={dataAct} title={`${label} (${key})`} aria-label={`${label}: ${task.title}`} className={className}>
         {label}
       </button>
-    </form>
-  );
+    );
+    // A drop announces itself, so the toast can ask why.
+    if (action === "drop")
+      return (
+        <DropForm action={carryTask} id={task.id} title={task.title} fields={{ action }}>
+          {button}
+        </DropForm>
+      );
+    return (
+      <form action={carryTask}>
+        <input type="hidden" name="id" value={task.id} />
+        <input type="hidden" name="action" value={action} />
+        {button}
+      </form>
+    );
+  };
   return (
     <li
       data-row=""
