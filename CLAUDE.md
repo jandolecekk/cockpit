@@ -15,7 +15,7 @@ Personal notes, status and private docs go in `CLAUDE.local.md` and `private/`; 
 
 ## Layout
 - `app/`, `components/`: UI. `/settings` edits `cockpit.config.json` through `lib/settings.ts`, which owns a fixed list of keys; `allowedHosts`, `guard` and `notifications.url` are never writable from the browser. `lib/db.ts`: schema and data access shared by the app, the MCP server and the scripts.
-- `mcp/server.ts`: MCP server. `.claude/skills/`: `/setup` (guided install for a new user: follow it when asked to set up or install cockpit), `/sync` and `/backfill`.
+- `mcp/server.ts`: MCP server. `.claude/skills/`: `/setup` (guided install for a new user: follow it when asked to set up or install cockpit), `/sync`, `/backfill` and `/audit` (read-only data audit; fixes only on the user's yes).
 - `scripts/`: collector, setup, doctor, git guard (`guard.ts`, `git-hooks/`), demo data, headless runners, SessionStart hook, macOS app install.
 
 ## Checks
