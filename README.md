@@ -230,7 +230,7 @@ Environment variables:
 - `COCKPIT_DB` and `COCKPIT_CONFIG` point to another database or config file.
 - `CLAUDE_BIN` points to another `claude` binary.
 - `COCKPIT_MAX_CLOSES` changes how many tasks Claude may close per session.
-- `COCKPIT_ACTOR=sync` makes the MCP server sign its changes in a task's history as "sync" instead of "Claude"; `scripts/run_sync.sh` and `scripts/run_backfill.sh` set it.
+- `COCKPIT_ACTOR=sync` makes the MCP server sign its changes in a task's history as "sync" instead of "Claude"; `scripts/run_sync.sh` and `scripts/run_backfill.sh` set it. So history lines say "by sync" only for those headless runners; a `/sync` you run in a session or as a Claude desktop scheduled task, like any other change Claude makes, says "by Claude".
 
 ## Commands
 
