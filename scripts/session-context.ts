@@ -30,7 +30,7 @@ async function main() {
     // not JSON: run with defaults
   }
   const { getConfig, expandHome, localDate } = await import("../lib/config.ts");
-  const { dbPath, getProject, listTasks, listContext, listProjects, listEntities, getBrief, getLastSync, listSessions } = await import(
+  const { dbPath, getProject, listTasks, listContext, listProjects, listEntities, getBrief, getLastSyncRun, listSessions } = await import(
     "../lib/db.ts"
   );
   if (!fs.existsSync(dbPath())) return;
@@ -41,7 +41,8 @@ async function main() {
   const slug = cwd.startsWith(root + path.sep) ? cwd.slice(root.length + 1).split(path.sep)[0] : null;
   if (slug && cfg.exclude.some((x) => x.toLowerCase() === slug.toLowerCase())) return;
 
-  const sync = getLastSync();
+  // A sync the user undid still ran (its context is hidden from this digest by listContext).
+  const sync = getLastSyncRun();
   const today = localDate();
   const since14 = new Date(Date.now() - 14 * 86400 * 1000).toISOString();
   const taskLine = (t: { id: number; title: string; status: string; due: string | null; waiting_on: string | null; project: string | null }, withProject = false) =>

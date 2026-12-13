@@ -93,11 +93,11 @@ test("everything a run writes carries its id; other writes carry none", () => {
 
 test("undo drops what the run created, reopens what it closed, hides its context and marks the run", () => {
   const s = runSync();
-  assert.deepEqual(db.syncUndoPreview(), { id: s.run.id, drops: 3, reopens: 2, hides: 2, kept: 0 });
+  assert.deepEqual(db.syncUndoPreview(), { id: s.run.id, drops: 3, reopens: 2, hides: 2, kept: 0, others: 0 });
   const tasksBefore = count("SELECT COUNT(*) AS c FROM tasks");
   const itemsBefore = count("SELECT COUNT(*) AS c FROM context_items");
   const tagsBefore = count("SELECT COUNT(*) AS c FROM context_entities");
-  assert.deepEqual(db.undoSync(s.run.id), { drops: 3, reopens: 2, hides: 2, kept: 0 });
+  assert.deepEqual(db.undoSync(s.run.id), { drops: 3, reopens: 2, hides: 2, kept: 0, others: 0 });
   // Created tasks: dropped, never deleted, with the undo in their history.
   for (const t of [s.recap, s.venue, s.quote]) assert.equal(status(t.id), "dropped");
   const rows = historyRows(db.listTaskEvents(s.recap.id));
@@ -129,8 +129,8 @@ test("a task changed since the sync stays as it is", () => {
   db.updateTask(s.open.id, { due: "2030-02-01" }); // the user changed a task Claude had closed
   // Looking at a new task is no change: opened in the drawer.
   db.updateTask(s.quote.id, { reviewed: 1 }, { event: { kind: "triage", value: "opened" } });
-  assert.deepEqual(db.syncUndoPreview(), { id: s.run.id, drops: 1, reopens: 1, hides: 2, kept: 3 });
-  assert.deepEqual(db.undoSync(s.run.id), { drops: 1, reopens: 1, hides: 2, kept: 3 });
+  assert.deepEqual(db.syncUndoPreview(), { id: s.run.id, drops: 1, reopens: 1, hides: 2, kept: 3, others: 0 });
+  assert.deepEqual(db.undoSync(s.run.id), { drops: 1, reopens: 1, hides: 2, kept: 3, others: 0 });
   assert.equal(status(s.recap.id), "todo");
   assert.equal(status(s.venue.id), "todo");
   assert.equal(status(s.open.id), "done");
@@ -143,7 +143,7 @@ test("marking everything seen is no change, and a change by another Claude sessi
   db.markAllSeen();
   db.updateTask(s.venue.id, { priority: 1 }, { actor: "claude" }); // another session, not this run
   db.updateTask(s.waits.id, { status: "todo" }); // the user reopened it themselves
-  assert.deepEqual(db.undoSync(s.run.id), { drops: 2, reopens: 1, hides: 2, kept: 2 });
+  assert.deepEqual(db.undoSync(s.run.id), { drops: 2, reopens: 1, hides: 2, kept: 2, others: 0 });
   assert.equal(status(s.recap.id), "dropped");
   assert.equal(status(s.venue.id), "todo");
   assert.equal(status(s.waits.id), "todo");
@@ -168,7 +168,7 @@ test("redo brings the sync back as it was, once, and can be undone again", () =>
   const s = runSync();
   const doneAt = db.getTask(s.open.id)!.done_at;
   db.undoSync(s.run.id);
-  assert.deepEqual(db.redoSync(s.run.id), { tasks: 5, context: 2 });
+  assert.deepEqual(db.redoSync(s.run.id), { tasks: 5, context: 2, stayed: 0 });
   assert.equal(status(s.recap.id), "todo");
   assert.equal(db.getTask(s.recap.id)!.reviewed, 0, "still new, to triage");
   const quote = db.getTask(s.quote.id)!;
@@ -183,8 +183,8 @@ test("redo brings the sync back as it was, once, and can be undone again", () =>
   assert.equal(historyRows(db.listTaskEvents(s.recap.id))[0].value, "redone");
   // A second redo is refused; the undo is on offer again and works the same.
   assert.equal(db.redoSync(s.run.id), null);
-  assert.deepEqual(db.syncUndoPreview(), { id: s.run.id, drops: 3, reopens: 2, hides: 2, kept: 0 });
-  assert.deepEqual(db.undoSync(s.run.id), { drops: 3, reopens: 2, hides: 2, kept: 0 });
+  assert.deepEqual(db.syncUndoPreview(), { id: s.run.id, drops: 3, reopens: 2, hides: 2, kept: 0, others: 0 });
+  assert.deepEqual(db.undoSync(s.run.id), { drops: 3, reopens: 2, hides: 2, kept: 0, others: 0 });
   assert.equal(status(s.recap.id), "dropped");
   assert.equal(status(s.open.id), "todo");
 });
@@ -194,7 +194,7 @@ test("redo leaves a task the user changed after the undo", () => {
   db.undoSync(s.run.id);
   db.updateTask(s.recap.id, { status: "todo", reviewed: 1 }); // the user took this one back by hand
   db.updateTask(s.open.id, { status: "doing" }); // and started on the reopened one
-  assert.deepEqual(db.redoSync(s.run.id), { tasks: 3, context: 2 });
+  assert.deepEqual(db.redoSync(s.run.id), { tasks: 3, context: 2, stayed: 2 });
   assert.equal(status(s.recap.id), "todo");
   assert.equal(status(s.open.id), "doing");
   assert.equal(status(s.venue.id), "todo");
@@ -315,15 +315,15 @@ test("the open app hears about an undo and a redo", () => {
   assert.notEqual(b, c);
 });
 
-test("after an undo the next sync covers the period again: context comes back, dropped tasks do not", () => {
+test("after an undo the next sync covers the period again: context comes back and its tasks can be created again", () => {
   const s = runSync();
   assert.equal(db.getLastSync()!.id, s.run.id);
   db.undoSync(s.run.id);
   assert.ok(db.getLastSync()!.id < s.run.id, "the run before it is where the next sync starts");
   const next = db.beginSync();
   const again = db.createTask({ title: "Send the recap", project: s.project, created_by: "claude", actor: "sync", sync_id: next.id });
-  assert.equal(again.duplicate, true);
-  assert.equal(again.task.id, s.recap.id);
+  assert.equal(again.duplicate, false);
+  assert.equal(status(s.recap.id), "dropped");
   const pushed = db.pushContext({ kind: "meeting", title: `Planning ${s.k}`, project: s.project, source_ref: `meeting-${s.k}`, ts: "2030-01-02T10:00:00Z", sync_id: next.id });
   assert.equal(pushed.updated, true);
   assert.equal(pushed.item.id, s.meeting.id);
@@ -331,7 +331,7 @@ test("after an undo the next sync covers the period again: context comes back, d
   db.recordSync({ summary: "second try", sync_id: next.id });
   assert.deepEqual(db.listContext({ project: s.project }).map((c) => c.title), [`Planning ${s.k}`, `Earlier note ${s.k}`]);
   // The new run is the last one now; undoing it hides the item it brought back.
-  assert.deepEqual(db.syncUndoPreview(), { id: next.id, drops: 0, reopens: 0, hides: 1, kept: 0 });
+  assert.deepEqual(db.syncUndoPreview(), { id: next.id, drops: 1, reopens: 0, hides: 1, kept: 0, others: 0 });
 });
 
 test("an item another writer changed after the sync is no longer just the sync's", () => {
@@ -367,14 +367,15 @@ test("the confirmation says what will happen, with counts, in both languages' pl
     reopens: "reopens {n} task it closed|reopens {n} tasks it closed",
     hides: "hides {n} context item|hides {n} context items",
     kept: "{n} task you already changed stays.|{n} tasks you already changed stay.",
+    others: "Other changes to {n} existing task stay.|Other changes to {n} existing tasks stay.",
     leaves: "The rest stays.",
   };
   assert.equal(
-    syncUndoQuestion({ drops: 12, reopens: 3, hides: 18, kept: 2 }, en),
+    syncUndoQuestion({ drops: 12, reopens: 3, hides: 18, kept: 2, others: 0 }, en),
     "Drops 12 tasks Claude created, reopens 3 tasks it closed, hides 18 context items. 2 tasks you already changed stay. The rest stays.",
   );
-  assert.equal(syncUndoQuestion({ drops: 1, reopens: 0, hides: 0, kept: 1 }, en), "Drops 1 task Claude created. 1 task you already changed stays. The rest stays.");
-  assert.equal(syncUndoQuestion({ drops: 0, reopens: 0, hides: 4, kept: 0 }, en), "Hides 4 context items. The rest stays.");
+  assert.equal(syncUndoQuestion({ drops: 1, reopens: 0, hides: 0, kept: 1, others: 0 }, en), "Drops 1 task Claude created. 1 task you already changed stays. The rest stays.");
+  assert.equal(syncUndoQuestion({ drops: 0, reopens: 0, hides: 4, kept: 0, others: 0 }, en), "Hides 4 context items. The rest stays.");
   const cs = "{n} task|{n} tasky|{n} tasků";
   assert.deepEqual([1, 2, 4, 5, 12, 0].map((x) => pluralForm(cs, x)), ["1 task", "2 tasky", "4 tasky", "5 tasků", "12 tasků", "0 tasků"]);
   assert.equal(pluralForm("{n} thing", 3), "3 thing");
@@ -385,7 +386,7 @@ test("every undo string exists in both languages with the same number of plural 
   const path = await import("node:path");
   const { REPO } = await import("./helpers.ts");
   const text = fs.readFileSync(path.join(REPO, "lib", "i18n.ts"), "utf8");
-  for (const key of ["syncUndoDrops", "syncUndoReopens", "syncUndoHides", "syncUndoKept"]) {
+  for (const key of ["syncUndoDrops", "syncUndoReopens", "syncUndoHides", "syncUndoKept", "syncUndoOthers", "syncUndidDrops", "syncUndidReopens", "syncUndidHides", "syncUndidKept", "syncUndidOthers", "syncRedoneStayed"]) {
     const found = [...text.matchAll(new RegExp(`^\\s+${key}: "(.*)",$`, "gm"))].map((m) => m[1]);
     assert.equal(found.length, 2, key);
     assert.equal(found[0].split("|").length, 2, `${key} en: one|many`);

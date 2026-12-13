@@ -131,7 +131,12 @@ tool(
       "The user's day at a glance: morning brief, calendar, tasks due today or overdue, tasks in progress, new tasks Claude created that the user hasn't reviewed, waiting-on items, active projects with where the user left off, and recent context. Call this first when the user asks what's on today or what to do next.",
     inputSchema: { date: date.optional().describe("Defaults to today (local)") },
   },
-  async ({ date: d }) => ok(db.getToday(d || localDate())),
+  async ({ date: d }) => {
+    const today = db.getToday(d || localDate());
+    // lastSync is the newest run, as the app shows it; when the user undid it, say so and name the run in effect.
+    const undone = !!today.lastSync?.undone_at;
+    return ok({ ...today, lastSync: today.lastSync && { ...today.lastSync, undone }, ...(undone ? { lastSyncInEffect: db.getLastSync() } : {}) });
+  },
 );
 
 tool(
@@ -170,7 +175,8 @@ tool(
   },
   async (a) => {
     // A task the user dictates is still written by Claude: created_by says whose task it is, the history says who wrote it.
-    const r = db.createTask({ ...a, actor: ACTOR, sync_id: syncId });
+    // Only a task Claude derived is the run's: one the user dictates mid-run is theirs, and an undo must not drop it.
+    const r = db.createTask({ ...a, actor: ACTOR, sync_id: (a.created_by ?? "claude") === "claude" ? currentSync() : null });
     return ok(r.duplicate ? r : { ...r, ...missingDetails(r.task) });
   },
 );
@@ -181,6 +187,16 @@ let closes = 0; // closes in this server process, see MAX_CLOSES
 // set, every task created or changed and every context item pushed through this server carries
 // the run's id, which is what lets the user undo the run in the app. Null outside a sync.
 let syncId: number | null = null;
+
+/**
+ * The run to stamp a write with, or null. An open run expires (db.SYNC_RUN_MAX_HOURS after
+ * begin_sync): a sync that died half-way must not claim what the session does for the rest of
+ * the day. Checked against the database on every write.
+ */
+function currentSync(): number | null {
+  if (syncId !== null && !db.openSyncRun(syncId)) syncId = null;
+  return syncId;
+}
 
 tool(
   "update_task",
@@ -205,6 +221,8 @@ tool(
     const current = db.getTask(id);
     if (!current) return fail(`No task ${id}`);
     const closing = (rest.status === "done" || rest.status === "dropped") && current.status !== rest.status;
+    // A change the user asked for is theirs, also in the middle of a sync: not linked to the run, so an undo leaves it.
+    const usersOwn = user_confirmed === true || /\buser asked\b/i.test(evidence ?? "");
     if (closing) {
       if (!evidence?.trim())
         return fail(`Not closed: pass evidence (the source proving task ${id} is ${rest.status}, or "user asked in this session").`);
@@ -216,7 +234,7 @@ tool(
       const notes = rest.notes ?? current.notes;
       rest.notes = notes ? `${notes}\n${line}` : line;
     }
-    const t = db.updateTask(id, { ...rest, ...(reviewed === undefined ? {} : { reviewed: reviewed ? 1 : 0 }) }, { actor: ACTOR, syncId });
+    const t = db.updateTask(id, { ...rest, ...(reviewed === undefined ? {} : { reviewed: reviewed ? 1 : 0 }) }, { actor: ACTOR, syncId: usersOwn ? null : currentSync() });
     if (t && closing) closes++;
     return t ? ok(t) : fail(`No task ${id}`);
   },
@@ -343,7 +361,7 @@ tool(
     },
   },
   async (a) => {
-    const r = db.pushContext({ ...a, sync_id: syncId });
+    const r = db.pushContext({ ...a, sync_id: currentSync() });
     // Said on every call with a bad link, also when the item keeps a link it already had.
     const refused = a.url !== undefined && !httpUrl(a.url);
     return ok(refused ? { ...r, warning: `url ignored: not an absolute http(s) link without credentials${r.item.url ? " (the item keeps the link it had)" : ""}` } : r);
@@ -495,11 +513,14 @@ tool(
   "begin_sync",
   {
     description:
-      "Open a sync run. Call it first in /sync, before any write. Until record_sync, every task this session creates or changes and every context item it pushes is linked to the run, so the user can undo the whole run in the app (\"Undo this sync\"; there is no tool for that). Returns sync_id and last_sync (the last run in effect: the window starts at its window_end). Only for /sync: not for /backfill or ordinary sessions.",
+      `Open a sync run. Call it first in /sync, before any write. Until record_sync, every task this session creates or changes and every context item it pushes is linked to the run, so the user can undo the whole run in the app (\"Undo this sync\"; there is no tool for that). Not linked: tasks created with created_by 'me', and changes the user asked for (user_confirmed, or evidence 'user asked in this session'). Returns sync_id and last_sync (the last run in effect: the window starts at its window_end). Calling it again in the same run returns the same run. A run left open for more than ${db.SYNC_RUN_MAX_HOURS} hours expires: nothing more is linked and record_sync records an unlinked run. Only for /sync: not for /backfill or ordinary sessions.`,
     inputSchema: {},
   },
   async () => {
     const last_sync = db.getLastSync();
+    // Called twice in one run: the same run, not a second one that would orphan the first.
+    const open = currentSync();
+    if (open !== null) return ok({ sync_id: open, last_sync, already_open: true });
     syncId = db.beginSync().id;
     return ok({ sync_id: syncId, last_sync });
   },
@@ -513,7 +534,7 @@ tool(
     inputSchema: { window_start: z.string().optional(), window_end: z.string().optional(), summary: z.string().optional() },
   },
   async (a) => {
-    const run = db.recordSync({ ...a, sync_id: syncId });
+    const run = db.recordSync({ ...a, sync_id: currentSync() });
     syncId = null;
     // A failed backup never fails the sync; it is reported back instead.
     let backup: string | null = null;

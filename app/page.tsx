@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
-import { getSyncActivity, getToday, latestTaskSessions, listProjects, listSessions, syncUndoPreview, type SessionRow, type Task } from "@/lib/db";
+import { getSyncActivity, getToday, latestTaskSessions, listProjects, listSessions, syncUndoPreview, syncUndoResult, type SessionRow, type Task } from "@/lib/db";
 import { SyncRedo, SyncUndo } from "@/components/SyncUndo";
-import { syncUndoQuestion } from "@/lib/sync-undo";
+import { syncUndoQuestion, syncUndoneText } from "@/lib/sync-undo";
 import { InProgress } from "@/components/InProgress";
 import { getConfig, localDate, localTime } from "@/lib/config";
 import { fridayAhead, missedWorkdays } from "@/lib/dates";
@@ -246,11 +246,27 @@ function SyncCard({ sync }: { sync: ReturnType<typeof getSyncActivity> }) {
     );
   }
   if (sync.run.undone_at) {
-    // An undone run: what happened to it and the way back, instead of its numbers.
+    // An undone run: what the undo did (as counted when it ran) and the way back, instead of the run's numbers.
+    const did = syncUndoResult(sync.run.id);
+    const note = [
+      t("syncUndoneNote").replace("{x}", relTime(sync.run.undone_at)),
+      did &&
+        syncUndoneText(did, {
+          drops: t("syncUndidDrops"),
+          reopens: t("syncUndidReopens"),
+          hides: t("syncUndidHides"),
+          kept: t("syncUndidKept"),
+          others: t("syncUndidOthers"),
+          none: t("syncUndidNone"),
+        }),
+      t("syncUndoneAfter"),
+    ]
+      .filter(Boolean)
+      .join(" ");
     return (
       <Card title={t("lastSyncTitle")} action={<span className="text-[12px] text-ink-3">{relTime(sync.run.window_end)}</span>}>
         <div className="flex flex-col items-start gap-3 pt-1">
-          <p className="text-[13px] leading-[18px] text-ink-2">{t("syncUndoneNote").replace("{x}", relTime(sync.run.undone_at))}</p>
+          <p className="text-[13px] leading-[18px] text-ink-2">{note}</p>
           <SyncRedo id={sync.run.id} label={t("syncRedo")} />
           {sync.run.summary && <p className="text-[12px] leading-4 text-ink-3">{sync.run.summary}</p>}
         </div>
@@ -307,6 +323,7 @@ function SyncCard({ sync }: { sync: ReturnType<typeof getSyncActivity> }) {
               reopens: t("syncUndoReopens"),
               hides: t("syncUndoHides"),
               kept: t("syncUndoKept"),
+              others: t("syncUndoOthers"),
               leaves: t("syncUndoLeaves"),
             })}
             confirm={t("syncUndoYes")}

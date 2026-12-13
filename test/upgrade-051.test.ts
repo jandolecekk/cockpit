@@ -265,13 +265,13 @@ test("the upgraded database takes a linked run, its undo and its redo", () => {
   // An old item the run updates in place stays an old item.
   db.pushContext({ kind: "meeting", title: "Hero copy review", source_ref: "meeting-7", body: "- Option B chosen", sync_id: run.id });
   db.recordSync({ summary: "after the upgrade", sync_id: run.id });
-  assert.deepEqual(db.syncUndoPreview(), { id: run.id, drops: 1, reopens: 1, hides: 1, kept: 0 });
-  assert.deepEqual(db.undoSync(run.id), { drops: 1, reopens: 1, hides: 1, kept: 0 });
+  assert.deepEqual(db.syncUndoPreview(), { id: run.id, drops: 1, reopens: 1, hides: 1, kept: 0, others: 0 });
+  assert.deepEqual(db.undoSync(run.id), { drops: 1, reopens: 1, hides: 1, kept: 0, others: 0 });
   assert.equal(db.getTask(created.id)!.status, "dropped");
   assert.equal(db.getTask(1)!.status, "doing");
   assert.equal(db.listContext().length, 3);
   assert.equal(db.getLastSync()!.summary, "2 context items, 1 task created, 1 closed");
-  assert.deepEqual(db.redoSync(run.id), { tasks: 2, context: 1 });
+  assert.deepEqual(db.redoSync(run.id), { tasks: 2, context: 1, stayed: 0 });
   assert.equal(db.getTask(1)!.status, "done");
   assert.equal(db.listContext().length, 4);
   assert.match(db.changeStamp(), /\|/);

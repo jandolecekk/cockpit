@@ -762,6 +762,16 @@ export function getTask(id: number): Task | null {
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
+/**
+ * SQL condition: the task's current status was set by undoing or redoing a sync run (its newest
+ * status line is one of those: written as the user, stamped with the run), not by Claude or by
+ * hand. `alias` is the tasks table's name or alias in the query.
+ */
+export function statusFromSyncUndo(alias = "tasks"): string {
+  return `EXISTS (SELECT 1 FROM task_events ue WHERE ue.task_id = ${alias}.id AND ue.kind = 'status' AND ue.actor = 'me' AND ue.sync_id IS NOT NULL
+    AND ue.id = (SELECT MAX(ux.id) FROM task_events ux WHERE ux.task_id = ${alias}.id AND ux.kind = 'status'))`;
+}
+
 /** Title words for fuzzy matching: lower case, accents stripped, words of 2+ letters. */
 function titleWords(s: string): Set<string> {
   const folded = s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -833,10 +843,11 @@ export function createTask(t: {
   const createdBy = t.created_by || "claude";
   if (createdBy === "claude") {
     // Never bring back what the user dropped; don't redo what was finished in the last 30 days.
+    // A task dropped by undoing its sync is not the user's "no" to the task: it does not block.
     const since = new Date(Date.now() - 30 * 86400 * 1000).toISOString();
     const closed = db
       .prepare(
-        `SELECT * FROM tasks WHERE (status = 'dropped' OR (status = 'done' AND updated_at >= ?))
+        `SELECT * FROM tasks WHERE ((status = 'dropped' AND NOT ${statusFromSyncUndo()}) OR (status = 'done' AND updated_at >= ?))
            AND COALESCE(project,'') = COALESCE(?, '') ORDER BY id DESC`,
       )
       .all(since, n(t.project)) as unknown as Task[];
@@ -1501,6 +1512,17 @@ export function getBrief(date?: string): Brief | null {
 /** A sync run that was recorded: every run except one that begin_sync opened and record_sync never closed. */
 const SYNC_RECORDED = "(begun_at IS NULL OR finished_at IS NOT NULL)";
 
+/** An open run older than this is abandoned (a sync that died half-way): nothing more is linked to it and record_sync no longer closes it. */
+export const SYNC_RUN_MAX_HOURS = 6;
+const openSince = () => new Date(Date.now() - SYNC_RUN_MAX_HOURS * 3600 * 1000).toISOString();
+
+/** The run with this id while it is open: begun, not recorded yet and not older than SYNC_RUN_MAX_HOURS. Null otherwise. */
+export function openSyncRun(id: number | null | undefined): SyncRun | null {
+  if (!id) return null;
+  const row = getDb().prepare("SELECT * FROM sync_runs WHERE id = ? AND begun_at IS NOT NULL AND finished_at IS NULL AND begun_at > ?").get(id, openSince());
+  return row ? plain<SyncRun>(row) : null;
+}
+
 const getSyncRun = (id: number): SyncRun | null => {
   const row = getDb().prepare("SELECT * FROM sync_runs WHERE id = ?").get(id);
   return row ? plain<SyncRun>(row) : null;
@@ -1520,8 +1542,8 @@ export function beginSync(): SyncRun {
 }
 
 /**
- * Record a finished sync run. With sync_id (a run opened by beginSync and still open) that row is
- * closed; without one, or when it is not an open run, a new row is written as in 0.5.1: such
+ * Record a finished sync run. With sync_id (a run opened by beginSync and still open, openSyncRun)
+ * that row is closed; without one, or when it is not an open run (also: begun too long ago), a new row is written as in 0.5.1: such
  * a run has no link to what it wrote and cannot be undone.
  */
 export function recordSync(r: { window_start?: string; window_end?: string; summary?: string; sync_id?: number | null }): SyncRun {
@@ -1531,9 +1553,9 @@ export function recordSync(r: { window_start?: string; window_end?: string; summ
     const res = db
       .prepare(
         `UPDATE sync_runs SET started_at = ?, finished_at = ?, window_start = ?, window_end = ?, summary = ?
-         WHERE id = ? AND begun_at IS NOT NULL AND finished_at IS NULL`,
+         WHERE id = ? AND begun_at IS NOT NULL AND finished_at IS NULL AND begun_at > ?`,
       )
-      .run(ts, ts, toIso(r.window_start), toIso(r.window_end) || ts, n(r.summary), r.sync_id);
+      .run(ts, ts, toIso(r.window_start), toIso(r.window_end) || ts, n(r.summary), r.sync_id, openSince());
     if (Number(res.changes) > 0) return getSyncRun(r.sync_id)!;
   }
   const res = db
@@ -1595,7 +1617,14 @@ export function getLastSyncRun(): SyncRun | null {
 // ---------- undo the last sync ----------
 
 /** What undoing a sync run changes: tasks dropped, tasks reopened, context items hidden, and the tasks left alone because they changed since. */
-export type SyncUndoCounts = { drops: number; reopens: number; hides: number; kept: number };
+export type SyncUndoCounts = {
+  drops: number;
+  reopens: number;
+  hides: number;
+  kept: number;
+  /** Existing tasks the run changed in other ways (a date, a priority, a note, waiting → to do): the undo leaves those changes. */
+  others: number;
+};
 
 /** History lines the run itself wrote (not its undo or redo, which are stamped too but written as the user). */
 const RUN_EVENT = "sync_id = ? AND actor != 'me'";
@@ -1630,6 +1659,7 @@ function syncUndoPlan(db: DatabaseSync, run: SyncRun) {
   const drop: Task[] = [];
   const reopen: { task: Task; to: TaskStatus }[] = [];
   let kept = 0;
+  const keptIds = new Set<number>();
   // Tasks the run created: dropped, unless something changed them since.
   const created = plainAll<Task>(db.prepare("SELECT * FROM tasks WHERE sync_id = ? ORDER BY id").all(run.id));
   for (const task of created) {
@@ -1656,13 +1686,25 @@ function syncUndoPlan(db: DatabaseSync, run: SyncRun) {
     if (!closed || !from || !OPEN_STATUSES.includes(from)) continue;
     const task = getTask(taskId);
     if (!task) continue;
-    if (task.status !== last.new_value || touchedSince(db, taskId, last.id, run.id)) kept++;
+    if (task.status !== last.new_value || touchedSince(db, taskId, last.id, run.id)) kept++, keptIds.add(taskId);
     else reopen.push({ task, to: from });
   }
   const hides = Number(
     (db.prepare(`SELECT COUNT(*) AS c FROM context_items WHERE sync_id = ? AND ${visibleContext()}`).get(run.id) as { c: number }).c,
   );
-  return { drop, reopen, hides, kept };
+  // Existing tasks the run changed without closing them, or closed and changed besides: not reverted, only counted.
+  const reopened = new Set(reopen.map((r) => r.task.id));
+  const changed = plainAll<{ task_id: number; kinds: string }>(
+    db
+      .prepare(
+        `SELECT e.task_id, GROUP_CONCAT(DISTINCT e.kind) AS kinds FROM task_events e JOIN tasks t ON t.id = e.task_id
+         WHERE e.${RUN_EVENT} AND (t.sync_id IS NULL OR t.sync_id != ?) GROUP BY e.task_id`,
+      )
+      .all(run.id, run.id),
+  );
+  // For a task the undo reopens, its close (status, the evidence note, who it waited on) is what comes back.
+  const others = changed.filter((c) => !keptIds.has(c.task_id) && (!reopened.has(c.task_id) || c.kinds.split(",").some((k) => !["status", "note", "waiting_on"].includes(k)))).length;
+  return { drop, reopen, hides, kept, others };
 }
 
 /** Can this run be undone now? Only the newest recorded run, begun with beginSync (linked) and not undone yet. */
@@ -1682,7 +1724,7 @@ export function syncUndoPreview(): (SyncUndoCounts & { id: number }) | null {
   if (!run) return null;
   const plan = syncUndoPlan(getDb(), run);
   if (!plan.drop.length && !plan.reopen.length && !plan.hides) return null;
-  return { id: run.id, drops: plan.drop.length, reopens: plan.reopen.length, hides: plan.hides, kept: plan.kept };
+  return { id: run.id, drops: plan.drop.length, reopens: plan.reopen.length, hides: plan.hides, kept: plan.kept, others: plan.others };
 }
 
 /**
@@ -1711,17 +1753,33 @@ export function undoSync(id: number): SyncUndoCounts | null {
     db.prepare(`UPDATE context_items SET hidden_at = ? WHERE sync_id = ? AND hidden_at IS NULL`).run(ts, run.id);
     db.prepare("UPDATE sync_runs SET undone_at = ? WHERE id = ?").run(ts, run.id);
     bumpContextRev(db); // hiding moves no count or id: tell the open app (changeStamp)
-    return { drops: plan.drop.length, reopens: plan.reopen.length, hides: plan.hides, kept: plan.kept };
+    const counts: SyncUndoCounts = { drops: plan.drop.length, reopens: plan.reopen.length, hides: plan.hides, kept: plan.kept, others: plan.others };
+    setState(undoResultKey(run.id), JSON.stringify(counts)); // what the card of the undone run says
+    return counts;
   });
+}
+
+const undoResultKey = (id: number) => `sync_undo_${id}`;
+
+/** What the undo of this run did, as counted when it ran; null when the run is not undone. */
+export function syncUndoResult(id: number): SyncUndoCounts | null {
+  if (!getSyncRun(id)?.undone_at) return null;
+  try {
+    const v = JSON.parse(getState(undoResultKey(id)) || "null");
+    const num = (x: unknown) => (typeof x === "number" && x > 0 ? x : 0);
+    return v ? { drops: num(v.drops), reopens: num(v.reopens), hides: num(v.hides), kept: num(v.kept), others: num(v.others) } : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Take an undo back ("Redo"), in one transaction: every task the undo changed returns to what the
  * sync had made of it, unless it changed since the undo; the run's context items show again; the
- * run is in effect again. Only while the undone run is still the last one. Null (and nothing
+ * run is in effect again; `stayed` counts the tasks left as they are. Only while the undone run is still the last one. Null (and nothing
  * changes) otherwise, so a second call is harmless.
  */
-export function redoSync(id: number): { tasks: number; context: number } | null {
+export function redoSync(id: number): { tasks: number; context: number; stayed: number } | null {
   const db = getDb();
   return tx(db, () => {
     const run = getLastSyncRun();
@@ -1737,10 +1795,14 @@ export function redoSync(id: number): { tasks: number; context: number } | null 
       }
     }
     let tasks = 0;
+    let stayed = 0; // tasks the undo changed that changed again since: left as they are
     for (const [taskId, { mark, status }] of last) {
       if (mark.new_value !== "undone" || !status?.old_value) continue;
       const task = getTask(taskId);
-      if (!task || task.status !== status.new_value || touchedSince(db, taskId, status.id, run.id)) continue;
+      if (!task || task.status !== status.new_value || touchedSince(db, taskId, status.id, run.id)) {
+        stayed++;
+        continue;
+      }
       const to = status.old_value as TaskStatus;
       const who = to === "waiting" ? waitedOn(db, taskId, run.id) : null;
       updateTask(taskId, { status: to, ...(who ? { waiting_on: who } : {}) }, { actor: "me", syncId: run.id, event: { kind: "sync_undo", value: "redone" } });
@@ -1756,7 +1818,7 @@ export function redoSync(id: number): { tasks: number; context: number } | null 
     const shown = db.prepare("UPDATE context_items SET hidden_at = NULL WHERE sync_id = ? AND hidden_at IS NOT NULL").run(run.id);
     db.prepare("UPDATE sync_runs SET undone_at = NULL WHERE id = ?").run(run.id);
     bumpContextRev(db);
-    return { tasks, context: Number(shown.changes) };
+    return { tasks, context: Number(shown.changes), stayed };
   });
 }
 

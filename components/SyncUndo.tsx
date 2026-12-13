@@ -8,6 +8,15 @@ import { quietButton } from "./styles";
 /** Announced after "Undo this sync", so the page's UndoToast can offer "Redo". */
 export const SYNC_UNDONE_EVENT = "cockpit:sync-undone";
 export type SyncUndoneDetail = { id: number };
+/** Announced after a redo, so the toast can say how many tasks stayed as they are. */
+export const SYNC_REDONE_EVENT = "cockpit:sync-redone";
+export type SyncRedoneDetail = { stayed: number };
+
+/** Redo the undo of a run and announce the outcome. Shared by the toast and the card. */
+export async function redoAndAnnounce(id: number) {
+  const done = await redoLastSync(id);
+  if (done) window.dispatchEvent(new CustomEvent<SyncRedoneDetail>(SYNC_REDONE_EVENT, { detail: done }));
+}
 
 /**
  * "Undo this sync" on the Last sync card: asks first (the question says what will happen, with
@@ -31,7 +40,7 @@ export function SyncUndo({ id, label, question, confirm, cancel }: { id: number;
 export function SyncRedo({ id, label }: { id: number; label: string }) {
   const [busy, start] = useTransition();
   return (
-    <button type="button" disabled={busy} onClick={() => start(async () => void (await redoLastSync(id)))} className={quietButton}>
+    <button type="button" disabled={busy} onClick={() => start(() => redoAndAnnounce(id))} className={quietButton}>
       {label}
     </button>
   );

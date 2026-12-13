@@ -93,13 +93,71 @@ test("the user can undo that run in the app; the next sync starts where the run 
   process.env.COCKPIT_DB = dbFile;
   const db = await import("../lib/db.ts");
   const last = db.getLastSyncRun()!;
-  assert.deepEqual(db.syncUndoPreview(), { id: last.id, drops: 1, reopens: 1, hides: 1, kept: 0 });
-  assert.deepEqual(db.undoSync(last.id), { drops: 1, reopens: 1, hides: 1, kept: 0 });
+  assert.deepEqual(db.syncUndoPreview(), { id: last.id, drops: 1, reopens: 1, hides: 1, kept: 0, others: 0 });
+  assert.deepEqual(db.undoSync(last.id), { drops: 1, reopens: 1, hides: 1, kept: 0, others: 0 });
   const next = await call("begin_sync");
   assert.ok(next.data.last_sync.id < last.id);
   assert.deepEqual((await call("search_context", { project: "ops" })).data.map((c: { title: string }) => c.title), ["A note from a session"]);
   assert.ok(!(await call("get_project", { slug: "ops" })).data.context.some((c: { title: string }) => c.title === "Planning"));
   await call("record_sync", { summary: "nothing new" });
+});
+
+test("a second begin_sync in the same run returns the same run", async () => {
+  const first = await call("begin_sync");
+  const second = await call("begin_sync");
+  assert.equal(second.data.sync_id, first.data.sync_id);
+  assert.equal(second.data.already_open, true);
+  assert.equal(rows("SELECT COUNT(*) AS c FROM sync_runs WHERE begun_at IS NOT NULL AND finished_at IS NULL")[0].c, 1);
+});
+
+test("what the user asks for in the middle of a sync is not the run's", async () => {
+  const id = (await call("begin_sync")).data.sync_id;
+  const derived = await call("create_task", { title: "Review the vendor contract", project: "ops", source: "meeting Planning", source_ref: "meeting-2" });
+  const dictated = await call("create_task", { title: "Call the landlord about the lease", project: "ops", created_by: "me" });
+  assert.equal(derived.data.task.sync_id, id);
+  assert.equal(dictated.data.task.sync_id, null);
+  const mine = rows("SELECT id FROM tasks WHERE title = 'Something the user asked for afterwards'")[0].id;
+  await call("update_task", { id: mine, status: "done", evidence: "user asked in this session" });
+  assert.deepEqual(rows("SELECT DISTINCT sync_id FROM task_events WHERE task_id = ? AND kind != 'created'", mine), [{ sync_id: null }]);
+  assert.deepEqual(rows("SELECT sync_id FROM task_events WHERE task_id = ?", dictated.data.task.id), [{ sync_id: null }]);
+  await call("record_sync", { summary: "1 task" });
+  const db = await import("../lib/db.ts");
+  assert.deepEqual(db.undoSync(id), { drops: 1, reopens: 0, hides: 0, kept: 0, others: 0 });
+  assert.equal(db.getTask(dictated.data.task.id)!.status, "todo", "the dictated task is untouched by the undo");
+  assert.equal(db.getTask(mine)!.status, "done");
+});
+
+test("get_today says the last sync was undone and names the run in effect", async () => {
+  const today = (await call("get_today")).data;
+  const last = (await call("get_last_sync")).data;
+  assert.equal(today.lastSync.undone, true);
+  assert.ok(today.lastSync.undone_at);
+  assert.equal(today.lastSyncInEffect.id, last.id);
+  assert.notEqual(today.lastSync.id, last.id);
+});
+
+test("a run left open expires: the session stops linking, and record_sync records a run without a link", async () => {
+  const id = (await call("begin_sync")).data.sync_id;
+  const during = await call("create_task", { title: "Draft the quarterly summary", project: "ops", source: "session ops", source_ref: "s-1" });
+  assert.equal(during.data.task.sync_id, id);
+  // The sync died half-way; the session goes on for the rest of the day.
+  const raw = new DatabaseSync(dbFile);
+  raw.prepare("UPDATE sync_runs SET begun_at = ? WHERE id = ?").run(new Date(Date.now() - 7 * 3600e3).toISOString(), id);
+  raw.close();
+  const later = await call("create_task", { title: "Order new monitors", project: "ops", source: "chat #office", source_ref: "c-1" });
+  assert.equal(later.data.task.sync_id, null);
+  assert.equal((await call("push_context", { kind: "note", title: "Later note", source_ref: "note-9" })).data.item.sync_id, null);
+  const recorded = await call("record_sync", { summary: "a later sync without begin_sync" });
+  assert.notEqual(recorded.data.id, id);
+  assert.equal(recorded.data.begun_at, null);
+  assert.equal(rows("SELECT finished_at FROM sync_runs WHERE id = ?", id)[0].finished_at, null, "the abandoned run is never closed");
+  const db = await import("../lib/db.ts");
+  assert.equal(db.syncUndoPreview(), null, "nothing of the conversation became undoable");
+  // A new run can begin afterwards.
+  const fresh = await call("begin_sync");
+  assert.notEqual(fresh.data.sync_id, id);
+  assert.equal(fresh.data.already_open, undefined);
+  await call("record_sync", { summary: "fresh" });
 });
 
 test("there is no tool to undo a sync, and the skills name the tools that exist", async () => {
