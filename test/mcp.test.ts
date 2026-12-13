@@ -28,9 +28,9 @@ async function call(name: string, args: Record<string, unknown> = {}) {
   return { error: Boolean(r.isError), text, data };
 }
 
-test("lists all 23 tools", async () => {
+test("lists all 24 tools", async () => {
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 23);
+  assert.equal(tools.length, 24);
   for (const name of ["get_today", "create_task", "update_task", "push_context", "write_brief", "begin_sync", "record_sync"]) {
     assert.ok(tools.some((t) => t.name === name), name);
   }
@@ -213,7 +213,7 @@ test("get_triage_feedback lists dropped Claude tasks with reason, project and so
 
 // ---------- how Claude should use the server: instructions, annotations, the missing-details hint ----------
 
-const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_meeting_prep", "get_last_sync", "get_task_history", "get_task", "get_triage_feedback"];
+const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_meeting_prep", "get_last_sync", "get_task_history", "get_task", "get_triage_feedback", "get_audit"];
 const DESTRUCTIVE = ["set_events", "tag_context", "merge_entities"]; // the only tools that delete rows
 const NOT_IDEMPOTENT = ["push_context", "record_sync", "begin_sync"];
 
