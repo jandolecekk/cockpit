@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { globalKeyBlocked, openModals } from "@/lib/keys";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { useI18n } from "./I18n";
 import { quietButton } from "./styles";
@@ -12,7 +13,8 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * The shortcuts sheet: every key of the app grouped by where it works, read from the one list in
- * lib/shortcuts.ts. Opens with "?" (not while typing in a field) and from the command palette,
+ * lib/shortcuts.ts. Opens with "?" (not while typing in a field, nor while another dialog or the
+ * palette is open: lib/keys.ts) and from the command palette,
  * which is the way in on a phone. A native modal <dialog>: focus stays inside, Esc and a click
  * outside close it, and focus returns to where it was.
  */
@@ -26,6 +28,8 @@ export function ShortcutsSheet() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;
+      // Never on top of another dialog or the palette (over the task drawer it is fine).
+      if (globalKeyBlocked("shortcuts", openModals(document))) return;
       e.preventDefault();
       setOpen(true);
     };

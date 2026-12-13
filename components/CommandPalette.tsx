@@ -7,7 +7,7 @@ import { CheckSquare, CornerDownLeft, FolderKanban, Hash, History, Keyboard, Plu
 import { quickAdd, search } from "@/app/actions";
 import type { SearchHit } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
-import { endGoPrefix, goPending, startGoPrefix } from "@/lib/keys";
+import { PALETTE_MODAL, endGoPrefix, globalKeyBlocked, goPending, openModals, startGoPrefix } from "@/lib/keys";
 import { GO_KEYS, paletteHint } from "@/lib/shortcuts";
 import { SHORTCUTS_EVENT } from "./ShortcutsSheet";
 import { taskSubtitle } from "@/lib/ui-format";
@@ -39,14 +39,18 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]");
+      const modals = openModals(document);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        // Over a native dialog (the shortcuts, an editor) the palette would open behind it, out of
+        // reach: ⌘K does nothing there and stays the browser's. The task drawer does not block.
+        if (globalKeyBlocked("palette", modals)) return;
         e.preventDefault();
         setOpen((o) => !o);
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      // A sheet is open (the shortcuts, an editor): its buttons and radios are not a place for "c" or "g t".
-      if (document.querySelector("dialog[open]")) return endGoPrefix();
+      // The same for "/", and a dialog's buttons and radios are not a place for "c" or "g t" either.
+      if (modals.includes("sheet")) return endGoPrefix();
       // A row shortcut (TriageKeys, which runs first) took this key: it is not a shortcut here.
       if (e.defaultPrevented) return endGoPrefix();
       if (e.key === "/") {
@@ -130,6 +134,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
       <div
         role="dialog"
         aria-modal="true"
+        data-modal={PALETTE_MODAL}
         aria-label={t("searchAndAdd")}
         className="glass w-full max-w-xl overflow-hidden rounded-2xl"
         onClick={(e) => e.stopPropagation()}
