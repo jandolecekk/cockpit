@@ -5,7 +5,18 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 
 ## Unreleased
 
+**New**
+- `git config cockpit.requireDatabase true` makes the guard refuse a commit or push when it finds no usable database, instead of warning. `npm run setup` sets it when it enables the guard (re-run setup to get it in an existing clone); `npm run doctor` shows it. Clones that never ran setup and CI keep the warning.
+
 **Fixed**
+- Git guard in a git worktree: it looked for your database and config inside the worktree, found none and checked no names or projects, with only a faint note. It now reads both from the main checkout on its own, so commits from a worktree (for example a Claude Code session working in one) are checked like any other. The repo's own name is no longer flagged there.
+- Git guard after you rename a project in the app: the former name stays blocked. Renames made before this update, and names changed by `/sync` or over MCP, are not recorded; add such a name to `guard.block` in `cockpit.config.json`.
+- A commit or push that could not check names because no usable database was found now says so in a clear warning. A database file without cockpit's tables counts as none. `npm run doctor` shows which databases the guard reads, or that it finds none.
+- `COCKPIT_DB` and `COCKPIT_CONFIG` no longer replace the guard's own database and config: it reads them in addition, so an empty database named there cannot hide your real names. Every config found is read.
+- The guard's own-project exception follows the main checkout only, so a worktree folder named after one of your projects no longer lets that project's name through.
+- A `cockpit.config.json` that is not valid JSON now refuses the commit or push instead of being ignored (its `exclude` and `guard.block` would not be checked); `npm run guard` reports it loudly.
+- The guard never reads a database or config that git tracks, and takes `guard.allow` only from the main checkout's config and `COCKPIT_CONFIG`: a branch or a worktree cannot bring its own list of names to let through. A database that only a worktree has does not count as your cockpit database.
+- The guard no longer finds `cockpit.config.json` through `COCKPIT_HOME`. To point it at a config elsewhere, set `COCKPIT_CONFIG`.
 - Today no longer says "All clear. All new tasks triaged." before the first sync has run: it says that nothing has been synced yet.
 - Graph on a phone: long names wrap onto two lines, the first view fits every label inside the frame, and the layout is taller than wide on a narrow screen.
 - Person and topic chips are 36px tall on a touch screen, and the back link on a project or person page has a larger tap area.
