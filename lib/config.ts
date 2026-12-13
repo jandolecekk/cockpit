@@ -16,6 +16,8 @@ export type CockpitConfig = {
   guard?: { block?: string[]; allow?: string[] };
   /** macOS notifications (scripts/notify.ts, run by a launchd agent). Off unless enabled. */
   notifications?: Partial<NotifyConfig>;
+  /** Once a day, ask GitHub whether a newer release exists and say so in the sidebar (lib/release-check.ts). Default on. */
+  updateCheck?: boolean;
 };
 
 /** Times are HH:MM in the configured timezone; null turns that notification off. */

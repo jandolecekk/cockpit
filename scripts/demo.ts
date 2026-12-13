@@ -14,7 +14,7 @@ process.env.COCKPIT_CONFIG = path.join(home, "data", "demo.config.json");
 fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(
   process.env.COCKPIT_CONFIG,
-  JSON.stringify({ userName: "Alex", language: process.env.COCKPIT_DEMO_LANG || "en", projectsRoot: "~/projects", exclude: [] }, null, 2) + "\n",
+  JSON.stringify({ userName: "Alex", language: process.env.COCKPIT_DEMO_LANG || "en", projectsRoot: "~/projects", exclude: [], updateCheck: false }, null, 2) + "\n",
 );
 for (const f of [file, `${file}-wal`, `${file}-shm`]) fs.rmSync(f, { force: true });
 
