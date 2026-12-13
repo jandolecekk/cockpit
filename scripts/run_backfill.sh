@@ -47,7 +47,7 @@ log="logs/backfill_$(date +%Y-%m-%d_%H%M).log"
 echo "backfill $DAYS days until $UNTIL" | tee -a "$log"
 echo "$windows" | while read -r since until; do
   echo "=== $since -> $until $(date +%H:%M)" | tee -a "$log"
-  "$CLAUDE_BIN" -p "/backfill $since $until" \
+  COCKPIT_ACTOR=sync "$CLAUDE_BIN" -p "/backfill $since $until" \
     --mcp-config .mcp.json \
     --allowedTools \
       "Bash(node --no-warnings scripts/collect.ts:*)" Read ToolSearch \

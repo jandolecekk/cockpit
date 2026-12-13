@@ -1,7 +1,7 @@
 import Link from "next/link";
 import clsx from "clsx";
 import { Activity, ArrowRight, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { activityByDay, firstActivityDate, weekActivity } from "@/lib/activity";
+import { activityByDay, firstActivityDate, triageStats, weekActivity } from "@/lib/activity";
 import { localDate, localTime } from "@/lib/config";
 import { addDays, fmtDate, isDate, isoWeek, mondayOf } from "@/lib/dates";
 import type { ContextItem, Task } from "@/lib/db";
@@ -9,6 +9,9 @@ import { listProjects } from "@/lib/db";
 import { locale, t } from "@/lib/i18n";
 import { capitalize } from "@/lib/format";
 import { TaskList } from "@/components/TaskRow";
+import { StaleTasks } from "@/components/StaleTasks";
+import { UndoToast } from "@/components/UndoToast";
+import { staleTasks } from "@/lib/stale-tasks";
 import { Empty, KIND_ICON, Markdown, PageTitle, ProjectChip, ProjectDot, SectionTitle } from "@/components/ui";
 
 const FIRST_ITEMS = 8;
@@ -57,6 +60,14 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     { label: t("tasksDone"), value: data.done.length },
     { label: t("tasksAdded"), value: data.added.length },
     { label: t("activeProjects"), value: list.filter((g) => g.slug !== null).length },
+  ];
+  // How the week's new tasks were triaged (from the task history); shown once something was triaged.
+  const triage = triageStats(monday);
+  const triageRows = [
+    { label: t("reviewKept"), value: triage.kept },
+    { label: t("reviewPlanned"), value: triage.planned },
+    { label: t("reviewAlreadyDone"), value: triage.done },
+    { label: t("reviewDropped"), value: triage.dropped },
   ];
   const dayMax = Math.max(0, ...days.map((d) => d.context + d.done));
   const level = (n: number) => (n === 0 || dayMax === 0 ? 0 : Math.min(4, Math.ceil((4 * n) / dayMax)));
@@ -157,6 +168,29 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         </section>
       )}
 
+      {triage.total > 0 && (
+        <section className="flex flex-col gap-2" aria-label={t("reviewTriage")}>
+          <SectionTitle count={triage.total}>{t("reviewTriage")}</SectionTitle>
+          <dl className="grid max-w-2xl grid-cols-2 gap-x-8 text-[13px] sm:grid-cols-4">
+            {triageRows.map((s) => (
+              <div key={s.label} className="flex items-baseline gap-2 border-b border-line py-1.5">
+                <dt className="text-ink-2">{s.label}</dt>
+                <dd className={clsx("ml-auto tabular-nums", s.value > 0 ? "font-semibold" : "text-ink-3")}>{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+          {triage.dropShare !== null && (
+            <p className="max-w-2xl text-[13px] leading-[18px] text-ink-2">
+              {t("reviewDropShare")}:{" "}
+              <span className="font-semibold text-ink tabular-nums">
+                {triage.claudeDropped}/{triage.claudeTotal} ({Math.round(triage.dropShare * 100)} %)
+              </span>
+              <span className="block text-[12px] leading-4 text-ink-3">{t("reviewDropShareHint")}</span>
+            </p>
+          )}
+        </section>
+      )}
+
       {list.map((g) => {
         const p = g.slug ? byslug.get(g.slug) : null;
         return (
@@ -217,6 +251,12 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         );
       })}
 
+      {/* What sits without a date is a question for now, not for a past week. */}
+      {isCurrent && <StaleTasks tasks={staleTasks(today)} today={today} projectNames={Object.fromEntries(projects.map((p) => [p.slug, p.name]))} />}
+
+      {/* Outside the section: it must outlive the section when the last old task is dropped. */}
+      {isCurrent && <UndoToast />}
+
       {quiet.length > 0 && (
         <section className="flex flex-col gap-2">
           <SectionTitle count={quiet.length}>{t("quietProjects")}</SectionTitle>
@@ -249,7 +289,9 @@ function WeekLink({ href, label, wide, children }: { href: string | null; label:
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <span className={clsx("whitespace-nowrap", value === 0 && "text-ink-3/70")}>
+    // A zero stays in the secondary label colour (5.1:1 on white, 6.5:1 in dark); a faded one fell under 3:1.
+    // What sets a non-zero count apart is its weight and the darker ink, not a dimmer zero.
+    <span className="whitespace-nowrap">
       {label} <span className={clsx("tabular-nums", value > 0 && "font-semibold text-ink-2")}>{value}</span>
     </span>
   );

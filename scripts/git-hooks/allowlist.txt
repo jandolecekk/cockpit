@@ -2,6 +2,6 @@
 # This file is public: put only generic terms here. Personal false positives go to
 # "guard": { "allow": [...] } in cockpit.config.json, which is git-ignored.
 
-# The product's own name. In a git worktree the repo folder is not named after it, so the
-# own-project skip in guard.ts does not apply there.
+# The product's public name. It hides nothing private, and a cockpit that has a project of this
+# name (the user's own clone of this repo, under any folder name) must not block the docs.
 cockpit

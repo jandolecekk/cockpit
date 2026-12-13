@@ -34,7 +34,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col">
-        <Link href="/projects" className="-ml-1 inline-flex w-fit items-center gap-0.5 rounded text-[13px] text-accent hover:underline">
+        <Link href="/projects" className="-my-1 -ml-1 inline-flex w-fit items-center gap-0.5 rounded py-1 pr-1.5 text-[13px] text-accent hover:underline pointer-coarse:-my-2 pointer-coarse:py-2 pointer-coarse:pr-3">
           <ChevronLeft className="size-4" aria-hidden /> {t("projects")}
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">

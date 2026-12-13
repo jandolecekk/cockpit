@@ -6,7 +6,7 @@ import { goPending } from "@/lib/keys";
 /**
  * Keyboard triage for a task list ("New from Claude", "Up next"): J/K move between rows, then
  * E keep, D already done, X drop, T today, S tomorrow, W by Friday, and on a waiting task whose
- * follow-up date has come R got a reply, N nudge again, Q give up: whichever buttons the row has. Enter opens (handled by the row itself). Active when focus is in the list; J or K from
+ * follow-up date has come R got a reply, N nudge again, Q give up, and when closing the day P pick a date, U no date: whichever buttons the row has. Enter opens (handled by the row itself). Active when focus is in the list; J or K from
  * anywhere on the page (outside inputs) jumps into the first list on the page. After an action
  * the next row gets focus once the list re-renders.
  *
@@ -47,7 +47,7 @@ export function TriageKeys({ children }: { children: React.ReactNode }) {
         return;
       }
       if (idx === -1) return;
-      const act = ({ e: "keep", d: "done", x: "drop", t: "today", s: "snooze", w: "week", r: "reply", n: "nudge", q: "giveup" } as Record<string, string>)[key];
+      const act = ({ e: "keep", d: "done", x: "drop", t: "today", s: "snooze", w: "week", r: "reply", n: "nudge", q: "giveup", p: "pick", u: "undate" } as Record<string, string>)[key];
       if (!act) return;
       const btn = r[idx].querySelector<HTMLButtonElement>(`[data-act="${act}"]`);
       if (!btn) return;
