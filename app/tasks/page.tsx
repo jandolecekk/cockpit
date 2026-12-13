@@ -15,6 +15,8 @@ import { UndoToast } from "@/components/UndoToast";
 import { localDate } from "@/lib/config";
 import { followUpDue } from "@/lib/waiting";
 import { DroppedTasks } from "@/components/DroppedTasks";
+import { TaskFilter, TaskFilterEmpty } from "@/components/TaskFilter";
+import { taskFilterIndex } from "@/lib/task-filter";
 import { countDropped, listDropped } from "@/lib/dropped";
 
 type Params = { project?: string; view?: string; group?: string; done?: string; dropped?: string };
@@ -45,6 +47,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   // Dropped tasks are kept, never deleted: counted always, loaded only when asked for.
   const droppedCount = countDropped(project);
   const dropped = showDropped && droppedCount ? listDropped({ project, limit: DROPPED_LIMIT }) : [];
+  // What the text filter searches: the rows this page renders, in the list or on the board.
+  const filterIndex = taskFilterIndex([...open, ...(view === "board" || showDone ? done : []), ...dropped]);
   const withTasks = projects.filter((p) => p.open_tasks > 0);
   // The legend explains only the marks that are on the page.
   const hasNew = open.some((x) => x.reviewed === 0);
@@ -95,11 +99,12 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     );
 
   return (
-    <div className="flex flex-col gap-8">
+    <div data-task-lists="" className="flex flex-col gap-8">
       <header className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PageTitle>{t("tasks")}</PageTitle>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-start">
+            <TaskFilter index={filterIndex} />
             {view === "list" && (
               <div className={track}>
                 <Link href={href({ group: undefined })} aria-current={group === "status" ? "page" : undefined} className={seg(group === "status")}>
@@ -159,12 +164,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         )}
       </header>
 
+      <TaskFilterEmpty index={filterIndex} />
       {view === "board" ? (
         <Board tasks={tasks} projectNames={names} />
       ) : (
         <div className="flex flex-col gap-8">
           {groups.filter((g) => g.tasks.length || groups.every((x) => !x.tasks.length)).map((g) => (
-            <details key={g.key} open className="group">
+            <details key={g.key} open data-filter-group="" className="group">
               <summary className="-ml-[22px] flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md pb-1 select-none max-sm:ml-0 [&::-webkit-details-marker]:hidden">
                 <ChevronRight className="size-4 shrink-0 text-ink-3 transition-transform group-open:rotate-90 max-sm:hidden" aria-hidden />
                 <SectionTitle as="h2" count={g.tasks.length} className="min-w-0">
@@ -188,7 +194,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             </details>
           ))}
           {done.length > 0 && (
-            <section>
+            <section data-filter-group={showDone ? "" : undefined}>
               <header className="flex min-h-8 items-baseline gap-2 pb-1">
                 <SectionTitle count={done.length}>{t("recentlyDone")}</SectionTitle>
                 <Link href={href({ done: showDone ? undefined : "1" })} className="ml-auto text-[13px] text-accent hover:underline pointer-coarse:py-2.5">
@@ -202,7 +208,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       )}
       {droppedCount > 0 && (
         // Under the list and under the board alike: quiet, closed until asked for.
-        <section className={view === "board" ? "mt-2" : undefined}>
+        <section data-filter-group={showDropped ? "" : undefined} className={view === "board" ? "mt-2" : undefined}>
           <header className="flex min-h-8 items-baseline gap-2 pb-1">
             <SectionTitle count={droppedCount}>{t("dropped")}</SectionTitle>
             <Link href={href({ dropped: showDropped ? undefined : "1" })} scroll={false} className="ml-auto text-[13px] text-accent hover:underline pointer-coarse:py-2.5">

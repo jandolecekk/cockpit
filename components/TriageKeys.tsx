@@ -22,7 +22,8 @@ export function TriageKeys({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const rows = () => [...el.querySelectorAll<HTMLElement>("[data-row]")];
+    // Rows a filter hid (the Tasks page) are not there for the keys either.
+    const rows = () => [...el.querySelectorAll<HTMLElement>("[data-row]")].filter((r) => !r.hidden);
     const focusAt = (i: number) => {
       const r = rows();
       if (r.length) r[Math.max(0, Math.min(i, r.length - 1))].focus();
