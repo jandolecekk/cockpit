@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import clsx from "clsx";
 import { getGraph } from "@/lib/db";
@@ -10,6 +11,10 @@ const RANGES = [
   { key: "30", days: 30, label: "range30" as const },
   { key: "all", days: undefined, label: "rangeAll" as const },
 ];
+
+export function generateMetadata(): Metadata {
+  return { title: t("graph") };
+}
 
 export default async function GraphPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   const { range = "30" } = await searchParams;

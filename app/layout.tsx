@@ -16,7 +16,8 @@ import { projectColorCss } from "@/lib/ui-format";
 import { VERSION } from "@/lib/version";
 import { availableUpdate } from "@/lib/release-check";
 
-export const metadata: Metadata = { title: "Cockpit", appleWebApp: { capable: true, title: "Cockpit" } };
+// Each page names itself ("Tasks · Cockpit", a project's or a person's name); Today and anything untitled is plain "Cockpit".
+export const metadata: Metadata = { title: { default: "Cockpit", template: "%s · Cockpit" }, appleWebApp: { capable: true, title: "Cockpit" } };
 export const dynamic = "force-dynamic";
 
 /**

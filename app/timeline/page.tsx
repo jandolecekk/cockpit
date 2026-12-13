@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
@@ -10,6 +11,10 @@ import { capitalize } from "@/lib/format";
 const KINDS = ["session", "meeting", "slack", "email", "decision", "note", "commit"];
 // One page: enough to scroll a few days, small enough that the page stays light as the context grows.
 const PAGE = 50;
+
+export function generateMetadata(): Metadata {
+  return { title: t("timeline") };
+}
 
 export default async function TimelinePage({
   searchParams,

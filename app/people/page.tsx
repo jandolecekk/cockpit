@@ -1,9 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { listEntities, listProjects } from "@/lib/db";
 import { relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { Avatar } from "@/components/EntityBits";
 import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
+
+export function generateMetadata(): Metadata {
+  return { title: t("peopleAndTopics") };
+}
 
 /** People as a Contacts list (avatar, name, role, projects) and topics as neutral capsules. */
 export default function PeoplePage() {

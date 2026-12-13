@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Archive, ArchiveRestore, ArrowRight, ChevronLeft } from "lucide-react";
@@ -15,6 +16,13 @@ import { ProjectEditor } from "@/components/ProjectEditor";
 import { quietButton } from "@/components/styles";
 import { setProjectArchived } from "@/app/project-actions";
 import { PROJECT_STATUS_LABEL, isProjectStatus } from "@/lib/project-edit";
+
+/** The project's name as the page title. */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const p = getProject(slug);
+  return { title: p ? p.name : t("notFoundTitle") };
+}
 
 export default async function ProjectPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

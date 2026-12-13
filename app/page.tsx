@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
@@ -25,6 +26,10 @@ import { QuickAdd } from "@/components/QuickAdd";
 import { UndoToast } from "@/components/UndoToast";
 import { StaleHint } from "@/components/StaleTasks";
 import { staleTasks } from "@/lib/stale-tasks";
+
+export function generateMetadata(): Metadata {
+  return { title: t("today") };
+}
 
 /**
  * Today, in the order of a morning: what Claude added (triage), what is on today, the day's

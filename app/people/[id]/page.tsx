@@ -1,12 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Hash } from "lucide-react";
-import { entitiesForContext, entityDetail, listProjects } from "@/lib/db";
+import { entitiesForContext, entityDetail, getEntity, listProjects } from "@/lib/db";
 import { t } from "@/lib/i18n";
 import { Avatar, EntityChip } from "@/components/EntityBits";
 import { ContextFeed } from "@/components/ContextFeed";
 import { TaskList } from "@/components/TaskRow";
 import { Card, Empty, PageTitle, ProjectDot } from "@/components/ui";
+
+/** The person's or topic's name as the page title. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const e = /^\d+$/.test(id) ? getEntity(Number(id)) : null;
+  return { title: e ? e.name : t("notFoundTitle") };
+}
 
 export default async function EntityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

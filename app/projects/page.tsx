@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import clsx from "clsx";
 import { ArrowRight } from "lucide-react";
@@ -11,6 +12,10 @@ import { Card, Empty, PageTitle, Pill } from "@/components/ui";
 import { ActivityCard } from "@/components/ActivityCard";
 
 type ProjectItem = ReturnType<typeof listProjects>[number];
+
+export function generateMetadata(): Metadata {
+  return { title: t("projects") };
+}
 
 export default function ProjectsPage() {
   const projects = listProjects({ includeDone: true });

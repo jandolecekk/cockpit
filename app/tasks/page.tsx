@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import clsx from "clsx";
 import { ChevronRight, Flag, KanbanSquare, List } from "lucide-react";
@@ -14,6 +15,10 @@ import { localDate } from "@/lib/config";
 import { followUpDue } from "@/lib/waiting";
 
 type Params = { project?: string; view?: string; group?: string; done?: string };
+
+export function generateMetadata(): Metadata {
+  return { title: t("tasks") };
+}
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;

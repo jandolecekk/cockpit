@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, ChevronLeft } from "lucide-react";
 import { carryAll, closeTheDay } from "@/app/actions";
@@ -12,6 +13,10 @@ import { carryTarget, closeDate, closeNote, dayClosed, doneToday, leftToday } fr
 import { listProjects } from "@/lib/db";
 import { capitalize } from "@/lib/format";
 import { locale, t } from "@/lib/i18n";
+
+export function generateMetadata(): Metadata {
+  return { title: t("closeDay") };
+}
 
 /**
  * Close the day, in the order of an evening: what got done (read-only), what is left over (move

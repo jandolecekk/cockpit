@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import clsx from "clsx";
 import { Activity, ArrowRight, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
@@ -19,6 +20,14 @@ import { Empty, KIND_ICON, Markdown, PageTitle, ProjectChip, ProjectDot, Section
 const FIRST_ITEMS = 8;
 
 type Group = { slug: string | null; context: ContextItem[]; done: Task[]; added: Task[] };
+
+/** "Week 50": the week the page shows, as in its heading. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ w?: string }> }): Promise<Metadata> {
+  const { w } = await searchParams;
+  const thisMonday = mondayOf(localDate());
+  const requested = isDate(w) ? mondayOf(w) : thisMonday;
+  return { title: `${t("week")} ${isoWeek(requested > thisMonday ? thisMonday : requested).week}` };
+}
 
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
   const { w } = await searchParams;
