@@ -8,6 +8,7 @@ import { saveSettingsForm, type SaveSettingsResult } from "@/app/settings-action
 import type { Key } from "@/lib/i18n";
 import { setLeaveGuard } from "@/lib/leave-guard";
 import type { SettingsField, SettingsValues, SettingsView, SourceValue } from "@/lib/settings";
+import { ExportLinks } from "./ExportLinks";
 import { useI18n } from "./I18n";
 import { quietButton } from "./styles";
 
@@ -657,6 +658,10 @@ export function SettingsForm({ view }: { view: SettingsView }) {
           </p>
         </div>
         <Toggle id={domId("updateCheck")} title={t("setUpdateCheck")} checked={form.updateCheck} onChange={(v) => set("updateCheck", v)} />
+      </Section>
+
+      <Section title={t("setExport")} note={t("setExportHint")}>
+        <ExportLinks />
       </Section>
 
       <Section title={t("setFile")}>
