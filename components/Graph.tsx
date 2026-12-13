@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Maximize2 } from "lucide-react";
-import { chartColor } from "@/lib/ui-format";
+import { paletteColor, projectColor, PROJECT_COLORS } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import {
   forceCenter,
@@ -18,7 +18,7 @@ import {
 } from "d3-force";
 
 type Kind = "project" | "person" | "topic";
-export type GNode = { id: string; kind: Kind; label: string; weight: number; href: string; hue?: number };
+export type GNode = { id: string; kind: Kind; label: string; weight: number; href: string };
 export type GEdge = { source: string; target: string; weight: number };
 
 type SimNode = GNode & SimulationNodeDatum & { r: number };
@@ -261,7 +261,8 @@ export function Graph({
     }
   };
 
-  const projectFill = (n: SimNode) => chartColor(n.hue ?? 7);
+  // A project node's id is "p:<slug>".
+  const projectFill = (n: SimNode) => projectColor(n.id.slice(2));
 
   return (
     <div className="flex flex-col gap-3">
@@ -282,7 +283,7 @@ export function Graph({
               aria-hidden
               className={`inline-block rounded-full ${k === "topic" ? "size-2 border-[1.5px] border-ink-3" : "size-2"}`}
               style={{
-                background: k === "project" ? chartColor(7) : k === "person" ? "oklch(var(--avatar-l) var(--avatar-c) 60)" : "var(--panel)",
+                background: k === "project" ? paletteColor(PROJECT_COLORS[0]) : k === "person" ? "oklch(var(--avatar-l) var(--avatar-c) 60)" : "var(--panel)",
                 opacity: show[k] ? 1 : 0.4,
               }}
             />

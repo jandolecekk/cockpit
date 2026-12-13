@@ -42,16 +42,75 @@ export function relativeTime(iso: string | null, locale: string): string {
   return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short" });
 }
 
-/** Eleven OKLCH hues spread around the wheel, so neighbouring projects don't land on the same colour. */
-const CHART_HUES = [25, 55, 85, 125, 150, 185, 215, 245, 275, 305, 335];
+/**
+ * The project palette: named OKLCH hues at least 25° apart. Lightness and chroma come from the
+ * appearance (--proj-l / --proj-c in globals.css), so one stored name works in light and dark.
+ * The order is the order new projects take colours in: the first five are spread around the
+ * wheel, the rest fill the gaps. `projects.color` stores the name.
+ */
+export const PROJECT_PALETTE = [
+  { name: "blue", hue: 255 },
+  { name: "red", hue: 25 },
+  { name: "green", hue: 155 },
+  { name: "yellow", hue: 90 },
+  { name: "purple", hue: 310 },
+  { name: "teal", hue: 190 },
+  { name: "orange", hue: 55 },
+  { name: "pink", hue: 345 },
+  { name: "sky", hue: 225 },
+  { name: "lime", hue: 125 },
+  { name: "indigo", hue: 282 },
+] as const;
 
-/** Map a raw slug hash (0–359, see hueOf) to a chart colour with theme lightness/chroma (--proj-l in globals.css). */
-export function chartColor(rawHue: number): string {
-  return `oklch(var(--proj-l) var(--proj-c) ${CHART_HUES[rawHue % CHART_HUES.length]})`;
+export type ProjectColorName = (typeof PROJECT_PALETTE)[number]["name"];
+export const PROJECT_COLORS: ProjectColorName[] = PROJECT_PALETTE.map((c) => c.name);
+
+export function isProjectColor(v: unknown): v is ProjectColorName {
+  return typeof v === "string" && (PROJECT_COLORS as string[]).includes(v);
 }
 
+const hueOfColor = (name: ProjectColorName) => PROJECT_PALETTE.find((c) => c.name === name)!.hue;
+
+/** A palette colour by name, for swatches and legends. */
+export function paletteColor(name: ProjectColorName): string {
+  return `oklch(var(--proj-l) var(--proj-c) ${hueOfColor(name)})`;
+}
+
+/**
+ * The first palette colour none of `used` has; when all are taken, the least used one.
+ * `used` = the colours of the projects that must stay distinct (everything not archived).
+ */
+export function pickProjectColor(used: (string | null | undefined)[]): ProjectColorName {
+  const count = new Map<string, number>();
+  for (const u of used) if (u) count.set(u, (count.get(u) || 0) + 1);
+  let best: ProjectColorName = PROJECT_COLORS[0];
+  for (const c of PROJECT_COLORS) {
+    const n = count.get(c) || 0;
+    if (n === 0) return c;
+    if (n < (count.get(best) || 0)) best = c;
+  }
+  return best;
+}
+
+/** CSS custom property carrying a project's hue. Anything outside [a-z0-9-] is encoded, so any slug is a safe name. */
+export function projectVar(slug: string): string {
+  return "--pc-" + slug.replace(/[^a-z0-9-]/g, (ch) => `_${ch.codePointAt(0)!.toString(16)}_`);
+}
+
+/**
+ * The one way to colour a project. The hue comes from the stored colour, published by the root
+ * layout as a CSS variable per project (projectColorCss), so server and client components need
+ * only the slug. A project the layout does not know yet falls back to a hue hashed from its slug.
+ */
 export function projectColor(slug: string): string {
-  return chartColor(hueOf(slug));
+  const fallback = PROJECT_PALETTE[hueOf(slug) % PROJECT_PALETTE.length].hue;
+  return `oklch(var(--proj-l) var(--proj-c) var(${projectVar(slug)}, ${fallback}))`;
+}
+
+/** The stylesheet behind projectColor: one hue variable per project with a stored colour. */
+export function projectColorCss(projects: { slug: string; color: string | null }[]): string {
+  const vars = projects.filter((p) => isProjectColor(p.color)).map((p) => `${projectVar(p.slug)}:${hueOfColor(p.color as ProjectColorName)}`);
+  return `:root{${vars.join(";")}}`;
 }
 
 /** Avatar background for people: muted, white text stays ≥ 4.5:1. */

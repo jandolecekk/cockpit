@@ -5,15 +5,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { cockpitHome, getConfig, localDate } from "./config.ts";
 import { addWorkdays } from "./dates.ts";
+import { isProjectColor, pickProjectColor, type ProjectColorName } from "./ui-format.ts";
 
 export type TaskStatus = "todo" | "doing" | "waiting" | "done" | "dropped";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "waiting", "done", "dropped"];
 export const OPEN_STATUSES: TaskStatus[] = ["todo", "doing", "waiting"];
 
+export type ProjectStatus = "active" | "paused" | "done" | "personal";
+/** "done" is the archived state: the project leaves the lists of active work but keeps its history. */
+export const PROJECT_STATUSES: ProjectStatus[] = ["active", "paused", "done", "personal"];
+
 export type Project = {
   slug: string;
   name: string;
   status: string; // active | paused | done | personal
+  /** A name from PROJECT_PALETTE (lib/ui-format.ts); null only until the next open assigns one. */
+  color: string | null;
   summary: string | null;
   left_off: string | null;
   next_step: string | null;
@@ -84,7 +91,6 @@ export type GraphNode = {
   label: string;
   weight: number;
   href: string;
-  hue?: number;
 };
 export type GraphEdge = { source: string; target: string; weight: number };
 
@@ -115,7 +121,8 @@ CREATE TABLE IF NOT EXISTS projects (
   next_step TEXT,
   folder TEXT,
   updated_at TEXT NOT NULL,
-  last_activity TEXT
+  last_activity TEXT,
+  color TEXT
 );
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -226,6 +233,7 @@ export function getDb(): DatabaseSync {
     if (g.__cockpitSchema !== SCHEMA) {
       g.__cockpitDb.exec(SCHEMA);
       g.__cockpitSchema = SCHEMA;
+      migrate(g.__cockpitDb);
     }
     return g.__cockpitDb;
   }
@@ -271,6 +279,35 @@ function migrate(db: DatabaseSync) {
     });
     db.exec("PRAGMA user_version = 1");
   }
+  migrateProjectColors(db);
+}
+
+/**
+ * Project colours (0.4.0): add projects.color to databases created before it and give every
+ * project without a colour a distinct one. Checked on every open instead of by user_version, so
+ * a row written by a process still on older code gets its colour at the next open.
+ */
+function migrateProjectColors(db: DatabaseSync) {
+  const cols = db.prepare("PRAGMA table_info(projects)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "color")) db.exec("ALTER TABLE projects ADD COLUMN color TEXT");
+  if (!db.prepare("SELECT 1 FROM projects WHERE color IS NULL LIMIT 1").get()) return;
+  tx(db, () => {
+    // Stable order: live projects first, most recently active first, so they take the most distinct colours.
+    const rows = db
+      .prepare(
+        `SELECT slug, status, color FROM projects
+         ORDER BY CASE WHEN status = 'done' THEN 1 ELSE 0 END, COALESCE(last_activity, updated_at) DESC, slug`,
+      )
+      .all() as { slug: string; status: string; color: string | null }[];
+    const used = rows.filter((r) => r.color && r.status !== "done").map((r) => r.color);
+    const upd = db.prepare("UPDATE projects SET color = ? WHERE slug = ?");
+    for (const r of rows) {
+      if (r.color) continue;
+      const color = pickProjectColor(used);
+      upd.run(color, r.slug);
+      used.push(color);
+    }
+  });
 }
 
 /** Normalise any parseable date/time to UTC ISO; null when invalid. */
@@ -342,14 +379,17 @@ export function upsertProject(p: {
   next_step?: string;
   folder?: string;
   last_activity?: string;
+  /** A palette name. Omitted: a new project takes the first free colour, an existing one keeps its own. */
+  color?: string;
 }): Project {
   const db = getDb();
   p = { ...p, last_activity: toIso(p.last_activity) ?? undefined };
+  if (p.color !== undefined && !isProjectColor(p.color)) throw new Error(`Unknown project colour: ${p.color}`);
   const existing = getProject(p.slug);
   if (!existing) {
     db.prepare(
-      `INSERT INTO projects (slug, name, status, summary, left_off, next_step, folder, updated_at, last_activity)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO projects (slug, name, status, summary, left_off, next_step, folder, updated_at, last_activity, color)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       p.slug,
       p.name || p.slug,
@@ -360,12 +400,14 @@ export function upsertProject(p: {
       n(p.folder),
       now(),
       n(p.last_activity),
+      p.color ?? pickProjectColor(colorsInUse(db, p.slug)),
     );
   } else {
     db.prepare(
       `UPDATE projects SET
          name = COALESCE(?, name), status = COALESCE(?, status), summary = COALESCE(?, summary),
          left_off = COALESCE(?, left_off), next_step = COALESCE(?, next_step), folder = COALESCE(?, folder),
+         color = COALESCE(?, color),
          last_activity = CASE WHEN ? IS NOT NULL AND (last_activity IS NULL OR ? > last_activity) THEN ? ELSE last_activity END,
          updated_at = ?
        WHERE slug = ?`,
@@ -376,6 +418,7 @@ export function upsertProject(p: {
       n(p.left_off),
       n(p.next_step),
       n(p.folder),
+      n(p.color ?? colorOnReturn(db, existing, p.status)),
       n(p.last_activity),
       n(p.last_activity),
       n(p.last_activity),
@@ -384,6 +427,72 @@ export function upsertProject(p: {
     );
   }
   return getProject(p.slug)!;
+}
+
+/** Colours of the projects that must stay distinct: every project that is not archived, except `slug` itself. */
+function colorsInUse(db: DatabaseSync, slug: string): string[] {
+  const rows = db.prepare("SELECT color FROM projects WHERE status != 'done' AND slug != ? AND color IS NOT NULL").all(slug) as {
+    color: string;
+  }[];
+  return rows.map((r) => r.color);
+}
+
+/**
+ * An archived project gives its colour up. When it comes back and another project took the
+ * colour meanwhile, it gets the next free one; otherwise undefined (keep the colour).
+ */
+function colorOnReturn(db: DatabaseSync, existing: Project, status: string | undefined): ProjectColorName | undefined {
+  if (existing.status !== "done" || !status || status === "done") return undefined;
+  const used = colorsInUse(db, existing.slug);
+  return existing.color && !used.includes(existing.color) ? undefined : pickProjectColor(used);
+}
+
+/**
+ * Edit a project from the UI. Unlike upsertProject, a key that is present is written as given,
+ * so null clears summary, left_off and next_step. Throws on an invalid name, status or colour.
+ */
+export function updateProject(
+  slug: string,
+  patch: {
+    name?: string;
+    status?: ProjectStatus;
+    color?: ProjectColorName;
+    summary?: string | null;
+    left_off?: string | null;
+    next_step?: string | null;
+  },
+): Project | null {
+  const db = getDb();
+  const existing = getProject(slug);
+  if (!existing) return null;
+  const set: Record<string, string | null> = {};
+  if (patch.name !== undefined) {
+    const name = patch.name.trim();
+    if (!name) throw new Error("A project needs a name");
+    set.name = name;
+  }
+  if (patch.status !== undefined) {
+    if (!PROJECT_STATUSES.includes(patch.status)) throw new Error(`Unknown project status: ${patch.status}`);
+    set.status = patch.status;
+  }
+  if (patch.color !== undefined) {
+    if (!isProjectColor(patch.color)) throw new Error(`Unknown project colour: ${patch.color}`);
+    set.color = patch.color;
+  } else {
+    const color = colorOnReturn(db, existing, patch.status);
+    if (color) set.color = color;
+  }
+  for (const k of ["summary", "left_off", "next_step"] as const) {
+    if (patch[k] !== undefined) set[k] = patch[k]?.trim() || null;
+  }
+  const keys = Object.keys(set);
+  if (!keys.length) return existing;
+  db.prepare(`UPDATE projects SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated_at = ? WHERE slug = ?`).run(
+    ...keys.map((k) => set[k]),
+    now(),
+    slug,
+  );
+  return getProject(slug);
 }
 
 function ensureProject(slug: string | null | undefined) {
@@ -927,9 +1036,7 @@ export function getGraph(opts: { sinceDays?: number } = {}): { nodes: GraphNode[
       const slug = key.slice(2);
       const p = projects.get(slug);
       if (p?.status === "personal") continue;
-      let h = 0;
-      for (const ch of slug) h = (h * 31 + ch.charCodeAt(0)) % 360;
-      nodes.push({ id: key, kind: "project", label: p?.name || slug, weight, href: `/projects/${slug}`, hue: h });
+      nodes.push({ id: key, kind: "project", label: p?.name || slug, weight, href: `/projects/${slug}` });
     } else {
       const e = entities.get(Number(key.slice(2)));
       if (e) nodes.push({ id: key, kind: e.kind, label: e.name, weight, href: `/people/${e.id}` });

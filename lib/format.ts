@@ -65,13 +65,6 @@ export function greeting(): string {
 
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Stable hue per project slug. */
-export function projectHue(slug: string): number {
-  let h = 0;
-  for (const c of slug) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return h;
-}
-
 /** Whole days from an ISO timestamp to now. */
 export function daysSince(iso: string | null): number {
   if (!iso) return 0;
