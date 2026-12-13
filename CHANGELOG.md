@@ -9,6 +9,9 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 - "Create a task ..." in a Claude Code session: Claude fills in what the conversation makes clear, says what it filled, and asks one short question only when the due date or the project is unclear (today / tomorrow / by Friday / no date; an active project / none). `/sync`, `/backfill` and scheduled runs never ask and leave unproven fields blank.
 - The MCP server tells Claude how to use the cockpit (MCP `instructions`: read before writing, no duplicates, close only with evidence, never delete) and marks every tool with a title and MCP annotations (read-only, destructive, idempotent), so clients that honour them can ask for fewer permissions. The server reports the cockpit's version.
 
+**Security**
+- The app answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]` on its own port, and accepts changes from a browser page only when they come from the app itself. A web page can no longer read or change your cockpit through DNS rebinding. Other names can be allowed with `allowedHosts` in the config file.
+
 ## 0.3.0 — 2026-12-07
 
 **New**
