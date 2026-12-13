@@ -1304,7 +1304,7 @@ export function contextCursor(item: Pick<ContextItem, "ts" | "id">): string {
 }
 
 function parseContextCursor(cursor: string | undefined): { ts: string; id: number } | null {
-  const m = /^(.{1,40})\|(\d{1,15})$/.exec(cursor ?? "");
+  const m = /^(.{1,200})\|(\d{1,15})$/.exec(cursor ?? "");
   return m ? { ts: m[1], id: Number(m[2]) } : null;
 }
 

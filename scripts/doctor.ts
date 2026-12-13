@@ -50,8 +50,12 @@ if (cfg.agent !== undefined) {
   const notifications: unknown = cfg.notifications;
   const at: unknown = notifications && typeof notifications === "object" ? (notifications as Record<string, unknown>).closeDayAt : undefined;
   const atProblem = timeSettingProblem(at);
-  if (atProblem) fail(`config: "notifications.closeDayAt" ${atProblem}, so the evening nudge never comes`, 'use e.g. "closeDayAt": "17:30", or null to turn it off');
-  else if (typeof at === "string" && inQuiet(at, notifyConfig().quietHours)) {
+  const on = notifyConfig().enabled;
+  const quiet: unknown = notifyConfig().quietHours;
+  const quietOk = Array.isArray(quiet) && quiet.length === 2 && quiet.every((q) => typeof q === "string" && !timeSettingProblem(q));
+  // A wrong time is a failure only while notifications are on; with them off nothing is missed yet.
+  if (atProblem) (on ? fail : note)(`config: "notifications.closeDayAt" ${atProblem}, so the evening nudge never comes`, 'use e.g. "closeDayAt": "17:30", or null to turn it off');
+  else if (on && typeof at === "string" && quietOk && inQuiet(at, quiet as [string, string])) {
     note(`config: "notifications.closeDayAt" (${at}) falls inside the quiet hours, so the nudge is held until they end`, "move it before the quiet hours");
   }
 }
