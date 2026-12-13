@@ -8,6 +8,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   Bot,
+  CalendarDays,
   CheckCircle2,
   CircleDot,
   ExternalLink,
@@ -29,7 +30,8 @@ import {
 import { loadTaskDetail, saveTask } from "@/app/actions";
 import { useI18n } from "./I18n";
 import { useOpenTask } from "./TaskOpen";
-import { dueInfo, projectColor, relativeTime } from "@/lib/ui-format";
+import { addDays, fmtDate, fridayAhead, mondayOf } from "@/lib/dates";
+import { dueInfo, projectColor, relativeTime, shortDate } from "@/lib/ui-format";
 import type { Key } from "@/lib/i18n";
 
 /** Section heading inside the drawer. */
@@ -56,12 +58,147 @@ const STATUSES: { value: Task["status"]; label: Key; icon: LucideIcon; tone: str
 ];
 
 /** One row of the grouped form: label on the left, control on the right, an inset separator below. */
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, tall, children }: { label: string; tall?: boolean; children: React.ReactNode }) {
   return (
     <div className="pl-3">
-      <div className="flex min-h-10 items-center gap-2 border-b border-line pr-1.5 [div:last-child>&]:border-transparent">
-        <dt className="w-24 shrink-0 text-[13px] text-ink-3">{label}</dt>
+      <div
+        className={clsx(
+          "flex min-h-10 gap-2 border-b border-line pr-1.5 [div:last-child>&]:border-transparent",
+          tall ? "items-start" : "items-center",
+        )}
+      >
+        <dt className={clsx("w-24 shrink-0 text-[13px] text-ink-3", tall && "pt-[11px]")}>{label}</dt>
         <dd className="flex min-w-0 flex-1 items-center">{children}</dd>
+      </div>
+    </div>
+  );
+}
+
+const quickBtn =
+  "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap shadow-btn ring-1 ring-inset transition-colors pointer-coarse:h-9 pointer-coarse:px-3";
+
+/**
+ * Due date in the app's own format (not the browser's "dd.mm.yyyy"), with the same shortcuts as
+ * Today: Today / Tomorrow / Friday / clear. The date itself opens the native picker.
+ */
+function DueField({ due, onChange }: { due: string | null; onChange: (due: string) => void }) {
+  const { t, locale, today } = useI18n();
+  const picker = useRef<HTMLInputElement>(null);
+  const info = dueInfo(due, today, locale, { overdue: t("overdue"), today: t("dueTodayShort"), tomorrow: t("tomorrow") });
+  // This week's Friday; from Friday on, the next one.
+  const friday = fridayAhead(today) ?? addDays(mondayOf(today), 11);
+  const weekday = (d: string) => fmtDate(d, locale, { weekday: "long" });
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+  const quick: [string, string][] = [
+    [today, t("planToday")],
+    [addDays(today, 1), t("snooze")],
+    [friday, cap(weekday(friday))],
+  ];
+  const date = due ? shortDate(due, locale) : null;
+  // Next to the date: "today", "tomorrow", "3 days overdue", or the weekday for any other day.
+  const hint = due && info ? (info.text === date ? weekday(due) : info.text) : null;
+  const openPicker = () => {
+    const el = picker.current;
+    if (!el) return;
+    try {
+      el.showPicker();
+    } catch {
+      el.focus();
+      el.click();
+    }
+  };
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5 py-1.5">
+      <div className="flex min-w-0 items-center gap-1">
+        <span className="relative min-w-0">
+          <button
+            type="button"
+            onClick={openPicker}
+            title={t("pickDue")}
+            aria-label={`${t("due")}: ${date ? `${date}${hint ? `, ${hint}` : ""}` : t("noDue")}. ${t("pickDue")}`}
+            className={clsx(input, "inline-flex w-auto max-w-full items-center gap-1.5 whitespace-nowrap")}
+          >
+            <CalendarDays className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+            {date ? <span className="tabular-nums">{date}</span> : <span className="text-ink-3">{t("noDue")}</span>}
+            {hint && (
+              <span
+                className={clsx(
+                  "truncate text-[12px]",
+                  info!.tone === "danger" ? "font-medium text-danger" : info!.tone === "warn" ? "font-medium text-warn" : "text-ink-3",
+                )}
+              >
+                {hint}
+              </span>
+            )}
+          </button>
+          {/* The native picker, without its locale-formatted field. */}
+          <input
+            ref={picker}
+            type="date"
+            tabIndex={-1}
+            aria-hidden
+            value={due || ""}
+            onChange={(e) => onChange(e.target.value)}
+            className="pointer-events-none absolute bottom-0 left-0 size-px opacity-0"
+          />
+        </span>
+        {due && (
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            title={t("clearDue")}
+            aria-label={t("clearDue")}
+            className="ml-auto grid size-6 shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:bg-ink/[0.08] hover:text-ink pointer-coarse:size-9"
+          >
+            <X className="size-3.5" aria-hidden />
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 pl-2">
+        {quick.map(([d, label]) => (
+          <button
+            key={d}
+            type="button"
+            onClick={() => onChange(d)}
+            aria-pressed={due === d}
+            title={cap(fmtDate(d, locale, { weekday: "long", day: "numeric", month: "long" }))}
+            className={clsx(
+              quickBtn,
+              due === d
+                ? "bg-accent-soft text-accent ring-accent/30"
+                : "bg-panel text-ink-2 ring-line-strong/60 hover:bg-panel-3 hover:text-ink",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Placeholder shown the moment the drawer opens, in the shape of the content that follows. */
+function Skeleton({ label }: { label: string }) {
+  const bar = "rounded-md bg-ink/[0.07]";
+  return (
+    <div role="status" aria-busy="true" className="flex flex-1 animate-pulse flex-col gap-6 px-3 py-4">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden className={clsx(bar, "mx-2 h-[26px] w-3/4")} />
+      <div aria-hidden className="rounded-lg bg-ink/[0.04]">
+        {[28, 40, 36, 24].map((w, i) => (
+          <div key={i} className="flex h-10 items-center gap-2 pl-3">
+            <span className={clsx(bar, "h-3 w-16")} />
+            <span className={clsx(bar, "ml-8 h-3")} style={{ width: `${w}%` }} />
+          </div>
+        ))}
+      </div>
+      <div aria-hidden className="flex flex-col gap-2 px-1">
+        <span className={clsx(bar, "h-4 w-20")} />
+        <span className="h-20 rounded-lg bg-ink/[0.04]" />
+      </div>
+      <div aria-hidden className="flex flex-col gap-2 px-1">
+        <span className={clsx(bar, "h-4 w-32")} />
+        <span className="h-16 rounded-lg bg-ink/[0.04]" />
       </div>
     </div>
   );
@@ -126,7 +263,7 @@ export function TaskDrawer() {
   const params = useSearchParams();
   const id = Number(params.get("task")) || null;
   const open = useOpenTask();
-  const { t, locale, today } = useI18n();
+  const { t, locale } = useI18n();
   const [data, setData] = useState<Detail | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "missing">("idle");
   const [shown, setShown] = useState(false);
@@ -152,21 +289,23 @@ export function TaskDrawer() {
     }
     let live = true;
     setState("loading");
+    // Slide in at once with a skeleton; the content replaces it when it arrives.
+    const frame = requestAnimationFrame(() => setShown(true));
     loadTaskDetail(id).then((d) => {
       if (!live) return;
       setData(d);
       setState(d ? "idle" : "missing");
-      requestAnimationFrame(() => setShown(true));
     });
     return () => {
       live = false;
+      cancelAnimationFrame(frame);
     };
   }, [id]);
 
   useEffect(() => {
     if (!id) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !(e.target as HTMLElement).closest("textarea, input, select")) open(null);
+      if (e.key === "Escape" && !(e.target instanceof Element && e.target.closest("textarea, input, select"))) open(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -183,7 +322,6 @@ export function TaskDrawer() {
       if (updated) setData((d) => (d && d.task.id === updated.id ? { ...d, task: updated } : d));
     });
   };
-  const due = task ? dueInfo(task.due, today, locale, { overdue: t("overdue"), today: t("dueTodayShort"), tomorrow: t("tomorrow") }) : null;
   const isUrl = (s: string | null) => !!s && /^https?:\/\//.test(s);
 
   return (
@@ -223,6 +361,7 @@ export function TaskDrawer() {
         )}
       >
         <header className="flex items-center gap-2 border-b border-line px-3 py-2.5">
+          {!task && state === "loading" && <div aria-hidden className="h-7 w-56 max-w-full animate-pulse rounded-md bg-ink/[0.06]" />}
           {task && (
             // Status as a macOS segmented control.
             <div className="flex min-w-0 flex-1 rounded-md bg-ink/[0.06] p-0.5 sm:flex-none">
@@ -257,7 +396,11 @@ export function TaskDrawer() {
         </header>
 
         {!task ? (
-          <p className="p-6 text-[13px] text-ink-3">{state === "missing" ? t("taskNotFound") : t("loading")}</p>
+          state === "missing" ? (
+            <p className="p-6 text-[13px] text-ink-3">{t("taskNotFound")}</p>
+          ) : (
+            <Skeleton label={t("loading")} />
+          )
         ) : (
           <div className="flex-1 overflow-y-auto">
             <div className="flex flex-col gap-6 px-3 py-4">
@@ -285,25 +428,8 @@ export function TaskDrawer() {
                     ))}
                   </select>
                 </Field>
-                <Field label={t("due")}>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <input
-                      type="date"
-                      value={task.due || ""}
-                      onChange={(e) => save({ due: e.target.value })}
-                      className={clsx(input, "w-auto")}
-                    />
-                    {due && (
-                      <span
-                        className={clsx(
-                          "text-[12px] whitespace-nowrap",
-                          due.tone === "danger" ? "text-danger" : due.tone === "warn" ? "text-warn" : "text-ink-3",
-                        )}
-                      >
-                        {due.text}
-                      </span>
-                    )}
-                  </div>
+                <Field label={t("due")} tall>
+                  <DueField due={task.due} onChange={(due) => save({ due })} />
                 </Field>
                 <Field label={t("priority")}>
                   <div className="ml-2 flex rounded-md bg-ink/[0.06] p-0.5">

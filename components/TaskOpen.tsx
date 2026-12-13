@@ -1,11 +1,14 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
-/** Opens the task drawer by setting ?task=<id> on the current page. */
+/**
+ * Opens the task drawer by setting ?task=<id> on the current page. It changes the URL in place
+ * (history.pushState, which Next.js keeps in step with useSearchParams), so the drawer opens at
+ * once instead of after a round trip to the server for a page that does not change.
+ */
 export function useOpenTask() {
-  const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
   return useCallback(
@@ -14,9 +17,9 @@ export function useOpenTask() {
       if (id === null) sp.delete("task");
       else sp.set("task", String(id));
       const qs = sp.toString();
-      router.push(qs ? `${path}?${qs}` : path, { scroll: false });
+      window.history.pushState(null, "", qs ? `${path}?${qs}` : path);
     },
-    [router, path, params],
+    [path, params],
   );
 }
 
