@@ -32,8 +32,9 @@ export function EntityChip({ id, kind, name }: { id: number; kind: string; name:
     <Link
       href={`/people/${id}`}
       className={clsx(
-        "inline-flex h-6 items-center gap-1 rounded-full bg-panel-2 pr-2.5 text-[12px] font-medium text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink",
-        kind === "topic" ? "pl-2" : "pl-0.5",
+        // 36px tall on touch; the left padding keeps the monogram concentric with the taller capsule.
+        "inline-flex h-6 items-center gap-1 rounded-full bg-panel-2 pr-2.5 text-[12px] font-medium text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:h-9 pointer-coarse:gap-1.5 pointer-coarse:pr-3.5 pointer-coarse:text-[13px]",
+        kind === "topic" ? "pl-2 pointer-coarse:pl-3" : "pl-0.5 pointer-coarse:pl-2",
       )}
     >
       {kind === "topic" ? (
