@@ -110,7 +110,7 @@ if (git("rev-parse", "--git-dir").status === 0) {
   const hooksPath = git("config", "--get", "core.hooksPath").stdout.trim();
   const hooks = ["pre-commit", "commit-msg", "pre-push"].map((h) => path.join(REPO, "scripts", "git-hooks", h));
   // Relative to the working tree, or absolute (then it may be the main checkout's, shared by its worktrees).
-  const { guardSource, inspectDatabase } = await import("./guard-source.ts");
+  const { guardSource, inspectDatabase, requiresDatabase } = await import("./guard-source.ts");
   const src = guardSource(REPO);
   const hooksDir = hooksPath ? path.resolve(REPO, expandHome(hooksPath)) : "";
   const ours = [REPO, src.main].map((d) => path.join(d, "scripts", "git-hooks"));
@@ -127,7 +127,8 @@ if (git("rev-parse", "--git-dir").status === 0) {
     const where = { env: "COCKPIT_DB", main: "the main checkout, this is a git worktree", here: "this folder" };
     const dbs = src.dbs.map((d) => ({ ...d, state: inspectDatabase(d.file) }));
     for (const d of dbs) {
-      if (d.state === "ok") pass(`git guard reads names and projects from ${tilde(d.file)} (${where[d.from]})`);
+      if (d.state === "ok" && !d.trusted) note(`${tilde(d.file)} is this worktree's own database: the guard reads its names, but it does not count as your cockpit database`, "your names are in the main checkout's database");
+      else if (d.state === "ok") pass(`git guard reads names and projects from ${tilde(d.file)} (${where[d.from]})`);
       else if (d.state === "no-tables") note(`${tilde(d.file)} (${where[d.from]}) has no cockpit tables, so the guard reads no names from it`, "open the app or run npm run setup there, or delete the file");
       else fail(`${tilde(d.file)} (${where[d.from]}) is not a readable database: the guard blocks every commit and push`, "restore it from data/backups, or remove the file");
     }
@@ -140,8 +141,9 @@ if (git("rev-parse", "--git-dir").status === 0) {
         fail(`${tilde(c.file)} cannot be read as JSON: its exclude and guard.block are NOT checked on commit and push`, "fix the file");
       }
     }
-    const required = git("config", "--type=bool", "--get", "cockpit.requireDatabase").stdout.trim() === "true";
-    if (!dbs.some((d) => d.state === "ok"))
+    for (const f of src.tracked) fail(`${tilde(f)} is tracked by git, so the guard does not read it`, "git rm --cached it and keep your own copy git-ignored");
+    const required = requiresDatabase(REPO);
+    if (!dbs.some((d) => d.state === "ok" && d.trusted))
       fail(
         `git guard finds no usable cockpit database from here: names and projects are NOT checked${required ? ", so commits and pushes are refused (cockpit.requireDatabase)" : " on commit and push"}`,
         "npm run setup (or point COCKPIT_DB at your database)",

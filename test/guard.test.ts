@@ -37,35 +37,46 @@ function check(text: string) {
   return { blocked: r.status !== 0, out: r.stdout + r.stderr };
 }
 
+/** Blocked by the guard for this reason: a non-zero exit alone could also be a crash. */
+function assertBlocked(r: { blocked: boolean; out: string }, rule: RegExp, label = "") {
+  assert.equal(r.blocked, true, label + r.out);
+  assert.match(r.out, /✗ cockpit guard blocked this/, label);
+  assert.match(r.out, rule, label);
+}
+const PERSON = /person in your cockpit: /;
+const PROJECT = /project in your cockpit: /;
+const EXCLUDED = /excluded folder \(config\): /;
+const BLOCKED_TERM = /guard\.block \(config\): /;
+
 test("clean text passes", () => {
   assert.equal(check("Fix the heatmap tooltip on narrow screens").blocked, false);
 });
 
 test("full names and project names from the local cockpit are blocked", () => {
-  assert.equal(check("Ask Zora Quillfeather about it").blocked, true);
-  assert.equal(check("Notes from moonbase-pricing").blocked, true);
+  assertBlocked(check("Ask Zora Quillfeather about it"), PERSON);
+  assertBlocked(check("Notes from moonbase-pricing"), PROJECT);
   assert.equal(check("Ask Zora about it").blocked, false); // a first name alone is too common to block
 });
 
 test("excluded folders are blocked", () => {
-  assert.equal(check("Copied from skunkworks").blocked, true);
+  assertBlocked(check("Copied from skunkworks"), EXCLUDED);
 });
 
 test("home paths are blocked", () => {
-  assert.equal(check("see " + "/Us" + "ers/zora/notes.txt").blocked, true);
-  assert.equal(check("see " + "/ho" + "me/zora/notes.txt").blocked, true);
+  assertBlocked(check("see " + "/Us" + "ers/zora/notes.txt"), /home path: /);
+  assertBlocked(check("see " + "/ho" + "me/zora/notes.txt"), /home path: /);
 });
 
 test("e-mail addresses are blocked, noreply and example ones pass", () => {
-  assert.equal(check("mail " + "zora" + "@" + "moonbase.io").blocked, true);
+  assertBlocked(check("mail " + "zora" + "@" + "moonbase.io"), /e-mail address: /);
   assert.equal(check("123+zora@users.noreply.github.com").blocked, false);
   assert.equal(check("someone@example.com").blocked, false);
 });
 
 test("secrets are blocked", () => {
-  assert.equal(check("key " + "sk-" + "ant-" + "api03-" + "a".repeat(40)).blocked, true);
-  assert.equal(check("token " + "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8").blocked, true);
-  assert.equal(check("-----BEGIN " + "OPENSSH PRIVATE KEY-----").blocked, true);
+  assertBlocked(check("key " + "sk-" + "ant-" + "api03-" + "a".repeat(40)), /secret \(Anthropic key\)/);
+  assertBlocked(check("token " + "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"), /secret \(GitHub token\)/);
+  assertBlocked(check("-----BEGIN " + "OPENSSH PRIVATE KEY-----"), /secret \(private key\)/);
 });
 
 function checkDiff(diff: string) {
@@ -83,13 +94,14 @@ const added = (file: string, body = "") =>
 
 test("a database backup is blocked even as a binary file with no text lines", () => {
   const r = checkDiff(added("data/backups/cockpit-2026-12-07.db"));
+  assert.match(r.out, /✗ cockpit guard blocked this/);
   assert.equal(r.blocked, true);
   assert.match(r.out, /private file/);
 });
 
 test("config, private notes, logs and database files are blocked wherever they are", () => {
   for (const f of ["cockpit.config.json", "CLAUDE.local.md", "private/notes.md", "logs/sync_1.log", "tmp/copy.sqlite", "x/cockpit.db-wal"]) {
-    assert.equal(checkDiff(added(f, "hello")).blocked, true, f);
+    assertBlocked(checkDiff(added(f, "hello")), /private file/, f);
   }
 });
 
@@ -245,8 +257,8 @@ test("a commit from a git worktree is checked against the main checkout's databa
   try {
     w.addData();
     assert.equal(fs.existsSync(path.join(w.tree, "data")), false);
-    assert.equal(w.guard(w.tree, ["check-text"], "Ask Zora Quillfeather about it").blocked, true);
-    assert.equal(w.guard(w.tree, ["check-text"], "Copied from skunkworks").blocked, true); // exclude, from the config
+    assertBlocked(w.guard(w.tree, ["check-text"], "Ask Zora Quillfeather about it"), PERSON);
+    assertBlocked(w.guard(w.tree, ["check-text"], "Copied from skunkworks"), EXCLUDED); // exclude, from the config
     // The repo's own project is skipped although the worktree folder has another name.
     assert.equal(w.guard(w.tree, ["check-text"], "orbit-deck now starts faster").blocked, false);
     assert.equal(w.guard(w.main, ["check-text"], "orbit-deck now starts faster").blocked, false);
@@ -255,9 +267,9 @@ test("a commit from a git worktree is checked against the main checkout's databa
     fs.mkdirSync(path.join(w.tree, "data"));
     new DatabaseSync(path.join(w.tree, "data", "cockpit.db")).close();
     fs.writeFileSync(path.join(w.tree, "cockpit.config.json"), JSON.stringify({ guard: { block: ["tidewater"] } }));
-    assert.equal(w.guard(w.tree, ["check-text"], "Ask Zora Quillfeather about it").blocked, true);
-    assert.equal(w.guard(w.tree, ["check-text"], "Copied from skunkworks").blocked, true);
-    assert.equal(w.guard(w.tree, ["check-text"], "Copied from tidewater").blocked, true);
+    assertBlocked(w.guard(w.tree, ["check-text"], "Ask Zora Quillfeather about it"), PERSON);
+    assertBlocked(w.guard(w.tree, ["check-text"], "Copied from skunkworks"), EXCLUDED);
+    assertBlocked(w.guard(w.tree, ["check-text"], "Copied from tidewater"), BLOCKED_TERM);
 
     w.stage("notes.md", "Notes from moonbase-pricing");
     const r = w.guard(w.tree, ["pre-commit"]);
@@ -297,7 +309,7 @@ test("a renamed project's former names stay blocked", () => {
   assert.equal(cockpit.updateProject("atlas", { name: "Copper Lantern" })!.name, "Copper Lantern");
   cockpit.updateProject("atlas", { name: "Amber Quay" });
   assert.deepEqual(cockpit.formerProjectNames(cockpit.getProject("atlas")!), ["Velvet Harbor", "Copper Lantern"]);
-  for (const name of ["Velvet Harbor", "Copper Lantern", "Amber Quay"]) assert.equal(check(`Slides for ${name}`).blocked, true, name);
+  for (const name of ["Velvet Harbor", "Copper Lantern", "Amber Quay"]) assertBlocked(check(`Slides for ${name}`), /project (name )?in your cockpit: /, name);
   assert.match(check("Slides for Velvet Harbor").out, /former project name/);
 
   // Taking an old name back removes it from the former names; nothing is listed twice.
@@ -319,7 +331,7 @@ test("the guard still reads a database from before former names", () => {
     encoding: "utf8",
   });
   fs.rmSync(dir, { recursive: true, force: true });
-  assert.equal(r.status !== 0, true, r.stdout + r.stderr);
+  assertBlocked({ blocked: r.status !== 0, out: r.stdout + r.stderr }, PROJECT);
 });
 
 test("only a rename by a person is recorded as a former name, not what /sync writes", () => {
@@ -386,7 +398,7 @@ test("COCKPIT_DB and COCKPIT_CONFIG add sources, they never hide the main checko
     fs.writeFileSync(other, JSON.stringify({ guard: { block: ["tidewater"] } }));
     fs.writeFileSync(path.join(w.tree, "cockpit.config.json"), JSON.stringify({ exclude: ["driftwood"] }));
     for (const term of ["skunkworks", "tidewater", "driftwood"]) {
-      assert.equal(w.guard(w.tree, ["check-text"], `Copied from ${term}`, { COCKPIT_CONFIG: other }).blocked, true, term);
+      assertBlocked(w.guard(w.tree, ["check-text"], `Copied from ${term}`, { COCKPIT_CONFIG: other }), term === "tidewater" ? BLOCKED_TERM : EXCLUDED, term);
     }
     // A database elsewhere adds its names too.
     const extra = path.join(w.root, "extra.db");
@@ -394,8 +406,8 @@ test("COCKPIT_DB and COCKPIT_CONFIG add sources, they never hide the main checko
     raw.exec("CREATE TABLE projects (slug TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT); CREATE TABLE entities (kind TEXT, name TEXT, slug TEXT, aliases TEXT)");
     raw.prepare("INSERT INTO projects (slug, name) VALUES (?, ?)").run("pebble", "Granite Ledger");
     raw.close();
-    assert.equal(w.guard(w.tree, ["check-text"], "Notes for Granite Ledger", { COCKPIT_DB: extra }).blocked, true);
-    assert.equal(w.guard(w.tree, ["check-text"], "Ask Zora Quillfeather about it", { COCKPIT_DB: extra }).blocked, true);
+    assertBlocked(w.guard(w.tree, ["check-text"], "Notes for Granite Ledger", { COCKPIT_DB: extra }), PROJECT);
+    assertBlocked(w.guard(w.tree, ["check-text"], "Ask Zora Quillfeather about it", { COCKPIT_DB: extra }), PERSON);
   } finally {
     w.done();
   }
@@ -420,8 +432,8 @@ test("cockpit.requireDatabase refuses a commit or push that cannot check names",
     }
     // A file without tables is no database either; CI=true in the environment does not switch the flag off.
     w.addDb(w.main, "none");
-    assert.equal(w.guard(w.tree, ["pre-commit"]).blocked, true);
-    assert.equal(w.guard(w.tree, ["pre-commit"], "", { CI: "true" }).blocked, true);
+    assertBlocked(w.guard(w.tree, ["pre-commit"]), refused);
+    assertBlocked(w.guard(w.tree, ["pre-commit"], "", { CI: "true" }), refused);
     // Other modes are not gates.
     assert.equal(w.guard(w.tree, ["check-text"], "A clean line").blocked, false);
 
@@ -450,7 +462,7 @@ test("a worktree folder named after a private project does not unblock that proj
     const r = w.guard(w.tree, ["pre-commit"]);
     assert.equal(r.blocked, true, r.out);
     assert.match(r.out, /project in your cockpit/);
-    assert.equal(w.guard(w.tree, ["check-text"], "Slides for Moonbase pricing").blocked, true);
+    assertBlocked(w.guard(w.tree, ["check-text"], "Slides for Moonbase pricing"), PROJECT);
     // The main checkout's own project is still skipped from there.
     assert.equal(w.guard(w.tree, ["check-text"], "orbit-deck now starts faster").blocked, false);
   } finally {
@@ -478,19 +490,158 @@ test("a database that cannot be read blocks, with the guard's own message", () =
   }
 });
 
-test("a config file that cannot be parsed is reported loudly", () => {
+test("a config file that cannot be parsed refuses a commit or push, and a scan says so loudly", () => {
   const w = cloneWithWorktree();
   try {
     w.addData();
     w.stage("notes.md", "A clean line");
-    fs.writeFileSync(path.join(w.main, "cockpit.config.json"), '{ "exclude": ["skunkworks"], }');
-    for (const mode of [["pre-commit"], ["check-text"]]) {
+    const broken = path.join(w.main, "cockpit.config.json");
+    fs.writeFileSync(broken, '{ "exclude": ["skunkworks"], }');
+    const named = /cockpit\.config\.json cannot be read as JSON/;
+    for (const dir of [w.tree, w.main]) {
+      for (const mode of [["pre-commit"], ["pre-push", "origin"]]) {
+        const r = w.guard(dir, mode);
+        assertBlocked(r, named, mode[0]);
+        assert.ok(r.out.includes(broken), r.out); // the file is named
+        assert.match(r.out, /"exclude" folders and "guard\.block" terms were NOT checked/);
+      }
+    }
+    // A broken config of the worktree's own, or one COCKPIT_CONFIG names, counts the same.
+    fs.copyFileSync(cfg, broken);
+    fs.writeFileSync(path.join(w.tree, "cockpit.config.json"), "{");
+    assertBlocked(w.guard(w.tree, ["pre-commit"]), named);
+    fs.rmSync(path.join(w.tree, "cockpit.config.json"));
+    fs.writeFileSync(path.join(w.root, "other.json"), "nope");
+    assertBlocked(w.guard(w.tree, ["pre-commit"], "", { COCKPIT_CONFIG: path.join(w.root, "other.json") }), /other\.json cannot be read as JSON/);
+    assert.equal(w.guard(w.tree, ["pre-commit"]).blocked, false);
+
+    // Not a gate: a scan and a text check keep the loud warning and go on.
+    fs.writeFileSync(broken, '{ "exclude": ["skunkworks"], }');
+    for (const mode of [["scan"], ["check-text"]]) {
       const r = w.guard(w.tree, mode, "A clean line");
+      assert.equal(r.blocked, false, mode[0] + r.out);
       assert.match(r.out, /⚠ cockpit guard: .*cockpit\.config\.json cannot be read as JSON/, mode[0]);
-      assert.match(r.out, /"exclude" folders and "guard\.block" terms were NOT checked/);
     }
     // The database is still read.
-    assert.equal(w.guard(w.tree, ["check-text"], "Ask Zora Quillfeather about it").blocked, true);
+    assertBlocked(w.guard(w.tree, ["check-text"], "Ask Zora Quillfeather about it"), PERSON);
+  } finally {
+    w.done();
+  }
+});
+
+test("a linked worktree's own database cannot vouch that names were checked", () => {
+  const w = cloneWithWorktree();
+  try {
+    w.stage("notes.md", "A clean line");
+    w.addDb(w.tree, "schema"); // the tables, no rows, and nothing in the main checkout
+    const warned = /⚠ cockpit guard: names and projects were NOT checked in this (commit|push)/;
+    for (const mode of [["pre-commit"], ["pre-push", "origin"]]) {
+      const r = w.guard(w.tree, mode);
+      assert.equal(r.blocked, false, r.out);
+      assert.match(r.out, warned);
+      assert.match(r.out, /this worktree's own database/);
+    }
+    // Naming that same file in COCKPIT_DB gives it no more trust.
+    assert.match(w.guard(w.tree, ["pre-commit"], "", { COCKPIT_DB: "data/cockpit.db" }).out, warned);
+
+    w.git(w.main, "config", "cockpit.requireDatabase", "true");
+    const refused = /names and projects could NOT be checked/;
+    for (const mode of [["pre-commit"], ["pre-push", "origin"]]) assertBlocked(w.guard(w.tree, mode), refused, mode[0]);
+    assertBlocked(w.guard(w.tree, ["pre-commit"], "", { COCKPIT_DB: "data/cockpit.db" }), refused);
+
+    // Its names are still read and blocked.
+    const raw = new DatabaseSync(path.join(w.tree, "data", "cockpit.db"));
+    raw.prepare("INSERT INTO projects (slug, name) VALUES (?, ?)").run("pebble", "Granite Ledger");
+    raw.close();
+    assertBlocked(w.guard(w.tree, ["check-text"], "Notes for Granite Ledger"), PROJECT);
+
+    // A database in the main checkout, or another one named by COCKPIT_DB, does vouch.
+    w.addDb(w.root, "schema");
+    const env = w.guard(w.tree, ["pre-commit"], "", { COCKPIT_DB: path.join(w.root, "data", "cockpit.db") });
+    assert.equal(env.blocked, false, env.out);
+    w.addDb(w.main, "schema");
+    const main = w.guard(w.tree, ["pre-commit"]);
+    assert.equal(main.blocked, false, main.out);
+    assert.doesNotMatch(main.out, /NOT/);
+    // In the main checkout itself, its own database is the real one.
+    assert.equal(w.guard(w.main, ["pre-commit"]).blocked, false);
+  } finally {
+    w.done();
+  }
+});
+
+test("a database or config that git tracks is never read as a guard source", () => {
+  const w = cloneWithWorktree();
+  try {
+    w.git(w.main, "config", "cockpit.requireDatabase", "true");
+    // A branch carries its own config (letting a name through) and a schema-only database.
+    w.addDb(w.tree, "schema");
+    w.addDb(w.main, "schema");
+    for (const dir of [w.tree, w.main]) {
+      fs.writeFileSync(path.join(dir, "cockpit.config.json"), JSON.stringify({ guard: { allow: ["Zora Quillfeather"], block: ["tidewater"] } }));
+      w.git(dir, "add", "-f", "cockpit.config.json", "data/cockpit.db");
+    }
+    const tracked = /is tracked by git, so it was NOT read/;
+    for (const dir of [w.tree, w.main]) {
+      const r = w.guard(dir, ["pre-commit"]);
+      // The tracked database does not count, so nothing vouches; staging such files is blocked as well.
+      assertBlocked(r, /names and projects could NOT be checked/);
+      assert.match(r.out, tracked);
+      assert.match(r.out, /private file/);
+    }
+    // Committed, they are still not read, also not through COCKPIT_DB / COCKPIT_CONFIG.
+    w.git(w.main, "commit", "-q", "--no-verify", "-m", "carry private files");
+    const env = { COCKPIT_DB: path.join(w.main, "data", "cockpit.db"), COCKPIT_CONFIG: path.join(w.main, "cockpit.config.json") };
+    const r = w.guard(w.main, ["pre-commit"], "", env);
+    assertBlocked(r, /names and projects could NOT be checked/);
+    assert.equal(w.guard(w.main, ["check-text"], "Copied from tidewater", env).blocked, false);
+    assert.match(w.guard(w.main, ["scan", "lib/config.ts"], "", env).out, tracked);
+
+    // Untracked again, and git-ignored as they should be, they are read.
+    w.git(w.main, "rm", "-q", "--cached", "cockpit.config.json", "data/cockpit.db");
+    w.addData();
+    fs.writeFileSync(path.join(w.main, "cockpit.config.json"), JSON.stringify({ guard: { block: ["tidewater"] } }));
+    assertBlocked(w.guard(w.main, ["check-text"], "Copied from tidewater"), BLOCKED_TERM);
+    assertBlocked(w.guard(w.main, ["check-text"], "Ask Zora Quillfeather about it"), PERSON);
+  } finally {
+    w.done();
+  }
+});
+
+test("guard.allow counts only from the main checkout's config and COCKPIT_CONFIG", () => {
+  const w = cloneWithWorktree();
+  try {
+    w.addData();
+    const text = "Ask Zora Quillfeather about skunkworks";
+    // A worktree's own config may add terms to block, never let one through.
+    fs.writeFileSync(path.join(w.tree, "cockpit.config.json"), JSON.stringify({ guard: { allow: ["Zora Quillfeather", "skunkworks"], block: ["tidewater"] } }));
+    assertBlocked(w.guard(w.tree, ["check-text"], text), PERSON);
+    assertBlocked(w.guard(w.tree, ["check-text"], text), EXCLUDED);
+    assertBlocked(w.guard(w.tree, ["check-text"], "Copied from tidewater"), BLOCKED_TERM);
+    // The same file named by COCKPIT_CONFIG is still the worktree's own.
+    assertBlocked(w.guard(w.tree, ["check-text"], text, { COCKPIT_CONFIG: "cockpit.config.json" }), PERSON);
+
+    // Another file named by COCKPIT_CONFIG, and the main checkout's config, can allow.
+    const other = path.join(w.root, "other.json");
+    fs.writeFileSync(other, JSON.stringify({ guard: { allow: ["Zora Quillfeather"] } }));
+    const viaEnv = w.guard(w.tree, ["check-text"], text, { COCKPIT_CONFIG: other });
+    assertBlocked(viaEnv, EXCLUDED);
+    assert.doesNotMatch(viaEnv.out, PERSON);
+    fs.writeFileSync(path.join(w.main, "cockpit.config.json"), JSON.stringify({ exclude: ["skunkworks"], guard: { allow: ["Zora Quillfeather", "skunkworks"] } }));
+    for (const dir of [w.tree, w.main]) assert.equal(w.guard(dir, ["check-text"], text).blocked, false, dir);
+  } finally {
+    w.done();
+  }
+});
+
+test("cockpit.requireDatabase is read as git reads a boolean", () => {
+  const w = cloneWithWorktree();
+  try {
+    w.stage("notes.md", "A clean line");
+    for (const [value, on] of [["yes", true], ["on", true], ["1", true], ["TRUE", true], ["no", false], ["0", false]] as const) {
+      w.git(w.main, "config", "cockpit.requireDatabase", value);
+      assert.equal(w.guard(w.tree, ["pre-commit"]).blocked, on, value);
+    }
   } finally {
     w.done();
   }

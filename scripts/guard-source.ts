@@ -8,7 +8,16 @@ import { DatabaseSync } from "node:sqlite";
 
 /** Where a file was found: the main checkout, this working tree, or COCKPIT_DB / COCKPIT_CONFIG. */
 export type GuardPlace = "main" | "here" | "env";
-export type GuardFile = { file: string; from: GuardPlace };
+export type GuardFile = {
+  file: string;
+  from: GuardPlace;
+  /**
+   * False for a linked worktree's own file. It is still read for names to block, but it cannot
+   * vouch that names were checked (an empty database a dev server left there), and its
+   * guard.allow is ignored: only the main checkout's files and the ones the environment names can.
+   */
+  trusted: boolean;
+};
 
 export type GuardSource = {
   /** The main checkout of this repository; the working tree itself unless it is a linked worktree. */
@@ -24,7 +33,31 @@ export type GuardSource = {
   dbPlaces: string[];
   /** COCKPIT_DB / COCKPIT_CONFIG when set but no file is there. */
   missingEnv: { db?: string; config?: string };
+  /**
+   * Candidates that git tracks, and so are not read at all: a branch that is checked out could
+   * carry its own cockpit.config.json (with guard.allow) or an empty database.
+   */
+  tracked: string[];
 };
+
+/** Does git track this file, in whichever repository its folder belongs to? */
+export function isTracked(file: string): boolean {
+  // Hooks run with GIT_DIR and GIT_INDEX_FILE set for the repository being committed to; the
+  // file may live in another working tree, so git finds the repository from the folder.
+  const env = { ...process.env };
+  for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR"]) delete env[k];
+  const r = spawnSync("git", ["ls-files", "--error-unmatch", "--", path.basename(file)], { cwd: path.dirname(file), env, stdio: "ignore" });
+  return r.status === 0;
+}
+
+/** `git config cockpit.requireDatabase`: refuse a commit or push when no usable database is found. */
+export function requiresDatabase(repo: string): boolean {
+  const get = (...args: string[]) => spawnSync("git", ["config", ...args, "--get", "cockpit.requireDatabase"], { cwd: repo, encoding: "utf8" });
+  let r = get("--type=bool");
+  // Git before 2.18 has no --type; an unset key is exit 1 with either form.
+  if (r.status !== 0 && r.status !== 1) r = get();
+  return r.status === 0 && /^(true|yes|on|1)$/i.test(r.stdout.trim());
+}
 
 /** The main checkout that `repo` (a working tree) belongs to; `repo` itself when it is not a linked worktree. */
 export function mainCheckout(repo: string): string {
@@ -44,12 +77,15 @@ export function mainCheckout(repo: string): string {
  */
 export function guardSource(repo: string, env: NodeJS.ProcessEnv = process.env): GuardSource {
   const main = mainCheckout(repo);
+  const linked = main !== repo;
+  const tracked: string[] = [];
   const collect = (rel: string[], fromEnv: string | undefined) => {
     const candidates: GuardFile[] = [];
-    if (main !== repo) candidates.push({ file: path.join(main, ...rel), from: "main" });
-    candidates.push({ file: path.join(repo, ...rel), from: "here" });
-    // A relative path is relative to where the command runs, as everywhere else in cockpit.
-    if (fromEnv) candidates.push({ file: path.resolve(fromEnv), from: "env" });
+    if (linked) candidates.push({ file: path.join(main, ...rel), from: "main", trusted: true });
+    candidates.push({ file: path.join(repo, ...rel), from: "here", trusted: !linked });
+    // A relative path is relative to where the command runs, as everywhere else in cockpit. One
+    // that names the worktree's own file is that file (found above), with no more trust.
+    if (fromEnv) candidates.push({ file: path.resolve(fromEnv), from: "env", trusted: true });
     const seen = new Set<string>();
     const found: GuardFile[] = [];
     const places: string[] = [];
@@ -59,6 +95,10 @@ export function guardSource(repo: string, env: NodeJS.ProcessEnv = process.env):
       const real = fs.realpathSync(c.file);
       if (seen.has(real)) continue;
       seen.add(real);
+      if (isTracked(real)) {
+        tracked.push(c.file);
+        continue;
+      }
       found.push(c);
     }
     return { found, places };
@@ -72,6 +112,7 @@ export function guardSource(repo: string, env: NodeJS.ProcessEnv = process.env):
     configs: configs.found,
     dbPlaces: dbs.places,
     missingEnv: { db: missing(env.COCKPIT_DB), config: missing(env.COCKPIT_CONFIG) },
+    tracked,
   };
 }
 

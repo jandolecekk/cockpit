@@ -36,7 +36,7 @@ import { DatabaseSync } from "node:sqlite";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 process.env.COCKPIT_HOME ||= REPO;
-const { guardSource, guardTables, GUARD_TABLES } = await import("./guard-source.ts");
+const { guardSource, guardTables, requiresDatabase, GUARD_TABLES } = await import("./guard-source.ts");
 const SOURCE = guardSource(REPO);
 const { expandHome } = await import("../lib/config.ts");
 
@@ -80,15 +80,19 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 /** Config files that exist but cannot be read: their exclude and guard.block are not checked. */
 const brokenConfigs: string[] = [];
 let CONFIGS: GuardConfig[] | null = null;
-/** Every config file found (main checkout, this working tree, COCKPIT_CONFIG), not just the first. */
+/**
+ * Every config file found (main checkout, this working tree, COCKPIT_CONFIG), not just the first.
+ * guard.allow counts only from a trusted one: a linked worktree's own config may add terms to
+ * block, never let anything through.
+ */
 function loadConfigs(): GuardConfig[] {
   if (CONFIGS) return CONFIGS;
   CONFIGS = [];
-  for (const { file } of SOURCE.configs) {
+  for (const { file, trusted } of SOURCE.configs) {
     try {
       const c = JSON.parse(fs.readFileSync(file, "utf8"));
       if (!c || typeof c !== "object" || Array.isArray(c)) throw new Error("not an object");
-      CONFIGS.push({ exclude: list(c.exclude), guard: { block: list(c.guard?.block), allow: list(c.guard?.allow) } });
+      CONFIGS.push({ exclude: list(c.exclude), guard: { block: list(c.guard?.block), allow: trusted ? list(c.guard?.allow) : [] } });
     } catch {
       brokenConfigs.push(file);
     }
@@ -113,13 +117,16 @@ function loadTerms(): { terms: Term[]; notes: string[]; noDatabase: boolean } {
 
   // "No database" is decided from what could be read, not from which files exist: a file
   // without the cockpit tables holds no names. Tables with zero rows are a fresh install.
+  // In a linked worktree its own database is read for names but does not count: only the main
+  // checkout's, or the one COCKPIT_DB names, can vouch that the user's names were checked.
   let usable = 0;
-  for (const { file: dbFile } of SOURCE.dbs) {
+  for (const { file: dbFile, trusted } of SOURCE.dbs) {
     // A file that is not an SQLite database throws here or on the first query: the guard then fails.
     const db = new DatabaseSync(dbFile, { readOnly: true });
     try {
       const has = guardTables(db);
-      if (has.size === GUARD_TABLES.length) usable++;
+      if (has.size === GUARD_TABLES.length && trusted) usable++;
+      else if (has.size === GUARD_TABLES.length) notes.push(`${dbFile} is this worktree's own database: it does not count, your names are in the main checkout's`);
       // Only just created (a dev server that never opened a page), or not a cockpit database at all.
       else notes.push(`${dbFile} has no cockpit tables (${GUARD_TABLES.filter((t) => !has.has(t)).join(", ")} missing): no names read from it`);
       // People: full names, multi-word aliases and slugs only, so made-up first names in
@@ -148,6 +155,7 @@ function loadTerms(): { terms: Term[]; notes: string[]; noDatabase: boolean } {
       db.close();
     }
   }
+  for (const f of SOURCE.tracked) notes.push(`${f} is tracked by git, so it is not trusted and was not read`);
   if (SOURCE.missingEnv.db) notes.push(`no database at ${SOURCE.missingEnv.db} (COCKPIT_DB)`);
   if (!usable) notes.push("no usable cockpit database found: names and projects are not checked");
 
@@ -396,19 +404,27 @@ const yellow = (s: string) => `\x1b[1;33m${s}\x1b[0m`;
 const gate = mode === "pre-commit" || mode === "pre-push";
 const act = mode === "pre-push" ? "push" : "commit";
 /** `git config cockpit.requireDatabase true` (npm run setup sets it): no usable database = no commit, no push. */
-const requireDatabase =
-  gate && noDatabase && spawnSync("git", ["config", "--type=bool", "--get", "cockpit.requireDatabase"], { cwd: REPO, encoding: "utf8" }).stdout.trim() === "true";
+const requireDatabase = gate && noDatabase && requiresDatabase(REPO);
 // A config that exists but cannot be parsed drops its exclude and guard.block: never silently.
+// Only the owner has such a file, so a commit or push is refused; a scan says it loudly.
+const brokenConfig = gate && brokenConfigs.length > 0;
 for (const file of brokenConfigs)
   console.error(`
-${yellow(`⚠ cockpit guard: ${file} cannot be read as JSON`)}
+${gate ? red(`✗ cockpit guard blocked this ${act}: ${file} cannot be read as JSON`) : yellow(`⚠ cockpit guard: ${file} cannot be read as JSON`)}
   Its "exclude" folders and "guard.block" terms were NOT checked. Fix the file (a stray comma?) and try again.
+`);
+// A private file that git tracks is ignored as a source; say so, it should not be in the repo at all.
+for (const file of SOURCE.tracked)
+  console.error(`
+${yellow(`⚠ cockpit guard: ${file} is tracked by git, so it was NOT read`)}
+  A database or config that comes with a branch cannot say which names to block or let through.
+  Remove it from the repository (git rm --cached) and keep your own copy git-ignored.
 `);
 // A commit or push that checked no names must say so where it cannot be missed. CI has no
 // database by design, and a scan there (or of a fresh clone) keeps the quiet note.
 const loud = noDatabase && gate && (requireDatabase || !process.env.CI);
 if (loud) {
-  const why = notes.filter((n) => !n.startsWith("no usable")).map((n) => `\n  ${n}.`).join("");
+  const why = notes.filter((n) => !n.startsWith("no usable") && !n.includes("tracked by git")).map((n) => `\n  ${n}.`).join("");
   console.error(`
 ${requireDatabase ? red(`✗ cockpit guard blocked this ${act}: names and projects could NOT be checked`) : yellow(`⚠ cockpit guard: names and projects were NOT checked in this ${act}`)}
   No usable cockpit database found (looked for ${SOURCE.dbPlaces.join(", ")}).${why}
@@ -419,7 +435,7 @@ ${requireDatabase ? red(`✗ cockpit guard blocked this ${act}: names and projec
       : "\n  To refuse such commits and pushes instead of warning: git config cockpit.requireDatabase true"
   }
 `);
-} else for (const n of notes) console.error(dim(`cockpit guard: ${n}`));
+} else for (const n of notes) if (!n.includes("tracked by git")) console.error(dim(`cockpit guard: ${n}`));
 if (findings.length) {
   const what = mode === "pre-push" ? "push" : mode === "scan" || mode === "history" || mode.startsWith("check-") ? "check" : "commit";
   console.error(`\n${red(`✗ cockpit guard blocked this ${what}`)}: ${findings.length} problem(s).\n`);
@@ -437,5 +453,5 @@ if (findings.length) {
 `);
   process.exit(1);
 }
-if (requireDatabase) process.exit(1);
+if (requireDatabase || brokenConfig) process.exit(1);
 if (mode === "scan" || mode === "history" || mode === "check-text") console.error("✓ cockpit guard: nothing personal or secret found");
