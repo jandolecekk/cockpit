@@ -48,7 +48,7 @@ Every `push_context` call also carries the graph links:
 
 Skip when the `calendar` source is off or not connected (then leave the cockpit's calendar as it is: do not call `set_events`).
 
-List the events of today (local, whole day) with the calendar tool. Keep meetings with at least one other attendee that the user didn't decline; drop focus time, OOO and all-day blocks. `set_events(today, [...])` with start/end as `HH:MM`, title, `source_ref` (the event's id or link) and **attendees: everyone invited except the user**, one entry per person:
+List the events of today (local, whole day) with the calendar tool. Keep meetings with at least one other attendee that the user didn't decline; drop focus time, OOO and all-day blocks. `set_events(today, [...])` with start/end as `HH:MM`, title, `source_ref` (the event's own id, or its link in the calendar; for a recurring meeting the id of its series when the calendar tool gives one, i.e. an id that every occurrence of that meeting has and no other meeting has, so the cockpit can find the previous occurrence. Never the video-call link or the room: different meetings share those, and an id you are not sure about is better left as the event's own id) and **attendees: everyone invited except the user**, one entry per person:
 - the name already used in `list_entities` when the person is known (match by name or by e-mail address),
 - otherwise the name as the calendar gives it, full name if it has one; only an address → the address.
 Never shorten a full name to a first name: the cockpit matches attendees to people to prepare the meeting (who it is with, what was discussed last time, what is open; `get_meeting_prep`), and "Anna" cannot be told from another Anna. A room, a mailing list or a resource is not an attendee. If you run after 16:00 local, also set tomorrow.
@@ -60,8 +60,9 @@ Skip when the `meetings` source is off or not connected.
 Search meetings that started inside the window (every meeting-notes tool you found in step 0; the same meeting may be in several, keep one). For each, read the summary and action items (not the full transcript).
 - `push_context` kind `meeting`: title, 3–6 bullet body (decisions, what was agreed, numbers), `source_ref` = the meeting's id or link, `url` = the link to its notes or recording page when the tool gives one, `ts` = start, `project` when it clearly belongs to one, and **`people` = everyone who was present, except the user** (not only the ones who spoke or got an action item), by the names in `list_entities`. This tag is what the prep for the next meeting with these people is built from: a meeting without `people` will never show up as "last time". If the tool gives no attendee list, take the people from the summary and, when the meeting is on the calendar, from the event's attendees.
 - When a meeting's item already exists but has no people (an earlier run), `tag_context` adds them.
-- Action items the user owns → `create_task` (`created_by: "claude"`, `source: "meeting <date> <title>"`, `source_ref` = the same as the meeting's item, `due` by the date rule in step 6).
-- Things someone else promised the user → `create_task` with `waiting_on: "<name>"` (the name in `list_entities`).
+- Action items the user owns → `create_task` (`created_by: "claude"`, `source: "meeting <date> <title>"`, `source_ref` = exactly the `source_ref` of the meeting's item you just pushed, `due` by the date rule in step 6).
+- Things someone else promised the user → `create_task` with `waiting_on: "<name>"` (the name in `list_entities`) and the same `source` and `source_ref` as above.
+- That shared `source_ref` is the link the cockpit reads before the next occurrence of the meeting ("From the last meeting": what the user still owes, what the others owe, what was done since). Push the meeting's item first, give it a `source_ref` even when the tool has only an id and no link, and never give a task from a meeting a different ref (another tool's id for the same meeting, a link to one line of the notes). Keep the meeting's title as the source gives it: the previous occurrence is found by the title and the people.
 
 ## 4. Chat
 

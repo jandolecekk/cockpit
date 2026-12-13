@@ -3,6 +3,13 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**New**
+- From the last meeting. For a recurring meeting, or one you hold again with the same people, meeting prep (the day strip's panel and the "Next meeting" card) now starts with what came out of the previous occurrence: the link to its notes with the date, the tasks from it that are still open, split into "You owe" and "They owe", and, folded, what was done since. A click on a task opens it. The previous occurrence is found by the calendar's series id when there is one (the notes taken at that earlier event, not another meeting of the same day), else by the same title with mostly the same people, else by exactly the same people; "Sync" or "1:1" with other people is not taken for the same meeting, and when in doubt nothing is shown. Every line is a task that came from that meeting's notes; nothing is summarised.
+- MCP: `get_meeting_prep` returns the same as `from_last_time` (the previous notes' id, date and link, `you_owe`, `they_owe`, `done_since`), so Claude can remind you what you promised before you walk in.
+- `/sync` links every task it creates from a meeting, yours and the ones you wait on, to that meeting's notes, and stores a recurring event's series id when the calendar gives one. Tasks from meetings synced before this keep working when they already carry the notes' reference.
+
 ## 0.5.1 — 2026-12-13
 
 **Improved**

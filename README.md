@@ -40,7 +40,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **Week**: a weekly review per project, with the old tasks that never got a date to plan or drop.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
 - **Timeline**: every context item with its source: an "Open source" link to the meeting notes, message, pull request or commit when the source tool gives one, and a one-click `claude --resume` command for a session.
-- **Meeting prep**: before a meeting, who it is with, what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
+- **Meeting prep**: before a meeting, who it is with, what came out of the last occurrence (what you owe, what they owe, what was done since), what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
 - **MCP server** with 21 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
 - **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review and, if you turn it on, an evening nudge to close the day. A click opens the cockpit.
@@ -173,9 +173,19 @@ For each of today's meetings, cockpit puts together a short prep from what it al
 - **last time**: the one to three most recent meetings, chat threads, e-mails, sessions and decisions tagged with these people, each with its date and source,
 - **open with them**: your open tasks that involve them, and the tasks where you are waiting on them.
 
+**From the last meeting.** For a recurring meeting, or one you hold again with the same people, the prep starts with what came out of the previous occurrence: the link to its notes with the date, the tasks from it that are still open, split into **You owe** and **They owe** (tasks where you wait on someone), and, folded, what was **Done since**. Each list shows five tasks and says how many more there are; a click on a task opens it. Nothing is summarised or guessed: every line is a task whose source is that meeting's notes, or the notes themselves. With no tasks from the last occurrence, only its notes are listed.
+
+The previous occurrence is found from what cockpit stores, without asking the calendar:
+
+- the event carries the same reference as an earlier event (a calendar that gives every occurrence of a series one id), and that earlier event has notes: notes of that day with the same title, or notes that start during it (15 minutes either side) with at least half of the same people. Another meeting held the same day is not part of the series, and a reference shared by events with different titles (a video-call link) is not read as a series; else
+- notes with the same title and at least half of the same people. Case, spacing, recurrence words ("weekly", also in brackets), dates and a counter at the end ("#12", "week 49") are ignored; other bracketed text and numbers inside a title stay, so "Demo prep (Acme)" is not "Demo prep (Globex)" and "Phase 1 kickoff" is not "Phase 2 kickoff". A title that names no particular meeting ("Sync", "1:1", "Catch-up") needs nearly the same people (four of five); else
+- notes with exactly the same people, when the titles do not contradict that: both are generic, or one is and you meet at least two other people (your own entry among the people does not count; three when the config has neither `userName` nor `userEmails`).
+
+Two meetings with different real names are never taken for one, and when in doubt nothing is shown. Attendees cockpit does not know count as people the earlier meeting did not have. Open tasks come from the last four occurrences, finished ones from the latest.
+
 Click a meeting in the day strip to see it. A meeting that starts within two hours (or is running) also gets a "Next meeting" card on Today. Nothing is shown for a meeting with nobody cockpit knows, and a part with nothing in it is left out. In a Claude Code session, "prep me for my next meeting" uses the same data (`get_meeting_prep`).
 
-The prep is only as good as what `/sync` stores: the calendar source must give attendees, and meeting notes must be tagged with the people who were there. Both are in the `/sync` skill; a person's e-mail address saved as an alias (People → the person, or `upsert_entity`) makes calendar addresses match. An address matches only as an exact alias (or when it spells the person's full name); it is never matched by first name. Your own addresses go in `userEmails`. Items and tasks of projects in `exclude` are never shown.
+The prep is only as good as what `/sync` stores: the calendar source must give attendees, and meeting notes must be tagged with the people who were there. For "From the last meeting", a task created from a meeting must carry the same `source_ref` as the meeting's notes. All three are in the `/sync` skill; a person's e-mail address saved as an alias (People → the person, or `upsert_entity`) makes calendar addresses match. An address matches only as an exact alias (or when it spells the person's full name); it is never matched by first name. Your own addresses go in `userEmails`. Items and tasks of projects in `exclude` are never shown.
 
 ## Use it from Claude Code
 

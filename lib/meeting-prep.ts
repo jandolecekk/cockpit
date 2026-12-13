@@ -5,6 +5,7 @@ import { getConfig, localDate, localHm } from "./config.ts";
 import { eventWindow, splitAttendees, toMin } from "./events.ts";
 import { getDb, listTasks, resumeFor, slugify, type CalEvent, type ContextItem, type Entity, type Task } from "./db.ts";
 import { sourceUrl } from "./links.ts";
+import { carryFor, type FromLastTime } from "./meeting-carry.ts";
 
 /** Context kinds that say what was discussed with someone (commits and notes do not). */
 export const PREP_KINDS = ["meeting", "slack", "email", "session", "decision"];
@@ -43,6 +44,8 @@ export type MeetingPrep = {
   waiting: PrepTask[];
   /** Tasks beyond the ones listed. */
   more: { mine: number; waiting: number };
+  /** The previous occurrence of this meeting and the tasks that came out of it (lib/meeting-carry.ts); null when none is found. */
+  fromLastTime: FromLastTime | null;
 };
 
 type Person = Pick<Entity, "id" | "name" | "aliases" | "notes">;
@@ -301,6 +304,7 @@ export function assemblePrep(input: {
     mine: mine.slice(0, TASKS_SHOWN).map(slim),
     waiting: waiting.slice(0, TASKS_SHOWN).map(slim),
     more: { mine: Math.max(0, mine.length - TASKS_SHOWN), waiting: Math.max(0, waiting.length - TASKS_SHOWN) },
+    fromLastTime: null,
   };
 }
 
@@ -358,6 +362,7 @@ function prepFor(event: CalEvent, persons: Entity[], tasks: Task[]): MeetingPrep
   }
   const shown = hidden.length ? tasks.filter((t) => !t.project || !hidden.includes(t.project.toLowerCase())) : tasks;
   const prep = assemblePrep({ event, people, unmatched, allPeople: persons, items, taggedRefs, tasks: shown });
+  prep.fromLastTime = carryFor(event, people, unmatched.length, shown, hidden);
   for (const item of prep.lastTime) item.resume = item.kind === "session" ? resumeFor(item.source_ref, item.project) : null;
   return prep;
 }
