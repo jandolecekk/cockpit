@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
-import { getSyncActivity, getToday, listProjects, listSessions, type SessionRow, type Task } from "@/lib/db";
+import { getSyncActivity, getToday, latestTaskSessions, listProjects, listSessions, type SessionRow, type Task } from "@/lib/db";
+import { InProgress } from "@/components/InProgress";
 import { getConfig, localDate, localTime } from "@/lib/config";
 import { fridayAhead, missedWorkdays } from "@/lib/dates";
 import { followUpDue } from "@/lib/waiting";
@@ -43,7 +44,10 @@ export default async function TodayPage() {
   const dueSorted = [...d.dueToday].sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : a.priority - b.priority));
   // New tasks are triaged in their own section first, so they don't repeat in the lists below.
   const seen = (x: Task) => x.reviewed !== 0;
-  const todayList = [...dueSorted, ...d.doing].filter(seen);
+  // In progress leads the Today list, each task with the session opened for it; the rest follows.
+  const inProgress = d.open.filter((x) => x.status === "doing" && seen(x));
+  const taskSessions = latestTaskSessions(inProgress.map((x) => x.id));
+  const todayList = dueSorted.filter((x) => seen(x) && x.status !== "doing");
   // Not planned yet, most important and oldest first (getToday sorts), with Today / Tomorrow / By Friday.
   const laterTodo = d.later.filter(seen);
   // A shortlist in both views: the top few in the flat list, a few of each project by project.
@@ -101,12 +105,14 @@ export default async function TodayPage() {
 
           <Card
             title={t("today")}
-            count={todayList.length}
+            count={inProgress.length + todayList.length}
             action={todayList.length + laterTodo.length > 0 ? <TodayViewSwitch initial={view} /> : undefined}
           >
+            {/* In progress stays one flat group in both views; List / By project lays out the rest. */}
+            <InProgress tasks={inProgress} sessions={taskSessions} projectNames={names} />
             {todayList.length ? (
               <GroupedTasks view={view} tasks={todayList} projectNames={names} age="created" />
-            ) : (
+            ) : inProgress.length ? null : (
               <Empty>
                 {todayEmptyText({ synced: !firstRun, open: d.open.length, fresh: d.fresh.length })
                   .map((k) => t(k))

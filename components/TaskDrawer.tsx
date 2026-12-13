@@ -35,6 +35,8 @@ import { dueShortcuts, fmtDate } from "@/lib/dates";
 import { dateIn, dueInfo, projectColor, relativeTime, shortDate } from "@/lib/ui-format";
 import type { Key } from "@/lib/i18n";
 import { historyRows, type HistoryRow } from "@/lib/history";
+import { CopyCommand } from "./CopyCommand";
+import { WorkOnTask } from "./WorkOnTask";
 
 /** Section heading inside the drawer. */
 const h3 = "mb-1.5 px-1 text-[15px] leading-5 font-semibold text-ink";
@@ -570,6 +572,31 @@ export function TaskDrawer() {
                   />
                 </Field>
               </dl>
+
+              <WorkOnTask
+                key={`work${task.id}`}
+                taskId={task.id}
+                work={data!.work}
+                onStarted={() => loadTaskDetail(task.id).then((d) => d && setData((cur) => (cur?.task.id === d.task.id ? d : cur)))}
+              />
+
+              {data!.sessions.length > 0 && (
+                <section>
+                  <h3 className={h3}>{t("taskSessions")}</h3>
+                  <ul className="flex flex-col gap-2">
+                    {data!.sessions.map((s) => (
+                      <li key={s.id} className="flex flex-col items-start gap-1.5 rounded-lg bg-ink/[0.04] px-3 py-2.5">
+                        <p className="flex max-w-full flex-wrap items-center gap-x-2 text-[12px] leading-5 text-ink-3">
+                          <span className="font-medium text-ink-2">{ago(s.updated_at)}</span>
+                          {s.branch && <span className="min-w-0 truncate font-mono">{s.branch}</span>}
+                        </p>
+                        {s.last_message && <p className="line-clamp-3 text-[13px] leading-[18px] text-ink">{s.last_message}</p>}
+                        <CopyCommand command={s.resume} label={t("resume")} copied={t("copied")} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
               <section>
                 <h3 className={h3}>{t("notes")}</h3>

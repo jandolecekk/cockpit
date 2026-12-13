@@ -13,6 +13,9 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 - Notifications: an optional evening nudge to close the day. It is off by default; set `"closeDayAt": "17:30"` under `notifications` to turn it on. It keeps to the quiet hours and stays silent once the day is closed.
 - Task history: every task keeps a record of what happened to it (created, status, due date, project, priority, waiting on, triage, follow-ups, notes) and who did it: you, Claude or the sync. The task detail shows it at the bottom, newest first. Existing tasks start with a single "Created" line; the database is updated on the first start, nothing to do.
 - Weekly review: how you triaged the week's new tasks (kept, planned, already done, dropped) and what share of the tasks Claude created you dropped, a signal that `/sync` creates tasks you don't want.
+- Work on a task with Claude: the task detail has "Work on it with Claude". It copies (and shows) a command that opens Claude Code in the task's project folder and moves the task to in progress. The command holds only the task's number: Claude reads the task over MCP (new read-only tool `get_task`), keeps its status in the cockpit and closes it with evidence when the work is finished. For bash and zsh.
+- A session opened this way is linked to its task: the task detail lists "Sessions on this task", and Today starts with an "In progress" group showing each task's last session line and its resume command.
+- Another coding agent instead of Claude Code: set `"agent": { "command": "<cli> {prompt}", "name": "<name>" }` in `cockpit.config.json` (`{prompt}` on its own, without quotes; `npm run doctor` checks it).
 - MCP: `get_task_history` (read-only), for one task or across tasks. `/sync` may read what you dropped last week to avoid creating the same kind of task again.
 
 **Fixed**

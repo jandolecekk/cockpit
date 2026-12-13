@@ -4,5 +4,6 @@
   "projectsRoot": "~/projects",
   "exclude": [],
   "syncTools": [],
-  "backups": 14
+  "backups": 14,
+  "agent": { "command": "claude {prompt}", "name": "Claude" }
 }

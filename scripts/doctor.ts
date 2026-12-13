@@ -31,6 +31,14 @@ const { getConfig, expandHome, localDate } = await import("../lib/config.ts");
 const { missedWorkdays } = await import("../lib/dates.ts");
 const cfg = getConfig();
 fs.existsSync(configFile) ? pass(`config: ${cfg.userName}, ${cfg.language}, ${cfg.timezone}`) : fail("no cockpit.config.json", "npm run setup");
+if (cfg.agent !== undefined) {
+  const { agentTemplateProblem } = await import("../lib/agent.ts");
+  const cmd = cfg.agent?.command;
+  const problem = agentTemplateProblem(cmd);
+  if (problem) fail(`"agent.command" in cockpit.config.json ${problem}; "Work on it" uses the default command instead`, 'set it to e.g. "claude {prompt}" ({prompt} on its own, without quotes) or remove it');
+  else if (typeof cmd === "string" && !cmd.includes("{prompt}")) note(`"agent.command" has no {prompt}: the task's prompt is added at its end`, 'write {prompt} where the prompt belongs, e.g. "claude {prompt}"');
+  else if (cmd) pass(`"Work on it" runs: ${cmd}`);
+}
 const root = expandHome(cfg.projectsRoot);
 fs.existsSync(root) ? pass(`projects root ${tilde(root)}`) : fail(`projects root ${tilde(root)} does not exist`, "create it or change projectsRoot in cockpit.config.json");
 

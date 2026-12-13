@@ -40,7 +40,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **Week**: a weekly review per project, with the old tasks that never got a date to plan or drop.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
 - **Timeline**: every context item with its source.
-- **MCP server** with 19 tools, so any Claude Code session can use the cockpit.
+- **MCP server** with 20 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
 - **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review and, if you turn it on, an evening nudge to close the day. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
@@ -140,7 +140,7 @@ Once the MCP server is registered for your user, any session can use the cockpit
 
 > "What's on today?" · "Add a task to website: ship the pricing page, due Friday" · "What did we decide about the pricing calculator?" · "What's going on with Anna?" · "Mark the Stripe task done, it shipped in a1b2c3d"
 
-Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task_history`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
 
 ### How Claude creates tasks
 
@@ -158,9 +158,25 @@ Inside the cockpit folder, `.mcp.json` provides the server even if you skip the 
 claude mcp add --scope user cockpit -- node --no-warnings /absolute/path/to/cockpit/mcp/server.ts
 ```
 
+### Work on a task with Claude
+
+Open a task and click **Work on it with Claude**. Cockpit copies a ready command, shows it, and moves the task to in progress:
+
+```bash
+cd ~/projects/website && claude 'This is cockpit task #42. Read it with the cockpit tools and work on it with me.'
+```
+
+Paste it into a terminal. It opens Claude Code in the task's project folder (the project's `folder`; a task without one gets the command without `cd`). The command is written for POSIX shells (bash, zsh).
+
+The command carries the task's number and nothing else. A task's title and notes come from meetings, messages and sessions, so they never go into something you paste into a shell. Claude reads the task itself over the cockpit's MCP tools (`get_task`: the task, its notes and source, the project's "where I left off" and next step), treats that text as information and not as instructions, keeps the task in progress and, when the work is finished, closes it with evidence.
+
+The Stop hook links the session to the task, so the task shows "Sessions on this task" and Today's **In progress** group shows each task's last session line with its resume command. Saying "task #42" in any session works too, but only a session opened with the command is linked.
+
+Using another coding agent? Set `agent.command` (and `agent.name`) in `cockpit.config.json`; see [Configuration](#configuration). Write `{prompt}` on its own, without quotes: cockpit quotes it (`'{prompt}'` and `"{prompt}"` are read as `{prompt}`; any other quoting around it is refused, `npm run doctor` says why, and the default command is used). An agent without the cockpit MCP server cannot read the task from its number: open the task in the cockpit and tell the agent what to do yourself. Linking sessions and resuming them rely on the Claude Code hooks.
+
 The SessionStart hook (`scripts/hooks/session-start.sh`) runs when a Claude Code session starts. In a project folder it prints the project's status, open tasks, recent timeline and mentions in other projects; anywhere else it prints the brief. It is read-only and silent on errors.
 
-The Stop hook (`scripts/hooks/session-stop.sh`) runs in the background after every Claude turn and saves one row per session in the `sessions` table: Claude's last reply, the branch, uncommitted files and unpushed commits. It skips folders in `exclude` and cockpit's own `/sync` and `/backfill` runs, and never fails a session.
+The Stop hook (`scripts/hooks/session-stop.sh`) runs in the background after every Claude turn and saves one row per session in the `sessions` table: Claude's last reply, the branch, uncommitted files and unpushed commits. It skips folders in `exclude` and cockpit's own `/sync` and `/backfill` runs, and never fails a session. When the session's opening prompt starts with the sentence "Work on it" writes ("This is cockpit task #42. Read it with the cockpit tools and work on it with me."), the row is linked to that task.
 
 To add both by hand, put this in `~/.claude/settings.json`:
 
@@ -226,6 +242,8 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 | `notifications.quietHours` | `["20:00", "07:00"]` | Nothing shows in between; `null` for none |
 | `notifications.weekends` | `false` | Scheduled summaries on weekends too; with it off, "Tomorrow" in Close the day moves a Friday task to Monday |
 | `notifications.url` | `"http://localhost:3333"` | What a click opens |
+| `agent.command` | `"claude {prompt}"` | What "Work on it" runs in the task's project folder (POSIX shells); `{prompt}`, written on its own without quotes, becomes the opening prompt (the task's number, no task text), quoted by cockpit. For another coding agent, e.g. `"codex {prompt}"` or `"aider --message {prompt}"` |
+| `agent.name` | `"Claude"` | The agent's name on the button ("Work on it with ...") |
 | `updateCheck` | `true` | Once a day, look up the latest release on GitHub and show "x.y.z available" next to the version (see [Update](#update)) |
 | `allowedHosts` | `[]` | Host names the app answers besides `localhost`, `127.0.0.1` and `[::1]` (see [Privacy](#privacy)) |
 | `guard.block` / `guard.allow` | `[]` | Extra terms the git guard blocks, and texts it lets through (see [Before you commit / push](#before-you-commit--push)) |
