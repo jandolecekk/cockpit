@@ -3,6 +3,11 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**New**
+- Today: a "List / By project" switch for the Today and Up next lists. By project puts the tasks under their project (colour, name, count), projects with the most urgent task first and "No project" last; a long group shows its first five tasks and "Show N more". The choice is remembered in the browser, and the keys (J/K, T, S, W) work across the groups.
+
 ## 0.4.0 — 2026-12-13
 
 **New**
