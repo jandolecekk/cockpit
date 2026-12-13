@@ -3,6 +3,31 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## 0.6.0 — 2026-12-13
+
+**New**
+- Undo the last sync. When a `/sync` goes wrong (a catch-up that creates a pile of tasks for work you already finished), "Undo this sync" on Today's Last sync card takes it back in one step: the tasks Claude created in that run are dropped, the tasks it closed are open again, and the context it added disappears from the timeline, projects, people, the graph, search and meeting prep. It tells you the counts and asks first. Nothing is deleted, and a task you already edited, triaged or finished stays as it is. Where projects left off, the brief and the calendar stay too, and so do other changes the sync made to tasks you already had (a moved date, a priority); the confirmation tells you how many. The next sync covers the undone period again and may create those tasks afresh. "Redo" in the toast, and on the card until the next sync, puts everything back and tells you if a task you changed in between was left alone. Tasks you dictate to Claude while a sync runs are yours and are never undone with it. It works for syncs run after this update with the current `/sync` skill; earlier syncs show no button. Claude cannot undo a sync on its own.
+- From the last meeting. For a recurring meeting, or one you hold again with the same people, meeting prep (the day strip's panel and the "Next meeting" card) now starts with what came out of the previous occurrence: the link to its notes with the date, the tasks from it that are still open, split into "You owe" and "They owe", and, folded, what was done since. A click on a task opens it. The previous occurrence is found by the calendar's series id when there is one (the notes taken at that earlier event, not another meeting of the same day), else by the same title with mostly the same people, else by exactly the same people; "Sync" or "1:1" with other people is not taken for the same meeting, and when in doubt nothing is shown. Every line is a task that came from that meeting's notes; nothing is summarised.
+- MCP: `get_meeting_prep` returns the same as `from_last_time` (the previous notes' id, date and link, `you_owe`, `they_owe`, `done_since`), so Claude can remind you what you promised before you walk in.
+- `/sync` links every task it creates from a meeting, yours and the ones you wait on, to that meeting's notes, and stores a recurring event's series id when the calendar gives one. Tasks from meetings synced before this keep working when they already carry the notes' reference.
+- Triage that learns. When you drop a task (at triage, in the task drawer, when closing the day, in the weekly review's "Old and undated" or by giving up on a waiting task), the note at the foot of the window asks why: already done, not mine, duplicate or not relevant. One click or the keys 1–4; it is optional and the task is dropped at once either way, and "Drop all older than 30 days" takes one reason for all. The reason shows in the task's history ("Dropped: duplicate"), the weekly review counts the week's dropped tasks from Claude by reason, and the next `/sync` reads what you dropped in the app in the last 30 days before it creates tasks: nothing that resembles a duplicate, someone else's task or one you found not relevant, and a harder look for proof that work is finished after "already done". Claude can record a reason too (`update_task` with `reason`) and read them with the new `get_triage_feedback` tool. Task titles are now cut to 200 characters when a task is created or renamed. No change to the database: your 0.5.1 data works as it is.
+- Tasks: dropped tasks are no longer out of sight. "Show dropped" at the bottom of the Tasks page (list and board) lists them with the day each was dropped; "Restore" puts a task back where it was before the drop: to do, in progress or waiting on the same person.
+- Tasks: a filter field narrows the list or the board as you type, by title, notes or who you wait on. It says how many tasks match, Esc clears it.
+- People & topics: "Edit" on a person's or topic's page changes the name, the description and the kind (person or topic). "Merge into…" joins a duplicate with the entry you pick: it says how many mentions move, keeps the old name as another name of the target and opens the target's page.
+- People & topics: a filter box narrows people and topics as you type.
+- Projects: "New project" creates a project in the app: name, description, colour and, if you like, its folder. A name on your `exclude` list, or one that a project has or had before, is refused with the reason.
+- Keyboard shortcuts: press `?` (or choose "Keyboard shortcuts" in the ⌘K palette) to see every key, grouped by where it works.
+
+**Improved**
+- Search is full-text. It ignores diacritics and case ("schuzka" finds "Schůzka", and the other way round), matches words as you type them ("sch" is enough), and stays fast as the timeline grows. Every word you type must match, in any order. This covers the command palette (`⌘K`), the Timeline search and Claude's `search_context`. Note the one difference from before: a word is matched from its beginning, no longer from its middle.
+- The command palette also searches project summaries and "where I left off", and lists up to five matching timeline items, each with the line of text around the match; choosing one opens the Timeline on that search. The best match comes first, with a match in the title above one in the text.
+- The index is built on the first start after the update, nothing to do. `npm run doctor` checks it and tells you how to rebuild it if it ever falls out of step.
+- Every page has its own browser title ("Tasks · Cockpit", "Week 50 · Cockpit", a project's or person's name), so tabs, history and the window list tell pages apart.
+- Graph on a phone: with many nodes only projects are named. Tap a node to see its name and what it is linked to, tap again to open it; names return as you zoom in.
+
+**Fixed**
+- Pressing C, / or G in a sheet (for example on a colour in the project editor) no longer opens the palette or leaves the page behind it.
+
 ## 0.5.1 — 2026-12-13
 
 **Improved**

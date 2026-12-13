@@ -17,11 +17,15 @@ export type HistoryRow = {
     | "title"
     | "note"
     | "triage"
-    | "follow_up";
+    | "follow_up"
+    | "drop_reason"
+    | "sync_undo";
   value: string | null;
   old: string | null;
   /** For "triage planned": the date; for "status waiting": who. */
   detail: string | null;
+  /** On a line that dropped the task (dropped, dropped at triage, gave up): why, when a reason was given. */
+  reason: string | null;
 };
 
 /**
@@ -29,7 +33,10 @@ export type HistoryRow = {
  * - a follow-up action (got a reply, nudged, gave up) stands for its status, date and note lines;
  * - a triage decision stands for the status or date it set ("opened" and "seen" are no decision: left out);
  * - parking a task says who it waits on, instead of a second "waiting on" line;
- * - a note written with another change (Claude's evidence when it closes a task) is not listed apart.
+ * - a note written with another change (Claude's evidence when it closes a task) is not listed apart;
+ * - an undone sync (or the undo taken back) stands for the status it set.
+ * The reason for a drop, given with it or picked right after, is no line of its own: it is shown
+ * on the line that dropped the task ("Dropped: duplicate"), the newest reason when there are several.
  * Input and output are newest first.
  */
 export function historyRows(events: TaskEvent[]): HistoryRow[] {
@@ -48,10 +55,17 @@ export function historyRows(events: TaskEvent[]): HistoryRow[] {
       value: e.new_value,
       old: e.old_value,
       detail,
+      reason: null,
     });
     const followUp = find("follow_up");
     if (followUp) {
       rows.push(row(followUp, followUp.new_value === "nudge" ? (find("due")?.new_value ?? null) : null));
+      for (const e of group) if (e.kind === "drop_reason") rows.push(row(e));
+      continue;
+    }
+    const syncUndo = find("sync_undo");
+    if (syncUndo) {
+      rows.push(row(syncUndo, find("status")?.new_value ?? null));
       continue;
     }
     const triage = find("triage");
@@ -70,5 +84,20 @@ export function historyRows(events: TaskEvent[]): HistoryRow[] {
       else rows.push(row(e));
     }
   }
-  return rows;
+  // Fold each reason into the drop it explains: the newest drop line written before it.
+  const isDrop = (r: HistoryRow) =>
+    (r.what === "status" && r.value === "dropped") || (r.what === "triage" && r.value === "dropped") || (r.what === "follow_up" && r.value === "giveup");
+  const out: HistoryRow[] = [];
+  const reasons = rows.filter((r) => r.what === "drop_reason").sort((a, b) => b.id - a.id);
+  const folded = new Set<number>();
+  for (const reason of reasons) {
+    const drop = rows.filter((r) => isDrop(r) && r.id < reason.id).sort((a, b) => b.id - a.id)[0];
+    // Reopened between the drop and the reason cannot happen (a reason needs a dropped task); a drop
+    // beyond the loaded history leaves the reason as its own line.
+    if (!drop) continue;
+    if (drop.reason === null) drop.reason = reason.value;
+    folded.add(reason.id);
+  }
+  for (const r of rows) if (!folded.has(r.id)) out.push(r);
+  return out;
 }

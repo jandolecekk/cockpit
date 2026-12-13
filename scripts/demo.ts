@@ -144,7 +144,7 @@ for (const [i, it] of items.entries()) {
   });
 }
 
-type T = { title: string; project?: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; source_ref?: string; reviewed?: boolean; doneDaysAgo?: number; dropDaysAgo?: number; createdDaysAgo: number; notes?: string };
+type T = { title: string; project?: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; source_ref?: string; reviewed?: boolean; doneDaysAgo?: number; dropDaysAgo?: number; dropReason?: "done" | "not_mine" | "duplicate" | "irrelevant"; createdDaysAgo: number; notes?: string };
 const tasks: T[] = [
   { title: "Send interview feedback for candidate C", project: "hiring", priority: 1, due: 0, source: "meeting Final interview: candidate C", source_ref: "demo:meeting:1:Final interview: can", createdDaysAgo: 1 },
   { title: "Vote on Chloe's two hero copy options", project: "website", source: "slack #website / Chloe Martin", createdDaysAgo: 1 },
@@ -161,8 +161,12 @@ const tasks: T[] = [
   { title: "Write email 4 (case study)", project: "onboarding", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 12 },
   { title: "Add the pipeline runbook to the wiki", project: "data-pipeline", priority: 3, source: "session data-pipeline", reviewed: true, createdDaysAgo: 15 },
   { title: "Accessibility pass on the nav", project: "website", source: "session website", reviewed: true, createdDaysAgo: 9 },
-  { title: "Rename the staging bucket", project: "data-pipeline", source: "session data-pipeline", reviewed: true, createdDaysAgo: 2, dropDaysAgo: 1 },
-  { title: "Reply to the conference invite", project: "hiring", source: "slack DM Eva Horvat", reviewed: true, createdDaysAgo: 3, dropDaysAgo: 2 },
+  { title: "Rename the staging bucket", project: "data-pipeline", source: "session data-pipeline", reviewed: true, createdDaysAgo: 2, dropDaysAgo: 1, dropReason: "done" },
+  { title: "Reply to the conference invite", project: "hiring", source: "slack DM Eva Horvat", reviewed: true, createdDaysAgo: 3, dropDaysAgo: 2, dropReason: "not_mine" },
+  // Dropped with a reason (and one without): the weekly review counts them, /sync learns from them.
+  { title: "Send the launch date to the agency", project: "website", source: "meeting Website weekly", reviewed: true, createdDaysAgo: 2, dropDaysAgo: 1, dropReason: "duplicate" },
+  { title: "Read the vendor's product newsletter", project: "onboarding", source: "chat #announcements", reviewed: true, createdDaysAgo: 1, dropDaysAgo: 0, dropReason: "irrelevant" },
+  { title: "Update the interview scorecard template", project: "hiring", source: "meeting Hiring sync", reviewed: true, createdDaysAgo: 1, dropDaysAgo: 0 },
   // One project with most of the open work, so Today's "By project" view has something to fold.
   { title: "Check the pricing page in Safari", project: "website", due: -1, source: "session website", reviewed: true, createdDaysAgo: 5 },
   { title: "Fix the mobile menu overlap", project: "website", due: 0, source: "session website", reviewed: true, createdDaysAgo: 3 },
@@ -221,6 +225,8 @@ for (const t of tasks) {
     raw.prepare("UPDATE tasks SET status = 'dropped', updated_at = ? WHERE id = ?").run(dropped, task.id);
     hist(task.id, dropped, "me", "triage", null, "dropped");
     hist(task.id, dropped, "me", "status", "todo", "dropped");
+    // Picked in the toast a few seconds after the drop.
+    if (t.dropReason) hist(task.id, new Date(Date.parse(dropped) + 4000).toISOString(), "me", "drop_reason", null, t.dropReason);
   }
 }
 // One task with a longer story: asked, nudged twice, the date moved by Claude after a Slack message.
@@ -268,8 +274,42 @@ db.setEvents(today, [
   // Attendees as calendars give them: first names, full names, addresses, and someone the cockpit has not met.
   { start: "11:00", end: "11:30", title: "Hero copy review", attendees: ["Chloe Martin <chloe.martin@example.com>", "Anna", "Sam Lee"] },
   { start: "14:00", end: "14:45", title: "A/B test readout", attendees: ["David"] },
-  { start: "16:00", end: "16:30", title: "Hiring debrief", attendees: ["Eva", "Ben"] },
+  { start: "16:00", end: "16:30", title: "Hiring debrief", attendees: ["Eva", "Ben"], source_ref: "demo:series:hiring-debrief" },
 ]);
+// A recurring meeting: last week's occurrence with its notes and three tasks from them (one still
+// mine, one the others owe, one done since), so the prep shows "From the last meeting".
+{
+  const last = new Date(now - 7 * DAY);
+  last.setHours(16, 0, 0, 0);
+  const ref = "demo:meeting:hiring-debrief-last-week";
+  db.setEvents(localDate(last), [{ start: "16:00", end: "16:30", title: "Hiring debrief", attendees: ["Eva", "Ben"], source_ref: "demo:series:hiring-debrief" }]);
+  db.pushContext({
+    ts: last.toISOString(),
+    project: "hiring",
+    kind: "meeting",
+    title: "Hiring debrief (weekly)",
+    body: "- Two candidates go to the final loop\n- Eva checks the salary band before any offer",
+    people: ["Eva Horvat", "Ben Carter"],
+    topics: ["interview loop"],
+    source_ref: ref,
+    url: "https://notes.example.com/meetings/2001",
+  });
+  const carried: { title: string; status?: "waiting" | "done"; waiting_on?: string }[] = [
+    { title: "Write the scorecard for the final loop" },
+    { title: "Salary band for the offer", status: "waiting", waiting_on: "Eva Horvat" },
+    { title: "Book the final-loop interview slots", status: "done" },
+  ];
+  for (const c of carried) {
+    const { task } = db.createTask({ title: c.title, project: "hiring", status: c.status === "waiting" ? "waiting" : "todo", waiting_on: c.waiting_on, source: "meeting Hiring debrief", source_ref: ref, created_by: "claude", allow_similar: true });
+    const created = new Date(last.getTime() + 3600e3).toISOString();
+    raw.prepare("UPDATE tasks SET created_at = ?, updated_at = ?, reviewed = 1 WHERE id = ?").run(created, created, task.id);
+    if (c.status === "done") {
+      const done = new Date(now - 3 * DAY).toISOString();
+      raw.prepare("UPDATE tasks SET status = 'done', done_at = ?, updated_at = ? WHERE id = ?").run(done, done, task.id);
+      hist(task.id, done, "me", "status", "todo", "done");
+    }
+  }
+}
 
 db.writeBrief(
   today,
@@ -312,6 +352,12 @@ raw.prepare("UPDATE tasks SET created_at = ?, updated_at = ? WHERE reviewed = 0"
 raw.prepare("UPDATE task_events SET actor = 'sync', ts = (SELECT created_at FROM tasks WHERE tasks.id = task_id) WHERE kind = 'created'").run();
 // The sync wrote the brief too, so its time agrees with "Synced 2 hours ago".
 raw.prepare("UPDATE briefs SET created_at = ?").run(inSync);
-db.recordSync({ window_start: at(1, 7), window_end: syncEnd, summary: "17 context items, 3 new tasks, brief written" });
+// The last sync is a linked run (begin_sync … record_sync): what it wrote carries its id, so
+// Today offers "Undo this sync" on it.
+const run = db.beginSync();
+raw.prepare("UPDATE context_items SET sync_id = ? WHERE created_at = ?").run(run.id, inSync);
+raw.prepare("UPDATE tasks SET sync_id = ? WHERE reviewed = 0").run(run.id);
+raw.prepare("UPDATE task_events SET sync_id = ? WHERE kind = 'created' AND task_id IN (SELECT id FROM tasks WHERE sync_id = ?)").run(run.id, run.id);
+db.recordSync({ window_start: at(1, 7), window_end: syncEnd, summary: "17 context items, 3 new tasks, brief written", sync_id: run.id });
 
 console.log(`demo data written to ${path.relative(process.cwd(), file) || file}`);

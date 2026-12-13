@@ -9,12 +9,16 @@ import {
   getTaskDetail,
   listProjects,
   markAllSeen,
+  redoSync,
   searchAll,
   startWork as startTaskWork,
+  undoSync,
   updateTask,
   type Task,
+  recordDropReason,
   type TaskStatus,
 } from "@/lib/db";
+import { isDropReason } from "@/lib/drop-reasons";
 import { parseQuickAdd } from "@/lib/parse";
 import { localDate } from "@/lib/config";
 import { addDays, fridayAhead } from "@/lib/dates";
@@ -74,6 +78,17 @@ export async function doneAtTriage(fd: FormData) {
 export async function dropTask(fd: FormData) {
   updateTask(idOf(fd), { status: "dropped", reviewed: 1 });
   refresh();
+}
+
+/**
+ * Why the user dropped: picked in the toast right after a drop, for that task or for all tasks of
+ * a bulk drop. Optional; only tasks that are still dropped get it (lib/db.ts recordDropReason).
+ */
+export async function setDropReason(ids: number[], reason: string) {
+  if (!isDropReason(reason) || !Array.isArray(ids)) return 0;
+  const n = recordDropReason(ids.map(Number), reason);
+  refresh();
+  return n;
 }
 
 export async function keepAll() {
@@ -194,6 +209,29 @@ export async function dropAllStale(ids: number[]): Promise<StaleDrop[]> {
 export async function undoStaleDrop(drops: StaleDrop[]) {
   undoStaleDrops(drops);
   refresh();
+}
+
+// ----- undo the last sync (Today's "Last sync" card, lib/db.ts undoSync) -----
+
+/**
+ * "Undo this sync", after the confirmation. `id` is the run the card showed: if another sync has
+ * been recorded since, or the run is already undone, nothing happens (false).
+ */
+export async function undoLastSync(id: number): Promise<boolean> {
+  const done = undoSync(Number(id));
+  refresh();
+  return !!done;
+}
+
+/**
+ * "Redo" from the toast or the card: the undone run is in effect again, while it is still the last
+ * one. Returns how many tasks stayed as they are because they changed since the undo; null when
+ * nothing happened.
+ */
+export async function redoLastSync(id: number): Promise<{ stayed: number } | null> {
+  const done = redoSync(Number(id));
+  refresh();
+  return done ? { stayed: done.stayed } : null;
 }
 
 // ----- close the day (/close, lib/day-close.ts) -----

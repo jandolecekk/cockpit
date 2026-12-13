@@ -98,7 +98,25 @@ if (fs.existsSync(db.dbPath())) {
   const projects = db.listProjects().length;
   const open = db.listTasks().length;
   pass(`database ${tilde(db.dbPath())}: ${projects} projects, ${open} open tasks`);
-  const last = db.getLastSync();
+  // Full-text search (lib/search.ts): a cheap row count per index. The rebuild is offered only when one is out of step.
+  {
+    const { searchIndexStatus } = await import("../lib/search.ts");
+    // Row counts, and when they agree the indexed words against the tables (skipped for a very large table).
+    const status = searchIndexStatus(db.getDb(), { deep: true });
+    const off = status?.filter((s) => !s.inStep) ?? [];
+    if (!status) note("search: no full-text index (this Node's SQLite has no FTS5, or COCKPIT_NO_FTS=1), so search uses plain substring matching", "nothing to do; Node from nodejs.org includes FTS5");
+    else if (off.length)
+      note(
+        `search index out of step: ${off.map((s) => (s.problem === "content" ? `${s.table} indexed words differ from the table` : `${s.table} ${s.indexed} of ${s.rows} rows indexed`)).join(", ")}`,
+        "node --no-warnings scripts/search-index.ts --rebuild (rewrites only the index, from the tables)",
+      );
+    else {
+      const unchecked = status.filter((s) => !s.verified).map((s) => s.table);
+      pass(`search index in step (${status.reduce((n, s) => n + s.rows, 0)} rows${unchecked.length ? `; counts only for ${unchecked.join(", ")}: too large or busy for the full comparison` : ""})`);
+    }
+  }
+  // A sync the user undid still ran: it counts here, only the next sync's window ignores it.
+  const last = db.getLastSyncRun();
   if (!last) note("no sync yet", "open Claude Code in this folder and run /sync");
   else {
     const lastDay = localDate(new Date(last.window_end));
@@ -108,7 +126,7 @@ if (fs.existsSync(db.dbPath())) {
           `last sync ${lastDay}: ${missed} working day(s) missed`,
           "the morning task runs only while the Claude app is open and the Mac awake; catch up with scripts/run_sync.sh",
         )
-      : pass(`last sync ${lastDay === localDate() ? "today" : lastDay}`);
+      : pass(`last sync ${lastDay === localDate() ? "today" : lastDay}${last.undone_at ? " (undone in the app; the next sync covers its period again)" : ""}`);
   }
   const backups = db.listBackups();
   if (!(cfg.backups > 0)) note("backups are off", 'set "backups" in cockpit.config.json (e.g. 14)');

@@ -1,13 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
-import { getSyncActivity, getToday, latestTaskSessions, listProjects, listSessions, type SessionRow, type Task } from "@/lib/db";
+import { getSyncActivity, getToday, latestTaskSessions, listProjects, listSessions, syncUndoPreview, syncUndoResult, type SessionRow, type Task } from "@/lib/db";
+import { SyncRedo, SyncUndo } from "@/components/SyncUndo";
+import { syncUndoQuestion, syncUndoneText } from "@/lib/sync-undo";
 import { InProgress } from "@/components/InProgress";
 import { getConfig, localDate, localTime } from "@/lib/config";
 import { fridayAhead, missedWorkdays } from "@/lib/dates";
 import { followUpDue } from "@/lib/waiting";
 import { briefLead, capitalize, daysSince, greeting, longDate, relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { shortcutHint } from "@/lib/shortcuts";
 import { keepAll } from "./actions";
 import { CloseDayPrompt } from "@/components/CloseDay";
 import { Card, Empty, Markdown, PageTitle, Pill, SectionTitle } from "@/components/ui";
@@ -22,9 +26,12 @@ import { TODAY_VIEW_COOKIE, UP_NEXT_LIMIT, capByProject, parseTodayView } from "
 import { TaskOpen } from "@/components/TaskOpen";
 import { TriageKeys } from "@/components/TriageKeys";
 import { QuickAdd } from "@/components/QuickAdd";
-import { UndoToast } from "@/components/UndoToast";
 import { StaleHint } from "@/components/StaleTasks";
 import { staleTasks } from "@/lib/stale-tasks";
+
+export function generateMetadata(): Metadata {
+  return { title: t("today") };
+}
 
 /**
  * Today, in the order of a morning: what Claude added (triage), what is on today, the day's
@@ -72,7 +79,7 @@ export default async function TodayPage() {
         <p className="text-[13px] text-ink-3">
           {capitalize(longDate())}
           <span aria-hidden> · </span>
-          {d.lastSync ? `${t("synced")} ${relTime(d.lastSync.window_end)}` : t("neverSynced")}
+          {d.lastSync ? (d.lastSync.undone_at ? t("syncUndoneShort") : `${t("synced")} ${relTime(d.lastSync.window_end)}`) : t("neverSynced")}
         </p>
         <PageTitle className="mt-0.5">
           {greeting()}, {getConfig().userName}
@@ -106,7 +113,7 @@ export default async function TodayPage() {
               <TriageKeys>
                 <TaskList tasks={d.fresh} projectNames={names} triage />
               </TriageKeys>
-              <p className="hidden pt-1.5 pb-1 text-[11px] text-ink-3 pointer-fine:block">{t("triageKeys")}</p>
+              <p className="hidden pt-1.5 pb-1 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("triage", t)}</p>
             </section>
           )}
 
@@ -151,7 +158,7 @@ export default async function TodayPage() {
                   + {laterTodo.length - upNextShown} {t("moreInTasks")}
                 </p>
               )}
-              <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("planKeys")}</p>
+              <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("plan", t)}</p>
             </Card>
           )}
 
@@ -186,8 +193,7 @@ export default async function TodayPage() {
             ) : (
               <Empty>{t("nothing")}</Empty>
             )}
-            <UndoToast />
-            {followUps > 0 && <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("followUpKeys")}</p>}
+            {followUps > 0 && <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("followUp", t)}</p>}
             {waiting.length > 0 && <p className="pt-2 text-[12px] leading-4 text-ink-3">{t("followUpHint")}</p>}
           </Card>
 
@@ -243,6 +249,36 @@ function SyncCard({ sync }: { sync: ReturnType<typeof getSyncActivity> }) {
       </Card>
     );
   }
+  if (sync.run.undone_at) {
+    // An undone run: what the undo did (as counted when it ran) and the way back, instead of the run's numbers.
+    const did = syncUndoResult(sync.run.id);
+    const note = [
+      t("syncUndoneNote").replace("{x}", relTime(sync.run.undone_at)),
+      did &&
+        syncUndoneText(did, {
+          drops: t("syncUndidDrops"),
+          reopens: t("syncUndidReopens"),
+          hides: t("syncUndidHides"),
+          kept: t("syncUndidKept"),
+          others: t("syncUndidOthers"),
+          none: t("syncUndidNone"),
+        }),
+      t("syncUndoneAfter"),
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return (
+      <Card title={t("lastSyncTitle")} action={<span className="text-[12px] text-ink-3">{relTime(sync.run.window_end)}</span>}>
+        <div className="flex flex-col items-start gap-3 pt-1">
+          <p className="text-[13px] leading-[18px] text-ink-2">{note}</p>
+          <SyncRedo id={sync.run.id} label={t("syncRedo")} />
+          {sync.run.summary && <p className="text-[12px] leading-4 text-ink-3">{sync.run.summary}</p>}
+        </div>
+      </Card>
+    );
+  }
+  // Offered only for a run that is linked to what it wrote and left something to take back.
+  const undo = syncUndoPreview();
   // Stale when a working morning went by without a sync (a Friday sync is fine on Monday).
   const stale = missedWorkdays(localDate(new Date(sync.run.window_end)), localDate()) > 0;
   const stillNew = sync.created.filter((x) => x.reviewed === 0 && x.status !== "dropped").length;
@@ -282,6 +318,22 @@ function SyncCard({ sync }: { sync: ReturnType<typeof getSyncActivity> }) {
           </ul>
         )}
         {sync.run.summary && <p className="text-[12px] leading-4 text-ink-3">{sync.run.summary}</p>}
+        {undo && undo.id === sync.run.id && (
+          <SyncUndo
+            id={undo.id}
+            label={t("syncUndo")}
+            question={syncUndoQuestion(undo, {
+              drops: t("syncUndoDrops"),
+              reopens: t("syncUndoReopens"),
+              hides: t("syncUndoHides"),
+              kept: t("syncUndoKept"),
+              others: t("syncUndoOthers"),
+              leaves: t("syncUndoLeaves"),
+            })}
+            confirm={t("syncUndoYes")}
+            cancel={t("cancel")}
+          />
+        )}
       </div>
     </Card>
   );

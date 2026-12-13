@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { Activity } from "lucide-react";
 import type { CalEvent } from "@/lib/db";
 import type { MeetingPrep, PrepTask } from "@/lib/meeting-prep";
+import type { FromLastTime } from "@/lib/meeting-carry";
 import { eventWindow, toMin } from "@/lib/events";
 import { dateIn, shortDate } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
@@ -37,16 +38,19 @@ export function PrepPeople({ prep, className }: { prep: MeetingPrep; className?:
   );
 }
 
-function TaskLine({ task, today, locale }: { task: PrepTask; today: string; locale: string }) {
-  const late = !!task.due && task.due < today;
+function TaskLine({ task, today, locale, who, quiet }: { task: PrepTask; today: string; locale: string; who?: boolean; quiet?: boolean }) {
+  const late = !quiet && !!task.due && task.due < today;
   return (
     <li>
       <TaskOpen
         id={task.id}
         className="-mx-1.5 flex cursor-pointer items-baseline gap-2 rounded-md px-1.5 py-1 text-[13px] leading-[18px] transition-colors hover:bg-panel-3/60 pointer-coarse:py-2"
       >
-        <span className="min-w-0 flex-1 text-ink">{task.title}</span>
-        {task.due && (
+        <span className={clsx("min-w-0 flex-1", quiet ? "text-ink-3" : "text-ink")}>
+          {task.title}
+          {who && task.waiting_on && <span className="text-[12px] text-ink-3"> · {task.waiting_on}</span>}
+        </span>
+        {task.due && !quiet && (
           <span className={clsx("shrink-0 text-[12px] tabular-nums", late ? "text-danger" : "text-ink-3")}>{shortDate(task.due, locale)}</span>
         )}
       </TaskOpen>
@@ -54,17 +58,85 @@ function TaskLine({ task, today, locale }: { task: PrepTask; today: string; loca
   );
 }
 
+const sub = "text-[12px] leading-4 text-ink-3";
+
 /**
- * The prep itself: "Last time" (the latest items with these people, each with its date and
- * source) and "Open with them" (my tasks, and what I wait on). A part with nothing in it is not
+ * "From the last meeting": the previous occurrence's notes (title, date, link) and the tasks that
+ * came out of them: what I still owe, what the others owe, and, folded, what was done since.
+ * Every line is a task or the notes themselves; nothing is summarised.
+ */
+function CarryOver({ carry, className }: { carry: FromLastTime; className?: string }) {
+  const { t, locale, today } = useI18n();
+  const more = (n: number) => (n > 0 ? <p className="pb-1 text-[12px] text-ink-3">{t("prepAndMore").replace("{n}", String(n))}</p> : null);
+  const { previous: prev, counts } = carry;
+  return (
+    <div className={clsx("min-w-0", className)}>
+      <h4 className={label}>{t("prepCarry")}</h4>
+      <p className="flex items-baseline gap-2 text-[13px] leading-[18px]">
+        <span className="min-w-0 flex-1 text-ink-2">{prev.title}</span>
+        <span className="shrink-0 text-[12px] text-ink-3 tabular-nums">{shortDate(prev.date, locale)}</span>
+      </p>
+      <SourceActions url={prev.url} labels={{ open: t("openSource"), resume: t("resume"), copied: t("copied") }} className="pt-0.5" />
+      {carry.youOwe.length > 0 && (
+        <>
+          <p className={clsx(sub, "pt-1.5")}>{t("prepYouOwe")}</p>
+          <ul className="flex flex-col pb-1">
+            {carry.youOwe.map((x) => (
+              <TaskLine key={x.id} task={x} today={today} locale={locale} />
+            ))}
+          </ul>
+          {more(counts.youOwe - carry.youOwe.length)}
+        </>
+      )}
+      {carry.theyOwe.length > 0 && (
+        <>
+          <p className={clsx(sub, "pt-1.5")}>{t("prepTheyOwe")}</p>
+          <ul className="flex flex-col pb-1">
+            {carry.theyOwe.map((x) => (
+              <TaskLine key={x.id} task={x} today={today} locale={locale} who />
+            ))}
+          </ul>
+          {more(counts.theyOwe - carry.theyOwe.length)}
+        </>
+      )}
+      {carry.doneSince.length > 0 && (
+        <details className="pt-1.5">
+          <summary className={clsx(sub, "cursor-pointer rounded select-none pointer-coarse:py-2")}>
+            {t("prepDoneSince")} · <span className="tabular-nums">{counts.doneSince}</span>
+          </summary>
+          <ul className="flex flex-col">
+            {carry.doneSince.map((x) => (
+              <TaskLine key={x.id} task={x} today={today} locale={locale} quiet />
+            ))}
+          </ul>
+          {more(counts.doneSince - carry.doneSince.length)}
+        </details>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The prep itself: "From the last meeting" (the previous occurrence and its tasks), "Last time"
+ * (the latest items with these people, each with its date and source) and "Open with them" (my
+ * tasks, and what I wait on). A part with nothing in it is not
  * shown; with nothing at all the component renders nothing.
  */
 export function PrepBody({ prep, stacked }: { prep: MeetingPrep; stacked?: boolean }) {
   const { t, locale, today, timezone } = useI18n();
-  const open = prep.mine.length + prep.waiting.length > 0;
-  if (!prep.lastTime.length && !open) return null;
+  // Tasks listed under "From the last meeting" are not repeated under "Open with them". Without
+  // tasks, the previous notes get their own line only when "Last time" does not already list them.
+  const carry = prep.fromLastTime;
+  const withTasks = !!carry && carry.counts.youOwe + carry.counts.theyOwe + carry.counts.doneSince > 0;
+  const showCarry = !!carry && (withTasks || !prep.lastTime.some((c) => c.id === carry.previous.id));
+  const carried = new Set(carry ? [...carry.youOwe, ...carry.theyOwe].map((x) => x.id) : []);
+  const mine = prep.mine.filter((x) => !carried.has(x.id));
+  const waiting = prep.waiting.filter((x) => !carried.has(x.id));
+  const open = mine.length + waiting.length > 0;
+  if (!prep.lastTime.length && !open && !showCarry) return null;
   return (
     <div className={clsx("grid gap-x-8 gap-y-3", !stacked && prep.lastTime.length > 0 && open && "sm:grid-cols-2")}>
+      {showCarry && <CarryOver carry={carry} className="col-span-full" />}
       {prep.lastTime.length > 0 && (
         <div className="min-w-0">
           <h4 className={label}>{t("prepLastTime")}</h4>
@@ -96,22 +168,22 @@ export function PrepBody({ prep, stacked }: { prep: MeetingPrep; stacked?: boole
       {open && (
         <div className="min-w-0">
           <h4 className={label}>{t("prepOpen")}</h4>
-          {prep.mine.length > 0 && (
+          {mine.length > 0 && (
             <>
               <p className="text-[12px] leading-4 text-ink-3">{t("prepMine")}</p>
               <ul className="flex flex-col pb-1">
-                {prep.mine.map((x) => (
+                {mine.map((x) => (
                   <TaskLine key={x.id} task={x} today={today} locale={locale} />
                 ))}
               </ul>
               {prep.more.mine > 0 && <p className="pb-1 text-[12px] text-ink-3">+ {prep.more.mine}</p>}
             </>
           )}
-          {prep.waiting.length > 0 && (
+          {waiting.length > 0 && (
             <>
               <p className="text-[12px] leading-4 text-ink-3">{t("prepWaiting")}</p>
               <ul className="flex flex-col">
-                {prep.waiting.map((x) => (
+                {waiting.map((x) => (
                   <TaskLine key={x.id} task={x} today={today} locale={locale} />
                 ))}
               </ul>

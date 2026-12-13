@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { listEntities, listProjects } from "@/lib/db";
 import { relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { Avatar } from "@/components/EntityBits";
+import { RowFilter } from "@/components/RowFilter";
 import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
+
+export function generateMetadata(): Metadata {
+  return { title: t("peopleAndTopics") };
+}
 
 /** People as a Contacts list (avatar, name, role, projects) and topics as neutral capsules. */
 export default function PeoplePage() {
@@ -13,15 +19,18 @@ export default function PeoplePage() {
   const projectsOf = (s: string | null) => (s ? s.split(",").filter(Boolean) : []);
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-4">
       <header>
         <PageTitle>{t("peopleAndTopics")}</PageTitle>
       </header>
 
       {!people.length && !topics.length && <Empty>{t("noPeople")}</Empty>}
 
+      {(people.length > 0 || topics.length > 0) && (
+      <RowFilter label={t("peopleFilter")} none={t("filterNone")} clear={t("filterClear")} count={t("filterCount")} className="flex flex-col gap-6">
+
       {people.length > 0 && (
-        <section className="flex flex-col">
+        <section data-filter-group="" className="flex flex-col">
           <header className="flex min-h-8 items-baseline pb-1">
             <SectionTitle count={people.length}>{t("people")}</SectionTitle>
           </header>
@@ -29,7 +38,7 @@ export default function PeoplePage() {
             {people.map((p) => {
               const projects = projectsOf(p.projects);
               return (
-                <li key={p.id} className="group/row">
+                <li key={p.id} data-filter-text={[p.name, p.aliases, p.notes, ...projects.map((slug) => names[slug] || slug)].filter(Boolean).join(" ")} className="group/row">
                   <Link href={`/people/${p.id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 transition-colors hover:bg-panel-2/70">
                     <Avatar name={p.name} />
                     {/* Inset separator: starts after the avatar, as in Contacts. */}
@@ -66,7 +75,7 @@ export default function PeoplePage() {
       )}
 
       {topics.length > 0 && (
-        <section className="flex flex-col">
+        <section data-filter-group="" className="mt-4 flex flex-col">
           <header className="flex min-h-8 items-baseline pb-2">
             <SectionTitle count={topics.length}>{t("topics")}</SectionTitle>
           </header>
@@ -74,6 +83,7 @@ export default function PeoplePage() {
             {topics.map((tp) => (
               <Link
                 key={tp.id}
+                data-filter-text={[tp.name, tp.aliases, tp.notes].filter(Boolean).join(" ")}
                 href={`/people/${tp.id}`}
                 className="inline-flex h-7 items-center gap-1.5 rounded-full bg-panel-2 px-3 text-[13px] text-ink transition-colors hover:bg-panel-3 pointer-coarse:h-9"
               >
@@ -97,6 +107,8 @@ export default function PeoplePage() {
             ))}
           </div>
         </section>
+      )}
+      </RowFilter>
       )}
     </div>
   );

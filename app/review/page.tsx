@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import clsx from "clsx";
 import { Activity, ArrowRight, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { activityByDay, firstActivityDate, triageStats, weekActivity } from "@/lib/activity";
+import { activityByDay, dropReasonStats, firstActivityDate, triageStats, weekActivity } from "@/lib/activity";
+import { DROP_REASONS, DROP_REASON_LABEL } from "@/lib/drop-reasons";
 import { localDate, localTime } from "@/lib/config";
 import { addDays, fmtDate, isDate, isoWeek, mondayOf } from "@/lib/dates";
 import type { ContextItem, Task } from "@/lib/db";
@@ -12,13 +14,20 @@ import { locale, t } from "@/lib/i18n";
 import { capitalize } from "@/lib/format";
 import { TaskList } from "@/components/TaskRow";
 import { StaleTasks } from "@/components/StaleTasks";
-import { UndoToast } from "@/components/UndoToast";
 import { staleTasks } from "@/lib/stale-tasks";
 import { Empty, KIND_ICON, Markdown, PageTitle, ProjectChip, ProjectDot, SectionTitle } from "@/components/ui";
 
 const FIRST_ITEMS = 8;
 
 type Group = { slug: string | null; context: ContextItem[]; done: Task[]; added: Task[] };
+
+/** "Week 50": the week the page shows, as in its heading. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ w?: string }> }): Promise<Metadata> {
+  const { w } = await searchParams;
+  const thisMonday = mondayOf(localDate());
+  const requested = isDate(w) ? mondayOf(w) : thisMonday;
+  return { title: `${t("week")} ${isoWeek(requested > thisMonday ? thisMonday : requested).week}` };
+}
 
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
   const { w } = await searchParams;
@@ -71,6 +80,12 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     { label: t("reviewAlreadyDone"), value: triage.done },
     { label: t("reviewDropped"), value: triage.dropped },
   ];
+  // Why the week's dropped tasks from Claude were dropped; nothing when none were.
+  const dropStats = dropReasonStats(monday);
+  const dropReasons = [
+    ...DROP_REASONS.map((r) => ({ label: t(DROP_REASON_LABEL[r]), value: dropStats[r] })),
+    { label: t("dropReasonNone"), value: dropStats.none },
+  ].filter((r) => r.value > 0);
   const dayMax = Math.max(0, ...days.map((d) => d.context + d.done));
   const level = (n: number) => (n === 0 || dayMax === 0 ? 0 : Math.min(4, Math.ceil((4 * n) / dayMax)));
 
@@ -170,17 +185,19 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         </section>
       )}
 
-      {triage.total > 0 && (
+      {(triage.total > 0 || dropReasons.length > 0) && (
         <section className="flex flex-col gap-2" aria-label={t("reviewTriage")}>
-          <SectionTitle count={triage.total}>{t("reviewTriage")}</SectionTitle>
-          <dl className="grid max-w-2xl grid-cols-2 gap-x-8 text-[13px] sm:grid-cols-4">
-            {triageRows.map((s) => (
-              <div key={s.label} className="flex items-baseline gap-2 border-b border-line py-1.5">
-                <dt className="text-ink-2">{s.label}</dt>
-                <dd className={clsx("ml-auto tabular-nums", s.value > 0 ? "font-semibold" : "text-ink-3")}>{s.value}</dd>
-              </div>
-            ))}
-          </dl>
+          <SectionTitle count={triage.total || undefined}>{t("reviewTriage")}</SectionTitle>
+          {triage.total > 0 && (
+            <dl className="grid max-w-2xl grid-cols-2 gap-x-8 text-[13px] sm:grid-cols-4">
+              {triageRows.map((s) => (
+                <div key={s.label} className="flex items-baseline gap-2 border-b border-line py-1.5">
+                  <dt className="text-ink-2">{s.label}</dt>
+                  <dd className={clsx("ml-auto tabular-nums", s.value > 0 ? "font-semibold" : "text-ink-3")}>{s.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {triage.dropShare !== null && (
             <p className="max-w-2xl text-[13px] leading-[18px] text-ink-2">
               {t("reviewDropShare")}:{" "}
@@ -188,6 +205,17 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
                 {triage.claudeDropped}/{triage.claudeTotal} ({Math.round(triage.dropShare * 100)} %)
               </span>
               <span className="block text-[12px] leading-4 text-ink-3">{t("reviewDropShareHint")}</span>
+            </p>
+          )}
+          {dropReasons.length > 0 && (
+            <p className="max-w-2xl text-[13px] leading-[18px] text-ink-2">
+              {t("reviewDropReasons")}:{" "}
+              {dropReasons.map((r, i) => (
+                <span key={r.label}>
+                  {i > 0 && <span aria-hidden> · </span>}
+                  {r.label.toLocaleLowerCase(locale())} <span className="font-semibold text-ink tabular-nums">{r.value}</span>
+                </span>
+              ))}
             </p>
           )}
         </section>
@@ -255,9 +283,6 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
 
       {/* What sits without a date is a question for now, not for a past week. */}
       {isCurrent && <StaleTasks tasks={staleTasks(today)} today={today} projectNames={Object.fromEntries(projects.map((p) => [p.slug, p.name]))} />}
-
-      {/* Outside the section: it must outlive the section when the last old task is dropped. */}
-      {isCurrent && <UndoToast />}
 
       {quiet.length > 0 && (
         <section className="flex flex-col gap-2">

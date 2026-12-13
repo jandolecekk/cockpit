@@ -33,15 +33,16 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
   - the morning brief and today's meetings on a timeline,
   - **New from Claude**: tasks Claude created, waiting for you to keep, snooze, mark as already done or drop, with keyboard shortcuts,
   - due today, up next (plan a task for today, tomorrow or by Friday with one key) and the last sync, as one list or grouped by project,
+  - **Undo this sync** on the last sync, for a run that went wrong: it drops the tasks Claude created, reopens the ones it closed and hides the context it added (nothing is deleted, and tasks you already changed stay), with Redo right after,
   - waiting on, with a follow-up date (3 working days after you park a task, unless you set one).
-- **Tasks**: a kanban board with drag and drop, and a task drawer with the source and context of every task. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches.
-- **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page.
+- **Tasks**: a list and a kanban board with drag and drop, a filter field that narrows either by text, and a task drawer with the source and context of every task. Dropped tasks stay listed and can be restored. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches tasks, projects, people and the timeline, ignoring diacritics and case; `?` shows every keyboard shortcut.
+- **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page, and "New project" creates one that has no folder yet.
 - **Close the day**: in the evening, two minutes: what got done, move or drop what is left over, an optional line about the day.
 - **Week**: a weekly review per project, with the old tasks that never got a date to plan or drop.
-- **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
+- **People & topics** and **Graph**: who and what comes up across projects, linked through shared context. Rename an entry, describe it, turn a person into a topic or merge a duplicate into the right one; the list filters as you type.
 - **Timeline**: every context item with its source: an "Open source" link to the meeting notes, message, pull request or commit when the source tool gives one, and a one-click `claude --resume` command for a session.
-- **Meeting prep**: before a meeting, who it is with, what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
-- **MCP server** with 21 tools, so any Claude Code session can use the cockpit.
+- **Meeting prep**: before a meeting, who it is with, what came out of the last occurrence (what you owe, what they owe, what was done since), what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
+- **MCP server** with 23 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
 - **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review and, if you turn it on, an evening nudge to close the day. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
@@ -72,6 +73,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 Claude may create tasks, but you decide which ones stay. New tasks show up under **New from Claude** until you keep or drop them. The server also guards what Claude can do:
 - Tasks are never deleted; dropping one sets its status to `dropped`.
 - A dropped task is never created again, and duplicates are caught.
+- **Triage that learns.** When you drop a task, a note at the foot of the window asks why: already done, not mine, duplicate or not relevant. One click, or the keys 1 to 4; skip it and nothing is lost, the task is dropped either way. The reason is kept in the task's history, the weekly review counts the week's dropped tasks from Claude by reason, and the next `/sync` reads the recent ones before it creates tasks: it leaves out what resembles a task you dropped as a duplicate, not yours or not relevant, and looks harder for proof that work is finished after "already done".
 - Claude closes a task only with evidence (a commit, a message, a session), and at most 10 per session.
 
 ## Requirements
@@ -173,9 +175,19 @@ For each of today's meetings, cockpit puts together a short prep from what it al
 - **last time**: the one to three most recent meetings, chat threads, e-mails, sessions and decisions tagged with these people, each with its date and source,
 - **open with them**: your open tasks that involve them, and the tasks where you are waiting on them.
 
+**From the last meeting.** For a recurring meeting, or one you hold again with the same people, the prep starts with what came out of the previous occurrence: the link to its notes with the date, the tasks from it that are still open, split into **You owe** and **They owe** (tasks where you wait on someone), and, folded, what was **Done since**. Each list shows five tasks and says how many more there are; a click on a task opens it. Nothing is summarised or guessed: every line is a task whose source is that meeting's notes, or the notes themselves. With no tasks from the last occurrence, only its notes are listed.
+
+The previous occurrence is found from what cockpit stores, without asking the calendar:
+
+- the event carries the same reference as an earlier event (a calendar that gives every occurrence of a series one id), and that earlier event has notes: notes of that day with the same title, or notes that start during it (15 minutes either side) with at least half of the same people. Another meeting held the same day is not part of the series, and a reference shared by events with different titles (a video-call link) is not read as a series; else
+- notes with the same title and at least half of the same people. Case, spacing, recurrence words ("weekly", also in brackets), dates and a counter at the end ("#12", "week 49") are ignored; other bracketed text and numbers inside a title stay, so "Demo prep (Acme)" is not "Demo prep (Globex)" and "Phase 1 kickoff" is not "Phase 2 kickoff". A title that names no particular meeting ("Sync", "1:1", "Catch-up") needs nearly the same people (four of five); else
+- notes with exactly the same people, when the titles do not contradict that: both are generic, or one is and you meet at least two other people (your own entry among the people does not count; three when the config has neither `userName` nor `userEmails`).
+
+Two meetings with different real names are never taken for one, and when in doubt nothing is shown. Attendees cockpit does not know count as people the earlier meeting did not have. Open tasks come from the last four occurrences, finished ones from the latest.
+
 Click a meeting in the day strip to see it. A meeting that starts within two hours (or is running) also gets a "Next meeting" card on Today. Nothing is shown for a meeting with nobody cockpit knows, and a part with nothing in it is left out. In a Claude Code session, "prep me for my next meeting" uses the same data (`get_meeting_prep`).
 
-The prep is only as good as what `/sync` stores: the calendar source must give attendees, and meeting notes must be tagged with the people who were there. Both are in the `/sync` skill; a person's e-mail address saved as an alias (People → the person, or `upsert_entity`) makes calendar addresses match. An address matches only as an exact alias (or when it spells the person's full name); it is never matched by first name. Your own addresses go in `userEmails`. Items and tasks of projects in `exclude` are never shown.
+The prep is only as good as what `/sync` stores: the calendar source must give attendees, and meeting notes must be tagged with the people who were there. For "From the last meeting", a task created from a meeting must carry the same `source_ref` as the meeting's notes. All three are in the `/sync` skill; a person's e-mail address saved as an alias (People → the person, or `upsert_entity`) makes calendar addresses match. An address matches only as an exact alias (or when it spells the person's full name); it is never matched by first name. Your own addresses go in `userEmails`. Items and tasks of projects in `exclude` are never shown.
 
 ## Use it from Claude Code
 
@@ -183,7 +195,7 @@ Once the MCP server is registered for your user, any session can use the cockpit
 
 > "What's on today?" · "Add a task to website: ship the pricing page, due Friday" · "What did we decide about the pricing calculator?" · "What's going on with Anna?" · "Mark the Stripe task done, it shipped in a1b2c3d"
 
-Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `record_sync`.
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `get_triage_feedback`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `begin_sync`, `record_sync`.
 
 ### How Claude creates tasks
 
@@ -191,7 +203,7 @@ When you tell Claude "create a task ..." in a session, it creates the task right
 
 The `/sync` and `/backfill` runs and scheduled tasks never ask: they set a due date or project only when a source proves it (a meeting says "by Friday", the session was in that project) and leave the rest blank for you to fill in during triage.
 
-Claude never creates the same task twice (it updates the existing one) and never brings back, on its own, a task you dropped. It closes a task only with evidence, such as the commit or message that proves it is done, and at most 10 per session. Nothing is deleted: a task you don't want is dropped.
+Claude never creates the same task twice (it updates the existing one) and never brings back, on its own, a task you dropped. It closes a task only with evidence, such as the commit or message that proves it is done, and at most 10 per session. Nothing is deleted: a task you don't want is dropped. When Claude drops one for you it can record why (`update_task` with `reason`), and `get_triage_feedback` gives it the tasks it created that you dropped in the app in the last 30 days, with the reason (titles shortened to one line), so it does not create the like again.
 
 The server tells Claude these rules itself (MCP `instructions`), and every tool carries MCP annotations: read-only tools are marked `readOnlyHint`, and only `set_events`, `tag_context` and `merge_entities`, which replace or remove rows, are marked destructive. Clients that honour these hints can ask for fewer permissions; to skip the prompts entirely, allow the tools in `~/.claude/settings.json`, e.g. `"permissions": { "allow": ["mcp__cockpit__get_today", "mcp__cockpit__list_tasks"] }`, or `"mcp__cockpit"` for all of them.
 

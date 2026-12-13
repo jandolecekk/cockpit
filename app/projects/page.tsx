@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import clsx from "clsx";
 import { ArrowRight } from "lucide-react";
@@ -9,8 +10,13 @@ import { projectColor } from "@/lib/ui-format";
 import { PROJECT_STATUS_LABEL, isProjectStatus } from "@/lib/project-edit";
 import { Card, Empty, PageTitle, Pill } from "@/components/ui";
 import { ActivityCard } from "@/components/ActivityCard";
+import { NewProject } from "@/components/ProjectEditor";
 
 type ProjectItem = ReturnType<typeof listProjects>[number];
+
+export function generateMetadata(): Metadata {
+  return { title: t("projects") };
+}
 
 export default function ProjectsPage() {
   const projects = listProjects({ includeDone: true });
@@ -22,9 +28,14 @@ export default function ProjectsPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <header className="-mb-3">
-        <PageTitle>{t("projects")}</PageTitle>
-        <p className="mt-0.5 text-[13px] text-ink-3">{t("projectsHint")}</p>
+      <header className="-mb-3 flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <PageTitle>{t("projects")}</PageTitle>
+          <p className="mt-0.5 text-[13px] text-ink-3">{t("projectsHint")}</p>
+        </div>
+        <div className="pt-1">
+          <NewProject others={projects.filter((p) => p.status !== "done").map((p) => ({ name: p.name, color: p.color }))} />
+        </div>
       </header>
 
       {projects.length === 0 ? (
