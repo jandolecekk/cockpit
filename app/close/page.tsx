@@ -5,12 +5,13 @@ import { CarryRow, DoneList } from "@/components/CloseDay";
 import { quietButton } from "@/components/styles";
 import { TriageKeys } from "@/components/TriageKeys";
 import { Card, Empty, PageTitle } from "@/components/ui";
-import { localDate, localTime } from "@/lib/config";
+import { localTime } from "@/lib/config";
+import { addDays, fmtDate } from "@/lib/dates";
 import { CLOSE_NOTE_MAX } from "@/lib/day-close";
-import { closeNote, dayClosed, doneToday, leftToday } from "@/lib/day-close-db";
+import { carryTarget, closeDate, closeNote, dayClosed, doneToday, leftToday } from "@/lib/day-close-db";
 import { listProjects } from "@/lib/db";
-import { capitalize, longDate } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { capitalize } from "@/lib/format";
+import { locale, t } from "@/lib/i18n";
 
 /**
  * Close the day, in the order of an evening: what got done (read-only), what is left over (move
@@ -18,7 +19,14 @@ import { t } from "@/lib/i18n";
  * leaving half-way keeps what was done. See docs/design.md, "Close the day".
  */
 export default function CloseDayPage() {
-  const today = localDate();
+  // The day being closed: before 04:00 that is still yesterday (lib/day-close.ts).
+  const today = closeDate();
+  // "Tomorrow" skips the weekend when weekends are off; then the button names the day it means.
+  const target = carryTarget(today);
+  const weekday = fmtDate(target, locale(), { weekday: "long" });
+  const isTomorrow = target === addDays(today, 1);
+  const tomorrowLabel = isTomorrow ? t("snooze") : capitalize(weekday);
+  const allLabel = isTomorrow ? t("closeAllTomorrow") : t("closeAllTo").replace("{day}", locale().startsWith("cs") ? weekday : capitalize(weekday));
   const done = doneToday(today);
   const left = leftToday(today);
   const closed = dayClosed(today);
@@ -34,7 +42,7 @@ export default function CloseDayPage() {
             {t("today")}
           </Link>
           <span aria-hidden> · </span>
-          {capitalize(longDate())}
+          {capitalize(fmtDate(today, locale(), { weekday: "long", day: "numeric", month: "long" }))}
         </p>
         <PageTitle className="mt-0.5">{t("closeDay")}</PageTitle>
         <p className="mt-2 text-[15px] leading-[22px] text-ink-2">{t("closeDayLead")}</p>
@@ -58,7 +66,7 @@ export default function CloseDayPage() {
         action={
           left.length > 1 ? (
             <form action={carryAll}>
-              <button className={quietButton}>{t("closeAllTomorrow")}</button>
+              <button className={quietButton}>{allLabel}</button>
             </form>
           ) : undefined
         }
@@ -68,7 +76,7 @@ export default function CloseDayPage() {
             <TriageKeys>
               <ul className="flex flex-col">
                 {left.map((task) => (
-                  <CarryRow key={task.id} task={task} today={today} projectNames={names} />
+                  <CarryRow key={task.id} task={task} today={today} tomorrowLabel={tomorrowLabel} projectNames={names} />
                 ))}
               </ul>
             </TriageKeys>

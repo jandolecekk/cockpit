@@ -2,7 +2,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { Check } from "lucide-react";
 import { carryTask } from "@/app/actions";
-import { getConfig, localDate, localHm, localTime } from "@/lib/config";
+import { getConfig, localHm, localTime } from "@/lib/config";
 import { addDays } from "@/lib/dates";
 import { closePromptDue } from "@/lib/day-close";
 import { dayClosed } from "@/lib/day-close-db";
@@ -16,11 +16,11 @@ import { PriorityFlag, ProjectDot } from "./ui";
 
 /**
  * Today's header: from the configured hour (closeDayFrom, 16:00) a quiet "Close the day" button;
- * once the day is closed, a small "Day closed" mark with the time instead. Nothing before then
- * (the command palette always has it).
+ * once the day is closed, a small "Day closed" mark with the time instead. Both last through the
+ * night until 04:00, when the next day begins. Nothing before the hour (the command palette always has it).
  */
 export function CloseDayPrompt() {
-  const closed = dayClosed(localDate());
+  const closed = dayClosed(); // the day being closed: until 04:00 still yesterday
   if (closed) {
     return (
       <p className="mt-3">
@@ -70,10 +70,22 @@ export function DoneList({ tasks, projectNames }: { tasks: Task[]; projectNames:
 }
 
 /**
- * Step 2: one task that was due and is still open, with Tomorrow / Pick a date / No date / Drop
- * (keys S, P, U, X through TriageKeys). Buttons are always visible: deciding is the point here.
+ * Step 2: one task that was due and is still open, with Tomorrow (or "Monday" when the weekend is
+ * skipped) / Pick a date / No date / Drop (keys S, P, U, X through TriageKeys). Buttons are always visible: deciding is the point here.
  */
-export function CarryRow({ task, today, projectNames }: { task: Task; today: string; projectNames: Record<string, string> }) {
+export function CarryRow({
+  task,
+  today,
+  tomorrowLabel,
+  projectNames,
+}: {
+  task: Task;
+  /** The day being closed. */
+  today: string;
+  /** "Tomorrow", or the weekday when the next working day is not the next calendar day. */
+  tomorrowLabel: string;
+  projectNames: Record<string, string>;
+}) {
   const due = dueLabel(task.due);
   const btn =
     "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9 pointer-coarse:px-3 @max-md:pointer-coarse:px-2";
@@ -114,7 +126,7 @@ export function CarryRow({ task, today, projectNames }: { task: Task; today: str
           </span>
         </TaskOpen>
         <div className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:flex-wrap @max-3xl:pb-2.5 @max-md:gap-1">
-          {act("tomorrow", "snooze", t("snooze"), "S", clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110"))}
+          {act("tomorrow", "snooze", tomorrowLabel, "S", clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110"))}
           <PickDate
             id={task.id}
             min={addDays(today, 1)}

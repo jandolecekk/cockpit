@@ -84,8 +84,11 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
   const items: Item[] = useMemo(() => {
     const list: Item[] = hits.map((hit) => ({ kind: "hit", hit }));
     // Commands: closing the day is always here, whatever the hour (Today offers it only in the evening).
+    // First with an empty query, where the palette is a menu; after the matches once you type.
     const needle = q.trim().toLowerCase();
-    if (!needle || t("closeDay").toLowerCase().includes(needle)) list.push({ kind: "go", label: t("closeDay"), href: "/close" });
+    const closeDay: Item = { kind: "go", label: t("closeDay"), href: "/close" };
+    if (!needle) list.unshift(closeDay);
+    else if (t("closeDay").toLowerCase().includes(needle)) list.push(closeDay);
     // Enter opens the best match; creating is the fallback (or Cmd/Ctrl+Enter).
     if (q.trim().length >= 2) list.push({ kind: "create", label: q.trim() });
     return list;
