@@ -132,11 +132,20 @@ test("emoji and punctuation in the query", () => {
 });
 
 test("hostile input never throws, in the palette or on the timeline", () => {
-  const nasty = ['"', '""', "'", "*", "^", ":", "-", "()", "AND", "OR", "NOT", "NEAR", "a AND", "NOT a", "NEAR(a b)", "a:b", "title:x", "{title body}:x", "a*", "*a", '"a" OR "b"', "a - b", "(((", ")))", "\\", "%", "_", "x".repeat(50_000), "🙂".repeat(2_000), "žluťoučký kůň", "日本語 テスト", "مرحبا", "a\u0000b", "‮", "x'; DROP TABLE tasks; --"];
+  const nasty = ['"', '""', "'", "*", "^", ":", "-", "()", "AND", "OR", "NOT", "NEAR", "a AND", "NOT a", "NEAR(a b)", "a:b", "title:x", "{title body}:x", "a*", "*a", '"a" OR "b"', "a - b", "(((", ")))", "\\", "%", "_", "x".repeat(50_000), "🙂".repeat(2_000), "žluťoučký kůň", "日本語 テスト", "مرحبا", "a\u0000b", "‮", "x'; DROP TABLE tasks; --", "schu\uD800", "\uDC00schu", "\uD800", "a \uDBFF b"];
   for (const q of nasty) {
     assert.doesNotThrow(() => db.searchAll(q), JSON.stringify(q.slice(0, 40)));
     assert.doesNotThrow(() => db.listContext({ q }), JSON.stringify(q.slice(0, 40)));
     assert.doesNotThrow(() => db.listContextPage({ q, before: "2026-11-03T10:00:00.000Z|2" }, 2), JSON.stringify(q.slice(0, 40)));
+    assert.doesNotThrow(() => search.parseQuery(q));
+    assert.doesNotThrow(() => search.contextSearchWhere(raw(), q));
+    assert.doesNotThrow(() => search.searchRanked(raw(), q, { taskStatuses: ["todo"] }));
+  }
+  // A lone surrogate is dropped: the rest of the word is searched and the link is a valid URL.
+  for (const q of ["schu\uD800", "\uDC00schu"]) {
+    const ctx = db.searchAll(q).filter((h) => h.type === "context");
+    assert.equal(ctx.length, 2, JSON.stringify(q));
+    assert.ok(ctx.every((h) => h.href === "/timeline?q=schu"));
   }
   assert.equal(db.listTasks().length, 2, "the tasks are still there");
   // Operators are words: "NOT" excludes nothing, "OR" widens nothing.
@@ -307,15 +316,12 @@ test("the doctor's check sees an index out of step, and a rebuild repairs it wit
   raw().exec("DROP TRIGGER context_fts_ai");
   db.pushContext({ kind: "note", title: "Unindexed ibex", source_ref: "gap-1" });
   const rows = count();
-  assert.deepEqual(timeline("ibex"), []);
   const status = search.searchIndexStatus(raw())!;
   assert.deepEqual(status.filter((s) => !s.inStep).map((s) => s.table), ["context_items"]);
   assert.equal(status.find((s) => s.table === "context_items")!.rows - status.find((s) => s.table === "context_items")!.indexed, 1);
-  // The next open puts the trigger back and, because it was missing, indexes again.
-  const g = globalThis as unknown as { __cockpitDb?: DatabaseSync };
-  g.__cockpitDb!.close();
-  delete g.__cockpitDb;
+  // The next search notices the missing trigger, puts it back and, because it was missing, indexes again.
   assert.deepEqual(timeline("ibex"), ["Unindexed ibex"]);
+  assert.equal(raw().prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE '%_fts_%'").all().length, 12);
   assert.equal(count(), rows);
   assertInStep();
   // The explicit rebuild does the same and is safe to repeat.
@@ -326,6 +332,23 @@ test("the doctor's check sees an index out of step, and a rebuild repairs it wit
   assert.deepEqual(timeline("ibex"), ["Unindexed ibex"]);
   assert.equal(count(), rows);
   assertInStep();
+});
+
+test("the deep check finds an index whose words differ although the counts agree", () => {
+  const t = db.createTask({ title: "Polish the armadillo", created_by: "me", allow_similar: true }).task;
+  // No code does this: REPLACE removes the old row without firing the delete trigger, so its words stay in the index.
+  raw().prepare("INSERT OR REPLACE INTO tasks (id, title, status, created_by, reviewed, created_at, updated_at) VALUES (?, 'Polish the axolotl', 'todo', 'me', 1, ?, ?)").run(t.id, t.created_at, t.created_at);
+  assert.ok(search.searchIndexStatus(raw())!.every((s) => s.inStep), "the counts alone see nothing");
+  const deep = search.searchIndexStatus(raw(), { deep: true })!;
+  assert.deepEqual(deep.filter((s) => !s.inStep).map((s) => [s.table, s.problem]), [["tasks", "content"]]);
+  assert.ok(deep.filter((s) => s.table !== "tasks").every((s) => s.inStep && (s.table === "projects" || s.verified)));
+  // Above the row limit the deep check is skipped, and says so.
+  const skipped = search.searchIndexStatus(raw(), { deep: true, deepLimit: 1 })!.find((s) => s.table === "tasks")!;
+  assert.deepEqual([skipped.inStep, skipped.verified], [true, false]);
+  search.rebuildSearchIndex(raw());
+  assert.ok(search.searchIndexStatus(raw(), { deep: true })!.every((s) => s.inStep));
+  assert.deepEqual(titles("armadillo"), []);
+  assert.deepEqual(titles("axolotl"), ["Polish the axolotl"]);
 });
 
 test("a few thousand items: indexing and searching stay quick", () => {

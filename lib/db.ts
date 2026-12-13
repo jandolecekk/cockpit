@@ -11,7 +11,7 @@ import { isProjectColor, pickProjectColor, type ProjectColorName } from "./ui-fo
 import { isProjectStatus, type ProjectEdit } from "./project-edit.ts";
 import { httpUrl, sessionIdOf, sourceUrl } from "./links.ts";
 import { joinAttendees } from "./events.ts";
-import { contextSearchWhere, ensureSearchIndex, searchRanked } from "./search.ts";
+import { cleanQuery, contextSearchWhere, ensureSearchIndex, keepWritableWithoutFts, searchRanked } from "./search.ts";
 
 export type TaskStatus = "todo" | "doing" | "waiting" | "done" | "dropped";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "waiting", "done", "dropped"];
@@ -285,6 +285,7 @@ export function getDb(): DatabaseSync {
       migrate(g.__cockpitDb);
       g.__cockpitSchema = SCHEMA;
     }
+    keepWritableWithoutFts(g.__cockpitDb); // only a SQLite without FTS5 does anything here (lib/search.ts)
     return g.__cockpitDb;
   }
   const file = dbPath();
@@ -1327,12 +1328,6 @@ export function listContext(
     where.push("ts >= ?");
     params.push(toIso(opts.since) || opts.since);
   }
-  if (opts.q) {
-    // Full-text (or LIKE without FTS5) as conditions on context_items itself, so the order and the cursor below stay as they are.
-    const found = contextSearchWhere(getDb(), opts.q);
-    where.push(...found.where);
-    params.push(...found.params);
-  }
   // Older than a cursor: items strictly after it in the newest-first order (ties on ts go by id).
   const before = parseContextCursor(opts.before);
   const tail: (string | number)[] = [];
@@ -1341,11 +1336,21 @@ export function listContext(
     tail.push(before.ts, before.ts, before.id);
   }
   const limit = Math.max(1, Math.min(opts.limit ?? 100, 1000));
-  return plainAll(
-    getDb()
-      .prepare(`SELECT * FROM context_items WHERE ${where.join(" AND ")} ORDER BY ts DESC, id DESC LIMIT ${limit}`)
-      .all(...params, ...tail),
-  );
+  // The search, full-text or LIKE (lib/search.ts), is more conditions on context_items itself, so the order and the cursor stay as they are.
+  const run = (found: { where: string[]; params: string[] }): ContextItem[] =>
+    plainAll(
+      getDb()
+        .prepare(`SELECT * FROM context_items WHERE ${[...found.where, ...where].join(" AND ")} ORDER BY ts DESC, id DESC LIMIT ${limit}`)
+        .all(...found.params, ...params, ...tail),
+    );
+  if (!opts.q) return run({ where: [], params: [] });
+  const found = contextSearchWhere(getDb(), opts.q);
+  try {
+    return run(found);
+  } catch (e) {
+    if (!found.indexed) throw e;
+    return run(contextSearchWhere(getDb(), opts.q, undefined, { like: true })); // an index that cannot be read: LIKE for this call
+  }
 }
 
 /** One page of context, newest first, with the cursor for the next (older) page when there is one. */
@@ -1728,7 +1733,7 @@ export function searchAll(q: string, limit = 20): SearchHit[] {
       hits.push({ type: e.kind, id: `e${e.id}`, title: e.name, subtitle: e.notes || undefined, href: `/people/${e.id}` });
     // Timeline items come last and open the timeline on the same search; the snippet is plain text.
     for (const c of found.context as (ContextItem & { snippet: string | null })[])
-      hits.push({ type: "context", id: `c${c.id}`, title: c.title, subtitle: (c.snippet || "").replace(/\s+/g, " ").trim().slice(0, 160) || undefined, href: `/timeline?q=${encodeURIComponent(q.trim())}` });
+      hits.push({ type: "context", id: `c${c.id}`, title: c.title, subtitle: (c.snippet || "").replace(/\s+/g, " ").trim().slice(0, 160) || undefined, href: `/timeline?q=${encodeURIComponent(cleanQuery(q))}` });
     // Titles that start with what was typed first, then by kind; within a kind the ranking of the index stays (the sort is stable).
     const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const starts = (h: SearchHit) => Number(!fold(h.title).startsWith(fold(needle)));

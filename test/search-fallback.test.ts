@@ -1,6 +1,5 @@
-// Search without FTS5 (a Node linked to a SQLite built without it; forced here with
-// COCKPIT_NO_FTS=1): everything works on the LIKE search as before, no index is created, and
-// a database that already has the index stays writable and gets it back, complete, afterwards.
+// Search with COCKPIT_NO_FTS=1: this process searches with LIKE, as before full-text search, and
+// neither creates nor removes the index. (A SQLite without the fts5 module: test/search-processes.test.ts.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -42,7 +41,7 @@ function fill() {
 test("without FTS5 nothing is indexed and nothing fails", () => {
   const raw = open(path.join(dir, "plain.db"), false);
   fill();
-  assert.equal(search.fts5Available(raw), false);
+  assert.equal(search.fts5Available(raw), true, "the module is there; this process just does not use it");
   assert.equal(search.searchIndexed(raw), false);
   assert.equal(ftsObjects(raw, "table") + ftsObjects(raw, "trigger"), 0);
   assert.equal(search.searchIndexStatus(raw), null);
@@ -66,40 +65,33 @@ test("the LIKE search answers as it always did", () => {
   assert.deepEqual(titles("dan"), ["Dana Nováková", "Připravit schůzku"]);
   assert.deepEqual(titles("web"), ["Website relaunch"]);
   assert.deepEqual(titles("ceník"), []);
-  for (const q of ['"', "*", "a AND", "NEAR(", "%", "_", "x".repeat(20_000), "🙂"]) {
+  for (const q of ['"', "*", "a AND", "NEAR(", "%", "_", "x".repeat(20_000), "🙂", "schu\uD800", "\uDC00schu"]) {
     assert.doesNotThrow(() => db.searchAll(q));
     assert.doesNotThrow(() => db.listContext({ q }));
   }
 });
 
-test("a database indexed by a build with FTS5 stays writable without it, and is indexed again when FTS5 is back", () => {
+test("COCKPIT_NO_FTS=1 on an indexed database only changes how this process searches", () => {
   const file = path.join(dir, "mixed.db");
   let raw = open(file, true);
   fill();
   assert.equal(ftsObjects(raw, "trigger"), 12);
   assert.deepEqual(timeline("schuzka"), ["Schůzka o cenách"]);
 
-  // The same file under a build without FTS5: its triggers would fail every write, so they go; the index tables stay.
   raw = open(file, false);
-  assert.equal(ftsObjects(raw, "trigger"), 0);
-  assert.ok(ftsObjects(raw, "table") > 0);
+  assert.equal(ftsObjects(raw, "trigger"), 12, "the triggers stay");
   db.pushContext({ ts: "2026-11-05T10:00:00.000Z", kind: "note", title: "Written meanwhile: žirafa", source_ref: "n-2" });
-  db.createTask({ title: "Meanwhile task about a žirafa", created_by: "me", allow_similar: true });
   db.updateTask(1, { title: "Připravit poradu" });
-  db.pushContext({ kind: "meeting", title: "Porada o cenách", source_ref: "m-1" });
-  assert.deepEqual(timeline("žirafa"), ["Written meanwhile: žirafa"]);
+  // LIKE here: substrings, exact diacritics.
+  assert.deepEqual(timeline("irafa"), ["Written meanwhile: žirafa"]);
   assert.deepEqual(timeline("zirafa"), []);
   assert.deepEqual(titles("poradu"), ["Připravit poradu"]);
+  assert.equal(search.searchRanked(raw, "zirafa", { taskStatuses: ["todo"] }), null);
+  // The index was maintained all along, for the processes that use it.
+  assert.ok(search.searchIndexStatus(raw, { deep: true })!.every((s) => s.inStep && s.verified));
 
-  // FTS5 again: the triggers were missing, so every index is built anew, with what was written meanwhile.
   raw = open(file, true);
-  assert.equal(ftsObjects(raw, "trigger"), 12);
-  assert.ok(search.searchIndexStatus(raw)!.every((s) => s.inStep));
-  for (const t of ["tasks_fts", "context_fts", "entities_fts"]) raw.exec(`INSERT INTO ${t}(${t}, rank) VALUES ('integrity-check', 1)`);
   assert.deepEqual(timeline("zirafa"), ["Written meanwhile: žirafa"]);
-  assert.deepEqual(timeline("schuzka"), []);
-  assert.deepEqual(timeline("porada"), ["Porada o cenách"]);
-  assert.deepEqual(titles("zirafa"), ["Meanwhile task about a žirafa", "Written meanwhile: žirafa"]);
   assert.deepEqual(titles("poradu"), ["Připravit poradu"]);
   assert.equal(db.listContext({ limit: 1000 }).length, 3);
 });
