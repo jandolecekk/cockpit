@@ -28,6 +28,7 @@ const ERROR_TEXT: Record<Exclude<SaveSettingsResult, { ok: true }>["error"], Key
   tooMany: "setErrTooMany",
   badChars: "setErrChars",
   badTime: "setErrTime",
+  badWorkday: "setErrWorkday",
   badTimezone: "setErrTimezone",
   badEmail: "setErrEmail",
   badTool: "setErrTool",
@@ -533,6 +534,30 @@ export function SettingsForm({ view }: { view: SettingsView }) {
           onChange={(v) => set("closeDayFrom", v)}
           invalid={invalid("closeDayFrom")}
         />
+        {/* The working day: always on, two times (start, end) as in the quiet hours. */}
+        <div>
+          <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 pointer-coarse:min-h-10">
+            <label htmlFor={domId("workday")} className="min-w-0 flex-1 text-[14px] leading-5 text-ink">
+              {t("setWorkday")}
+            </label>
+            <span className="flex shrink-0 items-center gap-1.5">
+              {(["start", "end"] as const).map((k) => (
+                <input
+                  key={k}
+                  id={k === "start" ? domId("workday") : undefined}
+                  type="time"
+                  value={form.workday[k]}
+                  // An emptied time field is not a value: the last one stays until a whole time is typed.
+                  onChange={(e) => e.target.value && set("workday", { ...form.workday, [k]: e.target.value })}
+                  aria-label={t(k === "start" ? "setWorkdayStart" : "setWorkdayEnd")}
+                  aria-invalid={invalid("workday") || undefined}
+                  className={clsx(field, "h-8 w-auto! tabular-nums pointer-coarse:h-10")}
+                />
+              ))}
+            </span>
+          </div>
+          <p className={hintText}>{t("setWorkdayHint")}</p>
+        </div>
       </Section>
 
       <Section title={t("setNotifications")} note={t("setNotifyNote")}>
