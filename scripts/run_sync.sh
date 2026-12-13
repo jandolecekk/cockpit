@@ -33,7 +33,8 @@ for i in {1..10}; do
   sleep 60
 done
 
-"$CLAUDE_BIN" -p "/sync" \
+# COCKPIT_ACTOR reaches the cockpit MCP server: task history then says "sync", not "Claude".
+COCKPIT_ACTOR=sync "$CLAUDE_BIN" -p "/sync" \
   --mcp-config .mcp.json \
   --allowedTools \
     "Bash(node --no-warnings scripts/collect.ts:*)" Read ToolSearch \

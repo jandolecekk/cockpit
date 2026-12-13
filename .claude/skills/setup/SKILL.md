@@ -43,9 +43,9 @@ Detect first, then ask, showing your guesses as defaults:
   - MCP server for every Claude Code session
   - SessionStart and Stop hooks (each session starts with the project's status; where you left off is saved when Claude stops)
   - Always-on app at http://localhost:3333 (macOS)
-  - Notifications (macOS): a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review; quiet from 20:00 to 7:00
+  - Notifications (macOS): a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review; quiet from 20:00 to 7:00. An evening nudge to close the day is off by default (`notifications.closeDayAt`, e.g. `"17:30"`)
   - Morning sync every weekday
-  - Git guard (only if they plan to change cockpit's code and push it)
+  - Git guard (only if they plan to change cockpit's code and push it). With it on, the installer also sets `git config cockpit.requireDatabase true`: a commit or push is refused when the guard finds no cockpit database to read names from
 
 ## 3. Run the installer
 
@@ -81,6 +81,8 @@ If they want a Dock icon on macOS: `cd <repo> && npm run app:dock` (Google Chrom
 4. For each source that is on and connected, check it with one small read (today's events; meetings from today; a search for their own messages today). Approving these reads here also shows them what the sync will read.
 5. Tell them in one short list what is connected, what is missing and what is off. Missing tools are connected by them in Claude under **Settings → Connectors** (or as an MCP server in Claude Code); you never touch credentials.
 6. Headless runs (`scripts/run_sync.sh`, `scripts/run_backfill.sh`, cron) may only call tools on their allow list. `cd <repo> && npm run doctor` prints how many connector tools that is and warns when a hinted source has none; the list of known ones is `KNOWN_TOOLS` in `<repo>/lib/sources.ts`. If the tool they use is not there, add its read-only tool names (list, search, get; as ToolSearch shows them, e.g. `mcp__<server>__<tool>`, or `mcp__<server>` for the whole server) to `"syncTools"` in the config. The scheduled task in the Claude desktop app (step 7) needs no list.
+
+"Work on it" in a task copies a command that opens a coding agent in the task's project folder. It runs `claude` by default; if they use another agent CLI, set `"agent": { "command": "<their cli> {prompt}", "name": "<its name>" }` in `cockpit.config.json` (`{prompt}` is where the opening prompt goes: write it on its own, without quotes, and use the plain command without flags that skip permission prompts; `npm run doctor` checks it). The command holds only the task's number, so the agent needs the cockpit MCP server to read the task.
 
 ## 5. First sync
 

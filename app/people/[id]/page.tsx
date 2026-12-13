@@ -19,7 +19,7 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
   return (
     <div className="flex flex-col gap-10">
       <header className="flex flex-col gap-4">
-        <Link href="/people" className="-ml-1 inline-flex w-fit items-center gap-0.5 rounded text-[13px] text-accent hover:underline pointer-coarse:-my-2 pointer-coarse:py-2">
+        <Link href="/people" className="-my-1 -ml-1 inline-flex w-fit items-center gap-0.5 rounded py-1 pr-1.5 text-[13px] text-accent hover:underline pointer-coarse:-my-2 pointer-coarse:py-2 pointer-coarse:pr-3">
           <ChevronLeft className="size-4" aria-hidden /> {t("peopleAndTopics")}
         </Link>
         {/* As a Contacts card: large monogram, name, then kind and role in secondary text. */}

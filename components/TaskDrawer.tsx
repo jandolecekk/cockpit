@@ -34,6 +34,9 @@ import { dueShortcuts, fmtDate } from "@/lib/dates";
 import { SourceActions } from "./SourceBits";
 import { dateIn, dueInfo, projectColor, relativeTime, shortDate } from "@/lib/ui-format";
 import type { Key } from "@/lib/i18n";
+import { historyRows, type HistoryRow } from "@/lib/history";
+import { CopyCommand } from "./CopyCommand";
+import { WorkOnTask } from "./WorkOnTask";
 
 /** Section heading inside the drawer. */
 const h3 = "mb-1.5 px-1 text-[15px] leading-5 font-semibold text-ink";
@@ -271,6 +274,75 @@ function AutoTextarea({
   );
 }
 
+const HISTORY_FIRST = 5;
+
+/** The task's history: what changed, who did it when it was not the user, and when. Newest first. */
+function History({ events, projects }: { events: Detail["history"]; projects: Detail["projects"] }) {
+  const { t, locale, today, timezone } = useI18n();
+  const [all, setAll] = useState(false);
+  const rows = historyRows(events);
+  if (!rows.length) return null;
+  const year = Number(today.slice(0, 4));
+  const day = (d: string | null) => (d ? shortDate(d, locale, year) : "");
+  const fill = (key: Key, x: string | null) => t(key).replace("{x}", x || "–");
+  const text = (r: HistoryRow): string => {
+    const v = r.value;
+    switch (r.what) {
+      case "created":
+        return t("histCreated");
+      case "status":
+        if (v === "waiting") return r.detail ? fill("histWaitingOn", r.detail) : t("histWaiting");
+        return t(v === "doing" ? "histDoing" : v === "done" ? "histDone" : v === "dropped" ? "histDropped" : "histTodo");
+      case "due":
+        return v ? fill("histDueSet", day(v)) : t("histDueCleared");
+      case "project":
+        return v ? fill("histProject", projects.find((p) => p.slug === v)?.name || v) : t("histNoProject");
+      case "priority":
+        return fill("histPriority", t(v === "1" ? "priorityHigh" : v === "3" ? "priorityLow" : "priorityNormal"));
+      case "waiting_on":
+        return v ? fill("histWaitingOn", v) : fill("histNotWaiting", r.old);
+      case "title":
+        return t("histTitle");
+      case "note":
+        return t(v ? "histNote" : "histNotes");
+      case "triage":
+        if (v === "planned") return r.detail ? fill("histPlanned", day(r.detail)) : t("histKept");
+        return t(v === "dropped" ? "histTriageDropped" : v === "done" ? "histTriageDone" : "histKept");
+      case "follow_up":
+        if (v === "nudge") return r.detail ? fill("histNudgeNext", day(r.detail)) : t("histNudge");
+        return t(v === "reply" ? "histReply" : "histGiveUp");
+    }
+  };
+  const shown = all ? rows : rows.slice(0, HISTORY_FIRST);
+  return (
+    <section>
+      <h3 className={h3}>{t("history")}</h3>
+      <ol className="flex flex-col px-1">
+        {shown.map((r) => (
+          <li key={r.id} className="flex items-baseline gap-2 py-[3px] text-[13px] leading-[18px] text-ink-2">
+            <span className="min-w-0 flex-1" title={r.what === "note" && r.value ? r.value : undefined}>
+              {text(r)}
+              {r.actor !== "me" && <span className="text-ink-3"> {t(r.actor === "sync" ? "histBySync" : "histByClaude")}</span>}
+            </span>
+            <time dateTime={r.ts} title={new Date(r.ts).toLocaleString(locale, { timeZone: timezone })} className="shrink-0 text-[12px] text-ink-3 tabular-nums">
+              {day(dateIn(r.ts, timezone))}
+            </time>
+          </li>
+        ))}
+      </ol>
+      {!all && rows.length > HISTORY_FIRST && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="mt-1 ml-1 inline-flex h-6 items-center rounded text-[13px] text-accent hover:underline pointer-coarse:h-9"
+        >
+          {t("histMore")} ({rows.length - HISTORY_FIRST})
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function TaskDrawer() {
   const params = useSearchParams();
   const id = Number(params.get("task")) || null;
@@ -352,7 +424,11 @@ export function TaskDrawer() {
     setData((d) => (d ? { ...d, task: { ...d.task, ...patch } as Task } : d));
     startTransition(async () => {
       const updated = await saveTask(task.id, patch);
-      if (updated) setData((d) => (d && d.task.id === updated.id ? { ...d, task: updated } : d));
+      if (!updated) return;
+      setData((d) => (d && d.task.id === updated.id ? { ...d, task: updated } : d));
+      // The save added history lines: fetch them (and anything Claude changed meanwhile).
+      const fresh = await loadTaskDetail(updated.id);
+      if (fresh) setData((d) => (d && d.task.id === fresh.task.id ? { ...d, history: fresh.history } : d));
     });
   };
 
@@ -496,6 +572,31 @@ export function TaskDrawer() {
                 </Field>
               </dl>
 
+              <WorkOnTask
+                key={`work${task.id}`}
+                taskId={task.id}
+                work={data!.work}
+                onStarted={() => loadTaskDetail(task.id).then((d) => d && setData((cur) => (cur?.task.id === d.task.id ? d : cur)))}
+              />
+
+              {data!.sessions.length > 0 && (
+                <section>
+                  <h3 className={h3}>{t("taskSessions")}</h3>
+                  <ul className="flex flex-col gap-2">
+                    {data!.sessions.map((s) => (
+                      <li key={s.id} className="flex flex-col items-start gap-1.5 rounded-lg bg-ink/[0.04] px-3 py-2.5">
+                        <p className="flex max-w-full flex-wrap items-center gap-x-2 text-[12px] leading-5 text-ink-3">
+                          <span className="font-medium text-ink-2">{ago(s.updated_at)}</span>
+                          {s.branch && <span className="min-w-0 truncate font-mono">{s.branch}</span>}
+                        </p>
+                        {s.last_message && <p className="line-clamp-3 text-[13px] leading-[18px] text-ink">{s.last_message}</p>}
+                        <CopyCommand command={s.resume} label={t("resume")} copied={t("copied")} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
               <section>
                 <h3 className={h3}>{t("notes")}</h3>
                 <AutoTextarea
@@ -627,6 +728,8 @@ export function TaskDrawer() {
                   </ul>
                 </section>
               )}
+
+              <History key={task.id} events={data!.history} projects={data!.projects} />
             </div>
           </div>
         )}

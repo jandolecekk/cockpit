@@ -28,6 +28,7 @@ async function main() {
 
   const { getConfig, expandHome } = await import("../lib/config.ts");
   const { projectOf, firstPrompt, isCockpitRun } = await import("../lib/sessions.ts");
+  const { taskIdOfPrompt } = await import("../lib/agent.ts");
   const cfg = getConfig();
   const project = projectOf(input.cwd, expandHome(cfg.projectsRoot), os.homedir());
   if (cfg.exclude.some((x) => x.toLowerCase() === project.toLowerCase())) return;
@@ -48,6 +49,8 @@ async function main() {
     dirty_files: dirty,
     unpushed: ahead === null ? null : Number(ahead),
     last_message: input.last_assistant_message ?? null,
+    // "Work on it" opens the session with "This is cockpit task #N": link the session to that task.
+    task_id: taskIdOfPrompt(first),
   });
 }
 

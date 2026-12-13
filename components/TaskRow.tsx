@@ -8,6 +8,7 @@ import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } fr
 import { followUpDue } from "@/lib/waiting";
 import { fmtDate } from "@/lib/dates";
 import { FollowUpActions } from "./FollowUpActions";
+import { StaleDropButton } from "./StaleDrop";
 import { TaskOpen } from "./TaskOpen";
 import { NewDot, PriorityFlag } from "./ui";
 
@@ -26,17 +27,18 @@ export function TaskRow({
   showProject?: boolean;
   /** Triage row: shows why the task exists (source) and Keep / Tomorrow / Drop. */
   triage?: boolean;
-  /** Planning row (not planned yet): Today / Tomorrow / By Friday. week: offer "by Friday" (Monday–Thursday). */
-  plan?: { week: boolean };
-  /** Age tag: "created" = carried since, "updated" = days without change (waiting-on). */
-  age?: "created" | "updated";
+  /** Planning row (not planned yet): Today / Tomorrow / By Friday. week: offer "by Friday" (Monday–Thursday). drop: also Drop, with a note (old undated tasks in the weekly review). */
+  plan?: { week: boolean; drop?: boolean };
+  /** Age tag: "created" = carried since, "updated" = days without change (waiting-on), "idle" = "no change for N days" (old and undated). */
+  age?: "created" | "updated" | "idle";
   /** Waiting-on row: once the follow-up date has come, Got a reply / Nudge again / Give up. */
   waiting?: { today: string };
 }) {
   const followUpNow = !!waiting && followUpDue(task, waiting.today);
   const keys = triage || !!plan || followUpNow;
   const due = dueLabel(task.due);
-  const aged = age ? ageLabel(age === "created" ? task.created_at : task.updated_at, age) : null;
+  const lastTouch = task.updated_at > task.created_at ? task.updated_at : task.created_at;
+  const aged = age ? ageLabel(age === "created" ? task.created_at : age === "idle" ? lastTouch : task.updated_at, age) : null;
   const done = task.status === "done" || task.status === "dropped";
   // An age and a date together ("waiting 8 days · 16 Dec") leave no room for the title in a narrow column: put them under it.
   const twoLine = !!aged && !!due && !done;
@@ -224,6 +226,14 @@ export function TaskRow({
                 </button>
               </form>
             ))}
+            {plan.drop && (
+              <StaleDropButton
+                id={task.id}
+                title={task.title}
+                label={t("drop")}
+                className={clsx(btn, "text-ink-3 hover:bg-panel-3 hover:text-danger")}
+              />
+            )}
           </div>
         )}
       </div>
@@ -244,8 +254,8 @@ export function TaskList({
   projectNames?: Record<string, string>;
   showProject?: boolean;
   triage?: boolean;
-  plan?: { week: boolean };
-  age?: "created" | "updated";
+  plan?: { week: boolean; drop?: boolean };
+  age?: "created" | "updated" | "idle";
   waiting?: { today: string };
 }) {
   return (
