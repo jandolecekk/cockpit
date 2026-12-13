@@ -7,7 +7,8 @@ import { TODAY_VIEW_COOKIE, type TodayView } from "@/lib/today-view";
 import { useI18n } from "./I18n";
 
 /**
- * List / By project for Today's task lists: a macOS segmented control. The choice is kept in a
+ * List / By project for Today's task lists: a macOS segmented control, two toggle buttons in a
+ * labelled group (Tab reaches each, aria-pressed says which is on). The choice is kept in a
  * cookie, so the server renders the chosen view on the next load (no flash), as the appearance is.
  */
 export function TodayViewSwitch({ initial }: { initial: TodayView }) {
@@ -25,13 +26,12 @@ export function TodayViewSwitch({ initial }: { initial: TodayView }) {
     { value: "project" as const, label: t("groupProject") },
   ];
   return (
-    <div role="radiogroup" aria-label={t("todayView")} className="flex rounded-md bg-ink/[0.06] p-0.5">
+    <div role="group" aria-label={t("todayView")} className="flex rounded-md bg-ink/[0.06] p-0.5">
       {options.map(({ value, label }) => (
         <button
           key={value}
           type="button"
-          role="radio"
-          aria-checked={view === value}
+          aria-pressed={view === value}
           onClick={() => choose(value)}
           className={clsx(
             "inline-flex h-6 items-center rounded-[5px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-8",
