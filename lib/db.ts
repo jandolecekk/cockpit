@@ -6,14 +6,11 @@ import path from "node:path";
 import { cockpitHome, getConfig, localDate } from "./config.ts";
 import { addWorkdays } from "./dates.ts";
 import { isProjectColor, pickProjectColor, type ProjectColorName } from "./ui-format.ts";
+import { isProjectStatus, type ProjectEdit } from "./project-edit.ts";
 
 export type TaskStatus = "todo" | "doing" | "waiting" | "done" | "dropped";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "waiting", "done", "dropped"];
 export const OPEN_STATUSES: TaskStatus[] = ["todo", "doing", "waiting"];
-
-export type ProjectStatus = "active" | "paused" | "done" | "personal";
-/** "done" is the archived state: the project leaves the lists of active work but keeps its history. */
-export const PROJECT_STATUSES: ProjectStatus[] = ["active", "paused", "done", "personal"];
 
 export type Project = {
   slug: string;
@@ -451,17 +448,7 @@ function colorOnReturn(db: DatabaseSync, existing: Project, status: string | und
  * Edit a project from the UI. Unlike upsertProject, a key that is present is written as given,
  * so null clears summary, left_off and next_step. Throws on an invalid name, status or colour.
  */
-export function updateProject(
-  slug: string,
-  patch: {
-    name?: string;
-    status?: ProjectStatus;
-    color?: ProjectColorName;
-    summary?: string | null;
-    left_off?: string | null;
-    next_step?: string | null;
-  },
-): Project | null {
+export function updateProject(slug: string, patch: ProjectEdit): Project | null {
   const db = getDb();
   const existing = getProject(slug);
   if (!existing) return null;
@@ -472,7 +459,7 @@ export function updateProject(
     set.name = name;
   }
   if (patch.status !== undefined) {
-    if (!PROJECT_STATUSES.includes(patch.status)) throw new Error(`Unknown project status: ${patch.status}`);
+    if (!isProjectStatus(patch.status)) throw new Error(`Unknown project status: ${patch.status}`);
     set.status = patch.status;
   }
   if (patch.color !== undefined) {
