@@ -10,9 +10,13 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 - MCP: `get_meeting_prep` (an event id or "next") returns the same prep, so "prep me for my next meeting" works in any Claude Code session.
 - Bring your own calendar, meeting-notes and chat tools. `/sync` and `/backfill` no longer name specific products: they look at the tools connected in your Claude and use what fits. The new optional `"sources"` block in `cockpit.config.json` names the tool to use for `calendar`, `meetings` or `chat`, or switches one off with `false`. A source that is not connected is skipped and named in the sync summary. See README, "Sources".
 - `/setup` asks which tools you use for calendar, meeting notes and chat and writes them to the config; `npm run setup` takes `--calendar`, `--meetings` and `--chat`; `npm run doctor` shows the sources and how many connector tools a headless sync may call.
+- `"userEmails"` in the config: your own e-mail addresses, so a calendar event that lists them never counts you as an attendee. `npm run setup` takes `--emails`.
 
 **Changed**
 - `/sync` stores each meeting's attendees by full name (or e-mail address) instead of first names, and tags meeting notes with everyone who was present, so meeting prep can match them. Existing data keeps working: first names match when only one person has that name.
+- Attendees are stored one per line, so a name such as "Novak, Anna" stays one person. Events stored earlier are still read.
+- `"syncTools"` accepts only MCP names (`mcp__<server>` or `mcp__<server>__<tool>`) and a few built-in read tools; anything else is ignored and `npm run doctor` lists it. A hint in `"sources"` that names another product leaves the built-in connectors of that source off the headless allow list, and doctor warns when a hinted source has no tool a headless run may call.
+- The headless runners stop with a message when they cannot work out their tool list, instead of running without connectors.
 - The headless runners (`scripts/run_sync.sh`, `scripts/run_backfill.sh`) take their list of connector tools from `lib/sources.ts` and your `"syncTools"`. Nothing to do when you update: the same connectors as before are allowed, minus any source you switch off.
 
 ## 0.4.0 — 2026-12-13
