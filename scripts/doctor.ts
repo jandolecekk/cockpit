@@ -110,7 +110,7 @@ if (git("rev-parse", "--git-dir").status === 0) {
   const hooksPath = git("config", "--get", "core.hooksPath").stdout.trim();
   const hooks = ["pre-commit", "commit-msg", "pre-push"].map((h) => path.join(REPO, "scripts", "git-hooks", h));
   // Relative to the working tree, or absolute (then it may be the main checkout's, shared by its worktrees).
-  const { guardSource } = await import("./guard-source.ts");
+  const { guardSource, inspectDatabase } = await import("./guard-source.ts");
   const src = guardSource(REPO);
   const hooksDir = hooksPath ? path.resolve(REPO, expandHome(hooksPath)) : "";
   const ours = [REPO, src.main].map((d) => path.join(d, "scripts", "git-hooks"));
@@ -122,15 +122,32 @@ if (git("rev-parse", "--git-dir").status === 0) {
     pass(`git guard enabled${branches.length ? `, direct pushes blocked to: ${branches.join(", ")}` : ""}`);
     if (!/@users\.noreply\.(github|gitlab)\.com$/i.test(email))
       note("git user.email is not a noreply address, so the guard will block commits", "git config user.email <id>+<user>@users.noreply.github.com");
-    // Without a database the guard checks no names or projects; in a worktree it reads the main checkout's.
-    if (src.db) {
-      const from = src.dbFrom === "env" ? "COCKPIT_DB" : src.dbFrom === "main" ? "the main checkout, this is a git worktree" : "this folder";
-      pass(`git guard reads names and projects from ${tilde(src.db)} (${from})`);
-    } else
+    // Without a usable database the guard checks no names or projects. It reads every one it finds:
+    // the main checkout's (in a worktree), this folder's and the one COCKPIT_DB names.
+    const where = { env: "COCKPIT_DB", main: "the main checkout, this is a git worktree", here: "this folder" };
+    const dbs = src.dbs.map((d) => ({ ...d, state: inspectDatabase(d.file) }));
+    for (const d of dbs) {
+      if (d.state === "ok") pass(`git guard reads names and projects from ${tilde(d.file)} (${where[d.from]})`);
+      else if (d.state === "no-tables") note(`${tilde(d.file)} (${where[d.from]}) has no cockpit tables, so the guard reads no names from it`, "open the app or run npm run setup there, or delete the file");
+      else fail(`${tilde(d.file)} (${where[d.from]}) is not a readable database: the guard blocks every commit and push`, "restore it from data/backups, or remove the file");
+    }
+    if (src.missingEnv.db) note(`COCKPIT_DB points to ${tilde(src.missingEnv.db)}, which does not exist`, "unset it or fix the path; the guard still reads the other databases above");
+    if (src.missingEnv.config) note(`COCKPIT_CONFIG points to ${tilde(src.missingEnv.config)}, which does not exist`, "unset it or fix the path");
+    for (const c of src.configs) {
+      try {
+        JSON.parse(fs.readFileSync(c.file, "utf8"));
+      } catch {
+        fail(`${tilde(c.file)} cannot be read as JSON: its exclude and guard.block are NOT checked on commit and push`, "fix the file");
+      }
+    }
+    const required = git("config", "--type=bool", "--get", "cockpit.requireDatabase").stdout.trim() === "true";
+    if (!dbs.some((d) => d.state === "ok"))
       fail(
-        "git guard cannot find a cockpit database from here: names and projects are NOT checked on commit and push",
-        process.env.COCKPIT_DB ? "COCKPIT_DB points to a file that does not exist" : "npm run setup (or point COCKPIT_DB at your database)",
+        `git guard finds no usable cockpit database from here: names and projects are NOT checked${required ? ", so commits and pushes are refused (cockpit.requireDatabase)" : " on commit and push"}`,
+        "npm run setup (or point COCKPIT_DB at your database)",
       );
+    if (required) pass("git guard refuses commits and pushes when it finds no database (cockpit.requireDatabase = true)");
+    else note("git guard only warns when it finds no database", "git config cockpit.requireDatabase true (npm run setup sets it)");
   }
 }
 

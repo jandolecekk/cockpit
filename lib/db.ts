@@ -317,6 +317,8 @@ export function formerProjectNames(p: Pick<Project, "former_names">): string[] {
 /**
  * The former_names value after a rename from `existing.name` to `next`, or undefined when nothing
  * changes. The old name is kept so the git guard still blocks it; a name taken back is dropped.
+ * Only for a rename a person makes (updateProject): upsertProject runs on every /sync, and the
+ * names Claude tries there would pile up.
  */
 function formerNamesAfterRename(existing: Project, next: string | null | undefined): string | undefined {
   const name = next?.trim();
@@ -459,7 +461,7 @@ export function upsertProject(p: {
       `UPDATE projects SET
          name = COALESCE(?, name), status = COALESCE(?, status), summary = COALESCE(?, summary),
          left_off = COALESCE(?, left_off), next_step = COALESCE(?, next_step), folder = COALESCE(?, folder),
-         color = COALESCE(?, color), former_names = COALESCE(?, former_names),
+         color = COALESCE(?, color),
          last_activity = CASE WHEN ? IS NOT NULL AND (last_activity IS NULL OR ? > last_activity) THEN ? ELSE last_activity END,
          updated_at = ?
        WHERE slug = ?`,
@@ -471,7 +473,6 @@ export function upsertProject(p: {
       n(p.next_step),
       n(p.folder),
       n(p.color ?? colorOnReturn(db, existing, p.status)),
-      n(formerNamesAfterRename(existing, p.name)),
       n(p.last_activity),
       n(p.last_activity),
       n(p.last_activity),

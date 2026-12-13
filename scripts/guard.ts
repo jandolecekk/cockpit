@@ -13,8 +13,10 @@
 // `history` checks commits that never passed the hooks (merges made on github.com, other clones):
 // noreply e-mails and no private files. CI runs it on every pull request and push to main.
 // Nothing personal lives here: names come from data/cockpit.db and cockpit.config.json at run time.
-// In a linked git worktree both are read from the main checkout (scripts/guard-source.ts);
-// COCKPIT_DB and COCKPIT_CONFIG point somewhere else. Former project names are blocked too.
+// In a linked git worktree both are read from the main checkout as well (scripts/guard-source.ts);
+// COCKPIT_DB and COCKPIT_CONFIG add another database and config, they never replace those.
+// Former project names are blocked too. When no usable database is found, a commit or push
+// warns loudly, or is refused when `git config cockpit.requireDatabase true` is set (setup does).
 //
 //   node scripts/guard.ts pre-commit          staged changes + author/committer e-mail
 //   node scripts/guard.ts commit-msg <file>   the commit message
@@ -34,11 +36,9 @@ import { DatabaseSync } from "node:sqlite";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 process.env.COCKPIT_HOME ||= REPO;
-const { guardSource } = await import("./guard-source.ts");
+const { guardSource, guardTables, GUARD_TABLES } = await import("./guard-source.ts");
 const SOURCE = guardSource(REPO);
-// lib/config.ts reads COCKPIT_CONFIG: in a worktree this is the main checkout's config.
-if (SOURCE.config) process.env.COCKPIT_CONFIG = SOURCE.config;
-const { getConfig, expandHome } = await import("../lib/config.ts");
+const { expandHome } = await import("../lib/config.ts");
 
 type Finding = { where: string; rule: string; match: string; line?: string };
 
@@ -74,15 +74,26 @@ function termRegex(term: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])${parts.join("[\\s._-]+")}(?![\\p{L}\\p{N}])`, "u");
 }
 
-/** Config files besides the one getConfig() reads: a worktree's own next to the main checkout's. */
-function extraConfigs(): { exclude?: string[]; guard?: { block?: string[]; allow?: string[] } }[] {
-  return SOURCE.configs.slice(1).flatMap((file) => {
+type GuardConfig = { exclude?: string[]; guard?: { block?: string[]; allow?: string[] } };
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** Config files that exist but cannot be read: their exclude and guard.block are not checked. */
+const brokenConfigs: string[] = [];
+let CONFIGS: GuardConfig[] | null = null;
+/** Every config file found (main checkout, this working tree, COCKPIT_CONFIG), not just the first. */
+function loadConfigs(): GuardConfig[] {
+  if (CONFIGS) return CONFIGS;
+  CONFIGS = [];
+  for (const { file } of SOURCE.configs) {
     try {
-      return [JSON.parse(fs.readFileSync(file, "utf8"))];
+      const c = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (!c || typeof c !== "object" || Array.isArray(c)) throw new Error("not an object");
+      CONFIGS.push({ exclude: list(c.exclude), guard: { block: list(c.guard?.block), allow: list(c.guard?.allow) } });
     } catch {
-      return [];
+      brokenConfigs.push(file);
     }
-  });
+  }
+  return CONFIGS;
 }
 
 /** Former names of a project, as lib/db.ts stores them: a JSON array in projects.former_names. */
@@ -96,33 +107,39 @@ function formerNames(value: unknown): string[] {
 }
 
 function loadTerms(): { terms: Term[]; notes: string[]; noDatabase: boolean } {
-  const cfg = getConfig();
   const notes: string[] = [];
   const raw: { term: string; why: string }[] = [];
   const multiWord = (s: string) => fold(s).split(/[\s._-]+/).filter(Boolean).length >= 2;
 
-  for (const dbFile of SOURCE.dbs) {
+  // "No database" is decided from what could be read, not from which files exist: a file
+  // without the cockpit tables holds no names. Tables with zero rows are a fresh install.
+  let usable = 0;
+  for (const { file: dbFile } of SOURCE.dbs) {
+    // A file that is not an SQLite database throws here or on the first query: the guard then fails.
     const db = new DatabaseSync(dbFile, { readOnly: true });
     try {
-      // A file that was only just created (a dev server that never opened a page) has no tables yet.
-      const has = (table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+      const has = guardTables(db);
+      if (has.size === GUARD_TABLES.length) usable++;
+      // Only just created (a dev server that never opened a page), or not a cockpit database at all.
+      else notes.push(`${dbFile} has no cockpit tables (${GUARD_TABLES.filter((t) => !has.has(t)).join(", ")} missing): no names read from it`);
       // People: full names, multi-word aliases and slugs only, so made-up first names in
       // examples (Anna, Ben, ...) never trip the guard.
-      for (const p of has("entities") ? (db.prepare("SELECT name, slug, aliases FROM entities WHERE kind = 'person'").all() as any[]) : []) {
+      for (const p of has.has("entities") ? (db.prepare("SELECT name, slug, aliases FROM entities WHERE kind = 'person'").all() as any[]) : []) {
         for (const t of [p.name, p.slug, ...String(p.aliases ?? "").split(",")]) {
           if (t && multiWord(t)) raw.push({ term: t.trim(), why: "person in your cockpit" });
         }
       }
-      // Projects: slug, display name and former names; the repo's own project is skipped. In a
-      // worktree the folder has another name, so the main checkout is what counts.
-      const own = [...new Set([REPO, SOURCE.main])];
+      // Projects: slug, display name and former names; the repo's own project is skipped. Only
+      // the main checkout says which one that is: a worktree's folder can have any name, also
+      // that of a private project, which must stay checked.
+      const own = SOURCE.main;
       const hasFormer = (db.prepare("PRAGMA table_info(projects)").all() as any[]).some((c) => c.name === "former_names");
-      const rows = has("projects")
+      const rows = has.has("projects")
         ? (db.prepare(`SELECT slug, name, folder, ${hasFormer ? "former_names" : "NULL AS former_names"} FROM projects`).all() as any[])
         : [];
       for (const p of rows) {
         const folder = p.folder ? path.resolve(expandHome(p.folder)) : null;
-        if (own.some((dir) => p.slug === path.basename(dir) || folder === dir)) continue;
+        if (p.slug === path.basename(own) || folder === own) continue;
         raw.push({ term: p.slug, why: "project in your cockpit" });
         if (p.name && fold(p.name) !== fold(p.slug)) raw.push({ term: p.name, why: "project in your cockpit" });
         for (const f of formerNames(p.former_names)) raw.push({ term: f, why: "former project name in your cockpit" });
@@ -131,14 +148,10 @@ function loadTerms(): { terms: Term[]; notes: string[]; noDatabase: boolean } {
       db.close();
     }
   }
-  if (!SOURCE.dbs.length)
-    notes.push(
-      process.env.COCKPIT_DB
-        ? `no database at ${process.env.COCKPIT_DB} (COCKPIT_DB): names and projects are not checked`
-        : "no cockpit database found: names and projects are not checked",
-    );
+  if (SOURCE.missingEnv.db) notes.push(`no database at ${SOURCE.missingEnv.db} (COCKPIT_DB)`);
+  if (!usable) notes.push("no usable cockpit database found: names and projects are not checked");
 
-  for (const c of [cfg, ...extraConfigs()]) {
+  for (const c of loadConfigs()) {
     for (const f of c.exclude ?? []) raw.push({ term: f, why: "excluded folder (config)" });
     for (const t of c.guard?.block ?? []) raw.push({ term: t, why: "guard.block (config)" });
   }
@@ -151,11 +164,11 @@ function loadTerms(): { terms: Term[]; notes: string[]; noDatabase: boolean } {
     seen.add(key);
     terms.push({ term, why, re: termRegex(term) });
   }
-  return { terms, notes, noDatabase: !SOURCE.dbs.length };
+  return { terms, notes, noDatabase: !usable };
 }
 
 function loadAllow(): Set<string> {
-  const allow = [getConfig(), ...extraConfigs()].flatMap((c) => c.guard?.allow ?? []);
+  const allow = loadConfigs().flatMap((c) => c.guard?.allow ?? []);
   const list = [...readList(path.join(REPO, "scripts", "git-hooks", "allowlist.txt")), ...allow];
   return new Set(list.map(fold));
 }
@@ -370,7 +383,9 @@ try {
     console.error("usage: node scripts/guard.ts pre-commit | commit-msg <file> | pre-push <remote> | scan [paths...] | history [range] | check-text | check-diff");
     process.exit(2);
   }
+  ready(); // a commit or push with nothing to check still says what was not checked
 } catch (e) {
+  // Also a database that cannot be read (corrupt, not SQLite): nothing was checked, so nothing passes.
   console.error(`\x1b[31mcockpit guard failed:\x1b[0m ${(e as Error).message}\n  Bypass once with --no-verify if you are sure.`);
   process.exit(1);
 }
@@ -378,17 +393,31 @@ try {
 const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
 const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
 const yellow = (s: string) => `\x1b[1;33m${s}\x1b[0m`;
-ready(); // a commit or push with nothing to check still says what was not checked
+const gate = mode === "pre-commit" || mode === "pre-push";
+const act = mode === "pre-push" ? "push" : "commit";
+/** `git config cockpit.requireDatabase true` (npm run setup sets it): no usable database = no commit, no push. */
+const requireDatabase =
+  gate && noDatabase && spawnSync("git", ["config", "--type=bool", "--get", "cockpit.requireDatabase"], { cwd: REPO, encoding: "utf8" }).stdout.trim() === "true";
+// A config that exists but cannot be parsed drops its exclude and guard.block: never silently.
+for (const file of brokenConfigs)
+  console.error(`
+${yellow(`⚠ cockpit guard: ${file} cannot be read as JSON`)}
+  Its "exclude" folders and "guard.block" terms were NOT checked. Fix the file (a stray comma?) and try again.
+`);
 // A commit or push that checked no names must say so where it cannot be missed. CI has no
 // database by design, and a scan there (or of a fresh clone) keeps the quiet note.
-const loud = noDatabase && (mode === "pre-commit" || mode === "pre-push") && !process.env.CI;
+const loud = noDatabase && gate && (requireDatabase || !process.env.CI);
 if (loud) {
-  const tried = [...new Set([REPO, SOURCE.main])].map((d) => path.join(d, "data", "cockpit.db"));
+  const why = notes.filter((n) => !n.startsWith("no usable")).map((n) => `\n  ${n}.`).join("");
   console.error(`
-${yellow(`⚠ cockpit guard: names and projects were NOT checked in this ${mode === "pre-push" ? "push" : "commit"}`)}
-  No cockpit database found${process.env.COCKPIT_DB ? ` at ${process.env.COCKPIT_DB} (COCKPIT_DB)` : ` (looked for ${tried.join(", ")})`}.
+${requireDatabase ? red(`✗ cockpit guard blocked this ${act}: names and projects could NOT be checked`) : yellow(`⚠ cockpit guard: names and projects were NOT checked in this ${act}`)}
+  No usable cockpit database found (looked for ${SOURCE.dbPlaces.join(", ")}).${why}
   Home paths, e-mails, secrets and private files were still checked.
-  Fix: npm run setup creates the database; or point COCKPIT_DB at it. npm run doctor shows what the guard sees.
+  Fix: npm run setup creates the database; or point COCKPIT_DB at it. npm run doctor shows what the guard sees.${
+    requireDatabase
+      ? "\n  This clone requires a database (git config cockpit.requireDatabase true). Turn that off only if you have no cockpit data:\n    git config --unset cockpit.requireDatabase"
+      : "\n  To refuse such commits and pushes instead of warning: git config cockpit.requireDatabase true"
+  }
 `);
 } else for (const n of notes) console.error(dim(`cockpit guard: ${n}`));
 if (findings.length) {
@@ -408,4 +437,5 @@ if (findings.length) {
 `);
   process.exit(1);
 }
+if (requireDatabase) process.exit(1);
 if (mode === "scan" || mode === "history" || mode === "check-text") console.error("✓ cockpit guard: nothing personal or secret found");
