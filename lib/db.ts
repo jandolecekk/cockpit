@@ -11,6 +11,7 @@ import { isProjectColor, pickProjectColor, type ProjectColorName } from "./ui-fo
 import { isProjectStatus, type ProjectEdit } from "./project-edit.ts";
 import { httpUrl, sessionIdOf, sourceUrl } from "./links.ts";
 import { joinAttendees } from "./events.ts";
+import { contextSearchWhere, ensureSearchIndex, searchRanked } from "./search.ts";
 
 export type TaskStatus = "todo" | "doing" | "waiting" | "done" | "dropped";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "waiting", "done", "dropped"];
@@ -340,6 +341,7 @@ function migrate(db: DatabaseSync) {
   migrateTaskHistory(db);
   migrateSessionTask(db);
   migrateContextUrl(db);
+  ensureSearchIndex(db); // full-text index (lib/search.ts); after every column it reads exists
 }
 
 /**
@@ -1326,11 +1328,10 @@ export function listContext(
     params.push(toIso(opts.since) || opts.since);
   }
   if (opts.q) {
-    for (const word of opts.q.split(/\s+/).filter(Boolean)) {
-      where.push("(title LIKE ? OR body LIKE ? OR people LIKE ?)");
-      const like = `%${word}%`;
-      params.push(like, like, like);
-    }
+    // Full-text (or LIKE without FTS5) as conditions on context_items itself, so the order and the cursor below stay as they are.
+    const found = contextSearchWhere(getDb(), opts.q);
+    where.push(...found.where);
+    params.push(...found.params);
   }
   // Older than a cursor: items strictly after it in the newest-first order (ties on ts go by id).
   const before = parseContextCursor(opts.before);
@@ -1702,7 +1703,7 @@ export function getTaskDetail(id: number) {
 }
 
 export type SearchHit = {
-  type: "task" | "project" | "person" | "topic";
+  type: "task" | "project" | "person" | "topic" | "context";
   id: string;
   title: string;
   subtitle?: string;
@@ -1715,6 +1716,25 @@ export function searchAll(q: string, limit = 20): SearchHit[] {
   const hits: SearchHit[] = [];
   const projects = listProjects({ includeDone: true });
   const pname = Object.fromEntries(projects.map((p) => [p.slug, p.name]));
+  // Full-text search (lib/search.ts): every word must match, as a prefix, whatever its case or diacritics.
+  // Null without FTS5 or with nothing to look up: then the substring search below runs, as before.
+  const found = needle ? searchRanked(getDb(), q, { taskStatuses: OPEN_STATUSES, limit: Math.max(limit, 20), contextLimit: 5 }) : null;
+  if (found) {
+    for (const t of found.tasks as Task[])
+      hits.push({ type: "task", id: `t${t.id}`, title: t.title, subtitle: [t.project ? pname[t.project] || t.project : null, t.due].filter(Boolean).join(" · "), href: `?task=${t.id}` });
+    for (const p of found.projects as Project[])
+      hits.push({ type: "project", id: `p${p.slug}`, title: p.name, subtitle: p.left_off || undefined, href: `/projects/${p.slug}` });
+    for (const e of found.entities as Entity[])
+      hits.push({ type: e.kind, id: `e${e.id}`, title: e.name, subtitle: e.notes || undefined, href: `/people/${e.id}` });
+    // Timeline items come last and open the timeline on the same search; the snippet is plain text.
+    for (const c of found.context as (ContextItem & { snippet: string | null })[])
+      hits.push({ type: "context", id: `c${c.id}`, title: c.title, subtitle: (c.snippet || "").replace(/\s+/g, " ").trim().slice(0, 160) || undefined, href: `/timeline?q=${encodeURIComponent(q.trim())}` });
+    // Titles that start with what was typed first, then by kind; within a kind the ranking of the index stays (the sort is stable).
+    const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const starts = (h: SearchHit) => Number(!fold(h.title).startsWith(fold(needle)));
+    const order = { project: 0, person: 1, topic: 2, task: 3, context: 4 };
+    return hits.sort((a, b) => starts(a) - starts(b) || order[a.type] - order[b.type]).slice(0, limit);
+  }
   for (const t of listTasks({ limit: 300 })) {
     if (match(t.title) || match(t.notes) || match(t.waiting_on))
       hits.push({
@@ -1731,7 +1751,7 @@ export function searchAll(q: string, limit = 20): SearchHit[] {
   for (const e of listEntities())
     if (match(e.name) || match(e.aliases))
       hits.push({ type: e.kind, id: `e${e.id}`, title: e.name, subtitle: e.notes || undefined, href: `/people/${e.id}` });
-  const rank = { project: 0, person: 1, topic: 2, task: 3 };
+  const rank = { project: 0, person: 1, topic: 2, task: 3, context: 4 };
   if (needle) hits.sort((a, b) => Number(!a.title.toLowerCase().startsWith(needle)) - Number(!b.title.toLowerCase().startsWith(needle)) || rank[a.type] - rank[b.type]);
   return hits.slice(0, limit);
 }
