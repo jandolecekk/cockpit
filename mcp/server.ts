@@ -429,7 +429,7 @@ tool(
   "set_events",
   {
     description:
-      "Replace the calendar for one day with these events (times HH:MM local). attendees: everyone invited except the user, one entry per person - the name used in list_entities when the person is known, else the full name or e-mail address the calendar gives (not a bare first name); get_meeting_prep matches them to people.",
+      "Replace the calendar for one day with these events (times HH:MM local). attendees: everyone invited except the user, one entry per person - the name used in list_entities when the person is known, else the full name or e-mail address the calendar gives (not a bare first name); get_meeting_prep matches them to people. source_ref: the event's id or link; for a recurring meeting the series id when the calendar gives one (the same for every occurrence).",
     inputSchema: {
       date,
       events: z.array(
@@ -453,7 +453,7 @@ tool(
   "get_meeting_prep",
   {
     description:
-      "Prep for a meeting in the cockpit's calendar, computed from what the cockpit holds: who it is with (attendees matched to known people, by name, alias or e-mail; unmatched = attendees it does not know), last_time (the most recent meetings, chat threads, e-mails, sessions and decisions tagged with these people, each with its source), and what is open on both sides: mine (the user's open tasks that name them or came from a source with them) and waiting (tasks where the user waits on them). Use for 'prep me for my next meeting', 'what do I have open with Anna before the 2 pm'. Brief the user only from what is returned; empty lists mean the cockpit has nothing, not that there is nothing. get_today lists today's events with their ids.",
+      "Prep for a meeting in the cockpit's calendar, computed from what the cockpit holds: who it is with (attendees matched to known people, by name, alias or e-mail; unmatched = attendees it does not know), last_time (the most recent meetings, chat threads, e-mails, sessions and decisions tagged with these people, each with its source), and what is open on both sides: mine (the user's open tasks that name them or came from a source with them) and waiting (tasks where the user waits on them). from_last_time (null when no earlier occurrence of the same meeting is found: same series, or same title with mostly the same people, or exactly the same people): previous (that meeting's notes: id, date, title, url) and the tasks that came from its notes - you_owe (open, the user's), they_owe (the user waits on someone), done_since (completed since), each with the notes it came from; counts has the totals, the lists the first five. Use for 'prep me for my next meeting', 'what do I have open with Anna before the 2 pm'. Brief the user only from what is returned; empty lists mean the cockpit has nothing, not that there is nothing. get_today lists today's events with their ids.",
     inputSchema: {
       event: z
         .union([z.number().int(), z.literal("next")])
@@ -465,8 +465,16 @@ tool(
     const which = event ?? "next";
     const p = prep.getMeetingPrep(which);
     if (!p) return fail(which === "next" ? "No upcoming meeting in the cockpit's calendar (set_events fills it during /sync)." : `No event ${which}. get_today lists today's events.`);
-    const { lastTime, ...rest } = p;
-    return ok({ ...rest, last_time: lastTime });
+    const { lastTime, fromLastTime: f, ...rest } = p;
+    const from_last_time = f && {
+      previous: f.previous,
+      match: f.match,
+      you_owe: f.youOwe,
+      they_owe: f.theyOwe,
+      done_since: f.doneSince,
+      counts: { you_owe: f.counts.youOwe, they_owe: f.counts.theyOwe, done_since: f.counts.doneSince },
+    };
+    return ok({ ...rest, last_time: lastTime, from_last_time });
   },
 );
 

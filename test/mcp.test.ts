@@ -98,6 +98,30 @@ test("get_meeting_prep: who the next meeting is with, the last items with them a
   await call("set_events", { date: "2999-12-31", events: [] });
 });
 
+test("get_meeting_prep: from_last_time has the previous occurrence and the tasks from its notes", async () => {
+  await call("push_context", { kind: "meeting", title: "Roadmap sync #4", people: ["Erin Example", "Farid Example"], ts: "2026-11-27T10:00:00Z", source_ref: "meeting-r4", url: "https://notes.example.com/m/r4" });
+  const owe = await call("create_task", { title: "Draft the roadmap slide", source: "meeting 2026-11-27 Roadmap sync", source_ref: "meeting-r4" });
+  const theirs = await call("create_task", { title: "Numbers for the roadmap", waiting_on: "Erin Example", source: "meeting 2026-11-27 Roadmap sync", source_ref: "meeting-r4" });
+  const done = await call("create_task", { title: "Book the roadmap room", source: "meeting 2026-11-27 Roadmap sync", source_ref: "meeting-r4" });
+  await call("update_task", { id: done.data.task.id, status: "done", evidence: "user asked in this session", user_confirmed: true });
+  const day = await call("set_events", { date: "2999-12-30", events: [
+    { start: "10:00", title: "Roadmap sync #5", attendees: ["Erin Example", "Farid Example"] },
+    { start: "12:00", title: "Roadmap sync", attendees: ["Dana Example"] },
+  ] });
+  const { data } = await call("get_meeting_prep", { event: day.data[0].id });
+  const f = data.from_last_time;
+  assert.deepEqual([f.previous.title, f.previous.date, f.previous.url, f.match], ["Roadmap sync #4", "2026-11-27", "https://notes.example.com/m/r4", "title"]);
+  assert.equal(typeof f.previous.id, "number");
+  assert.deepEqual(f.you_owe.map((t: any) => t.id), [owe.data.task.id]);
+  assert.deepEqual(f.they_owe.map((t: any) => [t.id, t.waiting_on]), [[theirs.data.task.id, "Erin Example"]]);
+  assert.deepEqual(f.done_since.map((t: any) => t.id), [done.data.task.id]);
+  assert.deepEqual(f.counts, { you_owe: 1, they_owe: 1, done_since: 1 });
+  assert.deepEqual(f.you_owe[0].from, { id: f.previous.id, date: "2026-11-27" });
+  // The same title with someone else is another meeting.
+  assert.equal((await call("get_meeting_prep", { event: day.data[1].id })).data.from_last_time, null);
+  await call("set_events", { date: "2999-12-30", events: [] });
+});
+
 test("push_context takes the source's permalink as url and warns when it is not a link", async () => {
   const good = await call("push_context", { kind: "meeting", title: "Launch plan", source_ref: "meeting-88", url: "https://notes.example.com/m/88" });
   assert.equal(good.data.item.url, "https://notes.example.com/m/88");
