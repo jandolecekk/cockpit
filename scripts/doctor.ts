@@ -115,7 +115,8 @@ if (fs.existsSync(db.dbPath())) {
       pass(`search index in step (${status.reduce((n, s) => n + s.rows, 0)} rows${unchecked.length ? `; counts only for ${unchecked.join(", ")}: too large or busy for the full comparison` : ""})`);
     }
   }
-  const last = db.getLastSync();
+  // A sync the user undid still ran: it counts here, only the next sync's window ignores it.
+  const last = db.getLastSyncRun();
   if (!last) note("no sync yet", "open Claude Code in this folder and run /sync");
   else {
     const lastDay = localDate(new Date(last.window_end));
@@ -125,7 +126,7 @@ if (fs.existsSync(db.dbPath())) {
           `last sync ${lastDay}: ${missed} working day(s) missed`,
           "the morning task runs only while the Claude app is open and the Mac awake; catch up with scripts/run_sync.sh",
         )
-      : pass(`last sync ${lastDay === localDate() ? "today" : lastDay}`);
+      : pass(`last sync ${lastDay === localDate() ? "today" : lastDay}${last.undone_at ? " (undone in the app; the next sync covers its period again)" : ""}`);
   }
   const backups = db.listBackups();
   if (!(cfg.backups > 0)) note("backups are off", 'set "backups" in cockpit.config.json (e.g. 14)');

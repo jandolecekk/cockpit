@@ -5,7 +5,7 @@
 // meetings are the same one, nothing is shown.
 import { getConfig } from "./config.ts";
 import { eventWindow, toMin } from "./events.ts";
-import { getDb, slugify, type CalEvent, type ContextItem, type Task } from "./db.ts";
+import { getDb, slugify, visibleContext, type CalEvent, type ContextItem, type Task } from "./db.ts";
 import { sourceUrl } from "./links.ts";
 
 /** Earlier occurrences whose open tasks are carried over. */
@@ -282,7 +282,7 @@ export function carryFor(
   const ids = people.map((p) => p.id);
   // Which context items may be a previous occurrence. Every condition on context_items (alias c)
   // goes in this list: one more line here keeps a whole class of items out (e.g. hidden ones).
-  const where = ["c.kind = 'meeting'", `c.id IN (SELECT context_id FROM context_entities WHERE entity_id IN (${marks(ids)}))`];
+  const where = ["c.kind = 'meeting'", visibleContext("c"), `c.id IN (SELECT context_id FROM context_entities WHERE entity_id IN (${marks(ids)}))`];
   const params: (string | number)[] = [...ids];
   if (hidden.length) {
     where.push(`(c.project IS NULL OR LOWER(c.project) NOT IN (${marks(hidden)}))`);

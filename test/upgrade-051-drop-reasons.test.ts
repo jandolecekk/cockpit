@@ -94,13 +94,19 @@ function open(file: string) {
   process.env.COCKPIT_DB = file;
   return db.getDb();
 }
-const dump = (raw: DatabaseSync) =>
-  JSON.stringify({
-    schema: raw.prepare("SELECT type, name, sql FROM sqlite_master WHERE name IN ('tasks', 'task_events', 'projects') ORDER BY name").all(),
-    data: ["projects", "tasks", "task_events"].map((table) => raw.prepare(`SELECT * FROM ${table} ORDER BY 1`).all()),
-  });
+/** Columns added after 0.5.1 by other features (undo the last sync): plain nullable, null on every old row. */
+const LATER = ["sync_id", "hidden_at", "begun_at", "finished_at", "undone_at"];
+const as051 = (row: unknown) => {
+  const r = { ...(row as Record<string, unknown>) };
+  for (const k of LATER) {
+    if (k in r) assert.equal(r[k], null, `${k} is null on a row from 0.5.1`);
+    delete r[k];
+  }
+  return r;
+};
+const dump = (raw: DatabaseSync) => JSON.stringify(["projects", "tasks", "task_events"].map((table) => raw.prepare(`SELECT * FROM ${table} ORDER BY 1`).all().map(as051)));
 
-test("a 0.5.1 database opens as it is: no new column, no rewritten row", () => {
+test("a 0.5.1 database opens as it is: no rewritten row, no column for the reasons", () => {
   const file = make051("upgrade.db");
   const raw = new DatabaseSync(file);
   const before = dump(raw);
@@ -127,7 +133,7 @@ test("a reason can be added to an old drop, and new drops take one", () => {
   assert.deepEqual(db.droppedFeedback().map((r) => [r.id, r.reason]), [[3, "not_mine"], [1, "duplicate"]]);
   // Still the 0.5.1 columns: the reason lives in rows, not in the schema.
   const cols = (db.getDb().prepare("PRAGMA table_info(task_events)").all() as { name: string }[]).map((c) => c.name);
-  assert.deepEqual(cols, ["id", "task_id", "ts", "actor", "kind", "old_value", "new_value"]);
+  assert.deepEqual(cols.filter((c) => !LATER.includes(c)), ["id", "task_id", "ts", "actor", "kind", "old_value", "new_value"]);
 });
 
 test.after(() => {

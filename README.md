@@ -33,6 +33,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
   - the morning brief and today's meetings on a timeline,
   - **New from Claude**: tasks Claude created, waiting for you to keep, snooze, mark as already done or drop, with keyboard shortcuts,
   - due today, up next (plan a task for today, tomorrow or by Friday with one key) and the last sync, as one list or grouped by project,
+  - **Undo this sync** on the last sync, for a run that went wrong: it drops the tasks Claude created, reopens the ones it closed and hides the context it added (nothing is deleted, and tasks you already changed stay), with Redo right after,
   - waiting on, with a follow-up date (3 working days after you park a task, unless you set one).
 - **Tasks**: a list and a kanban board with drag and drop, a filter field that narrows either by text, and a task drawer with the source and context of every task. Dropped tasks stay listed and can be restored. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches tasks, projects, people and the timeline, ignoring diacritics and case; `?` shows every keyboard shortcut.
 - **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page, and "New project" creates one that has no folder yet.
@@ -41,7 +42,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context. Rename an entry, describe it, turn a person into a topic or merge a duplicate into the right one; the list filters as you type.
 - **Timeline**: every context item with its source: an "Open source" link to the meeting notes, message, pull request or commit when the source tool gives one, and a one-click `claude --resume` command for a session.
 - **Meeting prep**: before a meeting, who it is with, what came out of the last occurrence (what you owe, what they owe, what was done since), what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
-- **MCP server** with 22 tools, so any Claude Code session can use the cockpit.
+- **MCP server** with 23 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
 - **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review and, if you turn it on, an evening nudge to close the day. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
@@ -194,7 +195,7 @@ Once the MCP server is registered for your user, any session can use the cockpit
 
 > "What's on today?" · "Add a task to website: ship the pricing page, due Friday" · "What did we decide about the pricing calculator?" · "What's going on with Anna?" · "Mark the Stripe task done, it shipped in a1b2c3d"
 
-Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `get_triage_feedback`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `record_sync`.
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `get_triage_feedback`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `begin_sync`, `record_sync`.
 
 ### How Claude creates tasks
 

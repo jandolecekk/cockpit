@@ -7,24 +7,30 @@ import { DROPPED_EVENT, type DroppedDetail } from "./DropAnnounce";
 import { GAVE_UP_EVENT, type GaveUpDetail } from "./FollowUpActions";
 import { useI18n } from "./I18n";
 import { STALE_DROPPED_EVENT, type StaleDroppedDetail } from "./StaleDrop";
+import { pluralForm } from "@/lib/sync-undo";
+import { SYNC_REDONE_EVENT, SYNC_UNDONE_EVENT, redoAndAnnounce, type SyncRedoneDetail, type SyncUndoneDetail } from "./SyncUndo";
 
 const SHOW_MS = 10_000;
 
 type Last = {
   text: string;
-  /** The dropped tasks: a reason picked in the toast is recorded for all of them. */
-  ids: number[];
-  /** Only drops that can be taken back: give up, and the drops in "Old and undated". */
-  undo?: () => Promise<void>;
+  /** The dropped tasks: a reason picked in the toast is recorded for all of them. Absent: no question (not a drop). */
+  ids?: number[];
+  /** Only what can be taken back: give up, the drops in "Old and undated", an undone sync. Absent: the toast only says what happened. */
+  undo?: () => Promise<unknown>;
+  /** The button's text; default "Undo". */
+  label?: string;
 };
 
 /**
- * A short-lived note above the tab bar after every drop, one for the whole app (app/layout.tsx):
+ * A short-lived note above the tab bar, one for the whole app (app/layout.tsx). After every drop:
  * "<what was dropped>" with the question why (four reasons, one click or the keys 1–4; optional,
  * the task is already dropped) and, after "Give up" on a waiting task and after a drop in the
  * weekly review (one task or all older than 30 days), Undo. A bulk drop gets one reason for all.
+ * After "Undo this sync" on Today it offers "Redo" instead, and after a redo it says that the sync
+ * is back and how many tasks stayed as they are (changed since the undo), with no button.
  *
- * It goes away 10 seconds after the drop, but not while the pointer is over it or the focus is
+ * It goes away 10 seconds after it appeared, but not while the pointer is over it or the focus is
  * in it (then the 10 seconds start again when it is left). When it goes, or its buttons do, with
  * the focus inside, the focus returns to where it was before. The keys 1–4 are left alone while a
  * modal dialog is open (drawer, command palette) and while typing. What was saved is said only
@@ -40,7 +46,7 @@ export function UndoToast() {
   const box = useRef<HTMLDivElement>(null);
   const cameFrom = useRef<HTMLElement | null>(null);
   const lastRef = useRef<Last | null>(null);
-  lastRef.current = answer ? null : last; // the question is open
+  lastRef.current = answer || !last?.ids?.length ? null : last; // the question is open
 
   /** Before the focused control goes away: give the focus back to where it was. */
   const restoreFocus = () => {
@@ -61,7 +67,7 @@ export function UndoToast() {
   };
   const pick = async (reason: DropReason) => {
     const cur = lastRef.current;
-    if (!cur) return;
+    if (!cur?.ids?.length) return;
     restoreFocus(); // the four buttons are about to be replaced by a line of text
     setHeld(!!box.current?.matches(":hover"));
     setAnswer({ reason, state: "saving" });
@@ -105,11 +111,23 @@ export function UndoToast() {
       e.stopPropagation();
       void pick(reason);
     };
+    const syncUndone = (e: Event) => {
+      const d = (e as CustomEvent<SyncUndoneDetail>).detail;
+      show({ text: t("syncUndoneToast"), undo: () => redoAndAnnounce(d.id), label: t("syncRedo") });
+    };
+    const syncRedone = (e: Event) => {
+      const d = (e as CustomEvent<SyncRedoneDetail>).detail;
+      show({ text: d.stayed > 0 ? pluralForm(t("syncRedoneStayed"), d.stayed) : t("syncRedone") });
+    };
     window.addEventListener(GAVE_UP_EVENT, gaveUp);
     window.addEventListener(STALE_DROPPED_EVENT, stale);
     window.addEventListener(DROPPED_EVENT, dropped);
     window.addEventListener("keydown", onKey, true);
+    window.addEventListener(SYNC_UNDONE_EVENT, syncUndone);
+    window.addEventListener(SYNC_REDONE_EVENT, syncRedone);
     return () => {
+      window.removeEventListener(SYNC_REDONE_EVENT, syncRedone);
+      window.removeEventListener(SYNC_UNDONE_EVENT, syncUndone);
       window.removeEventListener(GAVE_UP_EVENT, gaveUp);
       window.removeEventListener(STALE_DROPPED_EVENT, stale);
       window.removeEventListener(DROPPED_EVENT, dropped);
@@ -143,24 +161,28 @@ export function UndoToast() {
       className="glass fixed inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+64px)] z-[45] mx-auto flex max-w-md flex-col gap-1.5 rounded-xl px-4 py-2.5 text-[13px] text-ink shadow-lg lg:bottom-6"
     >
       <div className="flex items-center gap-3">
-        <span className="min-w-0 flex-1 truncate">{last.text}</span>
+        {/* A toast with no button is a short report: it may wrap instead of being cut. */}
+        <span className={last.undo ? "min-w-0 flex-1 truncate" : "min-w-0 flex-1"}>{last.text}</span>
         {last.undo && (
           <button
             type="button"
             disabled={pending}
             onClick={() =>
               start(async () => {
-                await last.undo!();
-                close();
+                await last.undo?.();
+                restoreFocus();
+                setHeld(false);
+                // Keep a toast the action itself put up (the report after a redo).
+                setLast((now) => (now === last ? null : now));
               })
             }
             className="shrink-0 rounded-md px-2 py-1 font-medium text-accent hover:bg-ink/[0.06] pointer-coarse:py-2"
           >
-            {t("undoGiveUp")}
+            {last.label ?? t("undoGiveUp")}
           </button>
         )}
       </div>
-      {answer ? (
+      {!last.ids?.length ? null : answer ? (
         <p aria-busy={answer.state === "saving"} className={answer.state === "lost" ? "text-[12px] leading-4 text-warn" : "text-[12px] leading-4 text-ink-3"}>
           {answer.state === "saving" ? "…" : answer.state === "saved" ? `${t("dropReasonSaved")} ${t(DROP_REASON_LABEL[answer.reason])}` : t("dropReasonNotSaved")}
         </p>

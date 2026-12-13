@@ -189,9 +189,19 @@ function open(file: string) {
   return db.getDb();
 }
 
+/** Columns added after 0.5.1 by other features (undo the last sync): plain nullable, null on every old row. */
+const LATER = ["sync_id", "hidden_at", "begun_at", "finished_at", "undone_at"];
+const as051 = (row: unknown) => {
+  const r = { ...(row as Record<string, unknown>) };
+  for (const k of LATER) {
+    if (k in r) assert.equal(r[k], null, `${k} is null on a row from 0.5.1`);
+    delete r[k];
+  }
+  return r;
+};
 const TABLES = ["projects", "tasks", "task_events", "context_items", "events", "briefs", "entities", "context_entities", "context_projects", "sync_runs", "sessions", "app_state"];
 /** Every row of every 0.5.1 table, as text. */
-const rows = (raw: DatabaseSync) => JSON.stringify(TABLES.map((t) => [t, raw.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()]));
+const rows = (raw: DatabaseSync) => JSON.stringify(TABLES.map((t) => [t, raw.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all().map(as051)]));
 const objects = (raw: DatabaseSync) => JSON.stringify(raw.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all());
 const ftsObjects = (raw: DatabaseSync) => raw.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%_fts%' AND type IN ('table', 'trigger')").all().length;
 function assertIndexed(raw: DatabaseSync) {

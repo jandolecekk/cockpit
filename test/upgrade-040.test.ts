@@ -167,12 +167,14 @@ function open(file: string) {
 
 const OLD_TABLES = ["projects", "tasks", "context_items", "events", "briefs", "entities", "context_entities", "context_projects", "sync_runs", "sessions", "app_state"];
 const NEW_COLUMNS: Record<string, string> = { projects: "former_names", sessions: "task_id", context_items: "url" };
+// Columns added after 0.5.0 (they have their own upgrade test, test/upgrade-051.test.ts): not part of the 0.4.0 rows.
+const LATER_COLUMNS: Record<string, string[]> = { tasks: ["sync_id"], context_items: ["sync_id", "hidden_at"], sync_runs: ["begun_at", "finished_at", "undone_at"] };
 
 /** Every row of every 0.4.0 table, limited to the columns 0.4.0 had. */
 function rows040(raw: DatabaseSync) {
   const out: Record<string, unknown[]> = {};
   for (const table of OLD_TABLES) {
-    const cols = (raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name).filter((c) => c !== NEW_COLUMNS[table]);
+    const cols = (raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name).filter((c) => c !== NEW_COLUMNS[table] && !LATER_COLUMNS[table]?.includes(c));
     out[table] = raw.prepare(`SELECT ${cols.map((c) => `"${c}"`).join(", ")} FROM ${table} ORDER BY 1, 2`).all().map((r) => ({ ...(r as object) }));
   }
   return out;

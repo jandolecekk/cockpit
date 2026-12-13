@@ -18,7 +18,8 @@ export type HistoryRow = {
     | "note"
     | "triage"
     | "follow_up"
-    | "drop_reason";
+    | "drop_reason"
+    | "sync_undo";
   value: string | null;
   old: string | null;
   /** For "triage planned": the date; for "status waiting": who. */
@@ -32,7 +33,8 @@ export type HistoryRow = {
  * - a follow-up action (got a reply, nudged, gave up) stands for its status, date and note lines;
  * - a triage decision stands for the status or date it set ("opened" and "seen" are no decision: left out);
  * - parking a task says who it waits on, instead of a second "waiting on" line;
- * - a note written with another change (Claude's evidence when it closes a task) is not listed apart.
+ * - a note written with another change (Claude's evidence when it closes a task) is not listed apart;
+ * - an undone sync (or the undo taken back) stands for the status it set.
  * The reason for a drop, given with it or picked right after, is no line of its own: it is shown
  * on the line that dropped the task ("Dropped: duplicate"), the newest reason when there are several.
  * Input and output are newest first.
@@ -59,6 +61,11 @@ export function historyRows(events: TaskEvent[]): HistoryRow[] {
     if (followUp) {
       rows.push(row(followUp, followUp.new_value === "nudge" ? (find("due")?.new_value ?? null) : null));
       for (const e of group) if (e.kind === "drop_reason") rows.push(row(e));
+      continue;
+    }
+    const syncUndo = find("sync_undo");
+    if (syncUndo) {
+      rows.push(row(syncUndo, find("status")?.new_value ?? null));
       continue;
     }
     const triage = find("triage");

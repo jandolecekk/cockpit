@@ -198,7 +198,8 @@ export function planNotifications(now: Date = new Date(), cfg: NotifyConfig = no
       .all(taskCursor) as unknown as Task[];
     const closed = conn
       .prepare(
-        `SELECT * FROM tasks WHERE status IN ('done','dropped') AND updated_at > ? AND notes LIKE '%by Claude]%' ORDER BY updated_at`,
+        // A status that came from undoing or redoing a sync is the user's own click, not a close by Claude.
+        `SELECT * FROM tasks WHERE status IN ('done','dropped') AND updated_at > ? AND notes LIKE '%by Claude]%' AND NOT ${db.statusFromSyncUndo()} ORDER BY updated_at`,
       )
       .all(closedCursor) as unknown as Task[];
     const synced = lastSync && lastSync.id > syncCursor ? lastSync : null;
@@ -245,7 +246,8 @@ export function planNotifications(now: Date = new Date(), cfg: NotifyConfig = no
       // Advance even when turned off, so turning it on later does not replay the backlog.
       state[KEY.task] = String(maxId);
       if (closed.length) state[KEY.closed] = closed.at(-1)!.updated_at;
-      if (lastSync) state[KEY.sync] = String(lastSync.id);
+      // Never backwards: after an undo the sync in effect is an older one, and a redo must not announce the run again.
+      if (lastSync && lastSync.id > syncCursor) state[KEY.sync] = String(lastSync.id);
     }
   }
 
@@ -312,12 +314,14 @@ export function planNotifications(now: Date = new Date(), cfg: NotifyConfig = no
 
   if (isDue("sync-missing", cfg.syncCheckAt, { weekdaysOnly: true })) {
     sent("sync-missing");
-    const lastDay = lastSync ? localDate(new Date(lastSync.started_at)) : null;
+    // A sync the user undid still ran that day: only the next sync's window ignores it.
+    const lastRun = db.getLastSyncRun();
+    const lastDay = lastRun ? localDate(new Date(lastRun.started_at)) : null;
     if (lastDay !== today)
       notes.push({
         kind: "sync-missing",
         title: L.syncMissing,
-        body: lastSync ? L.syncLast(shortDate(lastSync.started_at)) : L.syncNever,
+        body: lastRun ? L.syncLast(shortDate(lastRun.started_at)) : L.syncNever,
         path: "/",
       });
   }

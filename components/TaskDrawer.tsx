@@ -316,6 +316,8 @@ function History({ events, projects }: { events: Detail["history"]; projects: De
         return t(v === "reply" ? "histReply" : "histGiveUp");
       case "drop_reason":
         return fill("histDropReason", reasonLabel(v));
+      case "sync_undo":
+        return t(v === "redone" ? "histSyncRedone" : r.detail === "dropped" ? "histSyncDropped" : "histSyncReopened");
     }
   };
   // "Dropped: duplicate": the reason on the line that dropped the task.
