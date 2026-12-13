@@ -1276,3 +1276,30 @@ export function searchAll(q: string, limit = 20): SearchHit[] {
   if (needle) hits.sort((a, b) => Number(!a.title.toLowerCase().startsWith(needle)) - Number(!b.title.toLowerCase().startsWith(needle)) || rank[a.type] - rank[b.type]);
   return hits.slice(0, limit);
 }
+
+// ---------- change stamp (live refresh) ----------
+
+/**
+ * A short string that changes whenever something the pages show changes: tasks, context and its
+ * tags, projects, people and topics, meetings, briefs, sync runs and sessions, and the date (so
+ * Today turns over at midnight). The open app polls it (app/api/changes) and refreshes only when
+ * it differs, so a task Claude adds over MCP shows up without reloading. app_state is left out on
+ * purpose: notifications write there and are not shown.
+ */
+export function changeStamp(): string {
+  const row = getDb()
+    .prepare(
+      `SELECT
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') FROM tasks) AS tasks,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(id), 0) || '.' || COALESCE(MAX(ts), '') FROM context_items) AS context,
+        (SELECT COUNT(*) FROM context_entities) || '.' || (SELECT COUNT(*) FROM context_projects) AS tags,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') || '.' || COALESCE(MAX(last_activity), '') FROM projects) AS projects,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') FROM entities) AS entities,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(id), 0) FROM events) AS events,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(created_at), '') FROM briefs) AS briefs,
+        (SELECT COALESCE(MAX(id), 0) FROM sync_runs) AS syncs,
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') FROM sessions) AS sessions`,
+    )
+    .get() as Record<string, string | number>;
+  return [localDate(), ...Object.values(row)].join("|");
+}
