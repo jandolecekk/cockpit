@@ -162,7 +162,7 @@ At the start of every run `/sync` looks at the tools the session has and uses wh
 
 Every source is read-only: the only tools that write are the cockpit's own.
 
-**Source links.** When a tool returns a permalink for a meeting, a message, a pull request or a commit, `/sync` stores it with the item (`url`) and the timeline, the weekly review, a task's "Why it's here" and meeting prep show **Open source**. Only absolute `http(s)` links are stored and rendered; they open in a new tab without a referrer. A tool that gives no links simply leaves the item without one. Sessions show their `claude --resume` command instead.
+**Source links.** When a tool returns a permalink for a meeting, a message, a pull request or a commit, `/sync` stores it with the item (`url`) and the timeline, the weekly review, a task's "Why it's here" and meeting prep show **Open source**. Only absolute `http(s)` links without a user name or password are stored and rendered; the site is written next to the link ("Open source · example.com") and it opens in a new tab without a referrer. A tool that gives no links simply leaves the item without one. Sessions show their `claude --resume` command instead.
 
 ### Meeting prep
 

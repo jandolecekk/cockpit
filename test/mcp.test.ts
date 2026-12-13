@@ -106,6 +106,13 @@ test("push_context takes the source's permalink as url and warns when it is not 
   assert.equal(bad.error, false);
   assert.equal(bad.data.item.url, null);
   assert.match(bad.data.warning, /url ignored/);
+  // Updating an item that already has a link: the bad one is refused out loud and the good one stays.
+  const again = await call("push_context", { kind: "meeting", title: "Launch plan", source_ref: "meeting-88", url: "https://user:pw@notes.example.com/m/88" });
+  assert.equal(again.data.updated, true);
+  assert.equal(again.data.item.url, "https://notes.example.com/m/88");
+  assert.match(again.data.warning, /url ignored.*keeps the link it had/);
+  const plain = await call("push_context", { kind: "meeting", title: "Launch plan", source_ref: "meeting-88" });
+  assert.equal(plain.data.warning, undefined);
 });
 
 // ---------- how Claude should use the server: instructions, annotations, the missing-details hint ----------

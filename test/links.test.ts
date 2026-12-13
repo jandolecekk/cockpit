@@ -22,6 +22,10 @@ test("only absolute http(s) URLs are links", () => {
     'https://example.com/"onmouseover="x',
     "https://example.com/\njavascript:alert(1)",
     "see https://example.com",
+    "https://user@example.com/x",
+    "https://user:secret@example.com/x",
+    "https://bank.example@evil.example/login",
+    "https://:pw@example.com/",
   ])
     assert.equal(httpUrl(bad), null, String(bad));
 });
@@ -43,4 +47,13 @@ test("a session ref gives its session id; other refs do not", async () => {
   assert.equal(sessionIdOf(`${id}@2026-12-01`), id);
   assert.equal(sessionIdOf(`${id}@2026-12-01#decision-1`), id);
   for (const no of [null, "", "meeting-77", `x${id}`, `${id}abc`, "https://example.com/" + id]) assert.equal(sessionIdOf(no), null, String(no));
+});
+
+test("the host shown next to a link is the one it opens", async () => {
+  const { linkHost } = await import("../lib/links.ts");
+  assert.equal(linkHost("https://www.example.com/a/b?c=1"), "example.com");
+  assert.equal(linkHost("https://notes.example.com:8443/m/1"), "notes.example.com");
+  assert.equal(linkHost("https://bank.example@evil.example/login"), null);
+  assert.equal(linkHost("meeting-77"), null);
+  assert.equal(linkHost(null), null);
 });

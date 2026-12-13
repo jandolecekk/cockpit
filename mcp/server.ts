@@ -6,6 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { addDays, fridayAhead, mondayOf } from "../lib/dates.ts";
+import { httpUrl } from "../lib/links.ts";
 
 process.env.COCKPIT_HOME ||= path.resolve(import.meta.dirname, "..");
 
@@ -294,7 +295,9 @@ tool(
   },
   async (a) => {
     const r = db.pushContext(a);
-    return ok(a.url && !r.item.url ? { ...r, warning: "url ignored: not an absolute http(s) link" } : r);
+    // Said on every call with a bad link, also when the item keeps a link it already had.
+    const refused = a.url !== undefined && !httpUrl(a.url);
+    return ok(refused ? { ...r, warning: `url ignored: not an absolute http(s) link without credentials${r.item.url ? " (the item keeps the link it had)" : ""}` } : r);
   },
 );
 
