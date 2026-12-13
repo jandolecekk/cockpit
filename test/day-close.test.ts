@@ -2,11 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempCockpit } from "./helpers.ts";
 
-tempCockpit({ notifications: { enabled: true } });
+const { cfg: cfgFile } = tempCockpit({ notifications: { enabled: true } });
+/** Rewrite the config file (e.g. weekends on) and read it again. */
+const setConfig = (notifications: object) => {
+  fs.writeFileSync(cfgFile, JSON.stringify({ userName: "Test", language: "en", timezone: "UTC", notifications: { enabled: true, ...notifications } }));
+  reloadConfig();
+};
 const db = await import("../lib/db.ts");
 const { notifyConfig } = await import("../lib/config.ts");
-const { CLOSE_NOTE_MAX, carryPatch, cleanNote, closeNoteRef, closePromptDue, leftOver, parseDayClosed } = await import("../lib/day-close.ts");
-const { DAY_CLOSED_KEY, carryAllTomorrow, carryOver, closeDay, closeNote, dayClosed, doneToday, leftToday } = await import("../lib/day-close-db.ts");
+const { CLOSE_NOTE_MAX, carryPatch, cleanNote, closeDateOf, closeNoteRef, closePromptDue, leftOver, nextDay, parseDayClosed } = await import("../lib/day-close.ts");
+const { DAY_CLOSED_KEY, carryAllTomorrow, carryOver, carryTarget, closeDate, closeDay, closeNote, dayClosed, doneToday, leftToday } = await import("../lib/day-close-db.ts");
+const { reloadConfig } = await import("../lib/config.ts");
+const fs = await import("node:fs");
 const { planNotifications, commitPlan, sampleNotes } = await import("../lib/notify.ts");
 const { weekActivity } = await import("../lib/activity.ts");
 const { addDays, mondayOf } = await import("../lib/dates.ts");
@@ -21,16 +28,43 @@ const due = (date: string | undefined, o: { status?: "doing" | "waiting"; notes?
   return task.id;
 };
 
-test("Today offers to close the day from the configured hour, 16:00 by default, never with null", () => {
+test("Today offers to close the day from the configured hour through the night until 04:00, never with null", () => {
   assert.equal(closePromptDue("15:59", undefined), false);
   assert.equal(closePromptDue("16:00", undefined), true);
   assert.equal(closePromptDue("23:59", undefined), true);
-  assert.equal(closePromptDue("00:10", undefined), false);
+  assert.equal(closePromptDue("00:10", undefined), true); // still the same evening
+  assert.equal(closePromptDue("03:59", undefined), true);
+  assert.equal(closePromptDue("04:00", undefined), false); // a new day
+  assert.equal(closePromptDue("02:00", null), false);
   assert.equal(closePromptDue("14:30", "14:30"), true);
   assert.equal(closePromptDue("09:00", "9:00"), true);
   assert.equal(closePromptDue("23:00", null), false);
   assert.equal(closePromptDue("16:00", "soon"), true); // an unreadable value falls back to the default
   assert.equal(closePromptDue("15:00", "soon"), false);
+});
+
+test("before 04:00 the day being closed is still yesterday", () => {
+  assert.equal(closeDateOf(TOMORROW, "00:00"), TODAY);
+  assert.equal(closeDateOf(TOMORROW, "03:59"), TODAY);
+  assert.equal(closeDateOf(TOMORROW, "04:00"), TOMORROW);
+  assert.equal(closeDateOf(TODAY, "23:59"), TODAY);
+  assert.equal(closeDateOf("2027-01-01", "01:30"), "2026-12-31");
+  assert.equal(closeDate(new Date(`${TODAY}T23:59:00Z`)), TODAY);
+  assert.equal(closeDate(new Date(`${TOMORROW}T00:30:00Z`)), TODAY);
+  assert.equal(closeDate(new Date(`${TOMORROW}T04:00:00Z`)), TOMORROW);
+});
+
+test("tomorrow is the next calendar day, or the next working day when weekends are off", () => {
+  const [fri, sat, sun, mon] = ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"];
+  assert.equal(nextDay(TODAY, false), fri); // Thursday → Friday either way
+  assert.equal(nextDay(TODAY, true), fri);
+  assert.equal(nextDay(fri, false), mon);
+  assert.equal(nextDay(fri, true), sat);
+  assert.equal(nextDay(sat, false), mon);
+  assert.equal(nextDay(sun, false), mon);
+  const task = { status: "todo", due: fri, notes: null };
+  assert.deepEqual(carryPatch(task, "tomorrow", fri, null, false), { due: mon, reviewed: 1 });
+  assert.deepEqual(carryPatch(task, "tomorrow", fri, null, true), { due: sat, reviewed: 1 });
 });
 
 test("left over: due today or earlier and still to do or in progress", () => {
@@ -71,8 +105,14 @@ test("the lists: done today in order, left over oldest due first", () => {
   set.run(`${TODAY}T15:00:00.000Z`, d1);
   set.run(`${TODAY}T09:00:00.000Z`, d2);
   set.run("2026-12-09T23:59:00.000Z", old);
+  const late = due(undefined);
+  const early = due(undefined);
+  for (const id of [late, early]) db.updateTask(id, { status: "done" });
+  set.run(`${TOMORROW}T01:15:00.000Z`, late); // finished after midnight: still this evening
+  set.run(`${TODAY}T02:00:00.000Z`, early); // finished before 04:00 today: the evening before
   assert.deepEqual(leftToday(TODAY).map((x) => x.id), [b, a]);
-  assert.deepEqual(doneToday(TODAY).map((x) => x.id), [d2, d1]);
+  assert.deepEqual(doneToday(TODAY).map((x) => x.id), [d2, d1, late]);
+  assert.deepEqual(doneToday(TOMORROW), []);
 });
 
 test("carry-over writes the change; doing it half-way keeps what was done", () => {
@@ -110,6 +150,45 @@ test("all to tomorrow moves the rest and nothing else", () => {
   assert.equal(carryAllTomorrow(TODAY), 0);
 });
 
+test("on a Friday the rest moves to Monday; with weekends on, to Saturday", () => {
+  const [fri, sat, mon] = ["2026-12-11", "2026-12-12", "2026-12-14"];
+  clear();
+  const [a, b] = [due(fri), due(TODAY)];
+  assert.equal(carryTarget(fri), mon);
+  assert.equal(carryOver(a, "tomorrow", fri), true);
+  assert.equal(carryAllTomorrow(fri), 1);
+  assert.equal(db.getTask(a)!.due, mon);
+  assert.equal(db.getTask(b)!.due, mon);
+  setConfig({ weekends: true });
+  try {
+    const c = due(fri);
+    assert.equal(carryTarget(fri), sat);
+    assert.equal(carryAllTomorrow(fri), 1);
+    assert.equal(db.getTask(c)!.due, sat);
+  } finally {
+    setConfig({});
+  }
+});
+
+test("a close just after midnight belongs to the evening: mark, left-overs and tomorrow agree", () => {
+  clear();
+  const night = new Date(`${TOMORROW}T00:40:00Z`); // 00:40 on Friday, closing Thursday
+  const day = closeDate(night);
+  assert.equal(day, TODAY);
+  const left = due(TODAY);
+  const fridays = due(TOMORROW); // due on the day that has just begun: not left over yet
+  assert.deepEqual(leftToday(day).map((x) => x.id), [left]);
+  assert.equal(carryOver(left, "tomorrow", day), true);
+  assert.equal(db.getTask(left)!.due, TOMORROW); // "tomorrow" is the Friday that has begun, not Saturday
+  assert.equal(db.getTask(fridays)!.due, TOMORROW);
+  const { note } = closeDay(day, "Late one.", night);
+  assert.equal(note!.source_ref, `close of day:${TODAY}`);
+  assert.equal(dayClosed(closeDate(new Date(`${TODAY}T23:50:00Z`)))!.date, TODAY);
+  assert.equal(dayClosed(closeDate(new Date(`${TOMORROW}T03:59:00Z`)))!.date, TODAY); // the mark stays through the night
+  assert.equal(dayClosed(closeDate(new Date(`${TOMORROW}T04:00:00Z`))), null); // and Friday starts open
+  assert.equal(dayClosed(closeDate(new Date(`${TOMORROW}T17:00:00Z`))), null);
+});
+
 test("the note is one clean line", () => {
   assert.equal(cleanNote("  Shipped the page,\n slow afternoon.  "), "Shipped the page, slow afternoon.");
   assert.equal(cleanNote("   "), null);
@@ -140,7 +219,7 @@ test("the note is a context item of kind note with its source, one per day, in t
   assert.equal(note!.title, "Shipped the pricing page.");
   assert.equal(note!.source_ref, `close of day:${TODAY}`);
   assert.equal(note!.ts, `${TODAY}T17:05:00.000Z`);
-  // Saving again the same day replaces the line; closing without a note keeps it.
+  // Saving again the same day replaces the line; a close that carries no note at all keeps it.
   closeDay(TODAY, "Shipped the pricing page, one bug left.", new Date(`${TODAY}T18:00:00Z`));
   closeDay(TODAY, undefined, new Date(`${TODAY}T18:30:00Z`));
   assert.equal(closeNote(TODAY)!.title, "Shipped the pricing page, one bug left.");
@@ -149,6 +228,33 @@ test("the note is a context item of kind note with its source, one per day, in t
   assert.deepEqual(db.listContext({ kind: "note" }).map((c) => c.title), ["Shipped the pricing page, one bug left."]);
   assert.deepEqual(weekActivity(mondayOf(TODAY)).context.map((c) => c.source_ref), [`close of day:${TODAY}`]);
   assert.equal(closeNote(addDays(TODAY, 1)), null);
+});
+
+test("saving an empty note removes the day's note and nothing else", () => {
+  clear();
+  closeDay("2026-12-09", "Yesterday's line.", new Date("2026-12-09T17:00:00Z"));
+  closeDay(TODAY, "A line I will take back.", new Date(`${TODAY}T17:05:00Z`));
+  db.tagContext(closeNote(TODAY)!.id, { topics: ["pricing"], related_projects: ["website"] });
+  const { note, closed } = closeDay(TODAY, "   ", new Date(`${TODAY}T17:10:00Z`));
+  assert.equal(note, null);
+  assert.equal(closeNote(TODAY), null);
+  assert.equal(closed.date, TODAY); // the day stays closed
+  assert.deepEqual(db.listContext({ kind: "note" }).map((c) => c.title), ["Yesterday's line."]);
+  const left = (table: string) => Number((db.getDb().prepare(`SELECT COUNT(*) AS c FROM ${table}`).get() as { c: number }).c);
+  assert.equal(left("context_entities"), 0);
+  assert.equal(left("context_projects"), 0);
+  assert.equal(closeDay(TODAY, "", new Date(`${TODAY}T17:20:00Z`)).note, null); // nothing to remove: fine
+});
+
+test("closing the day changes the stamp the open windows poll", () => {
+  clear();
+  const before = db.changeStamp();
+  closeDay(TODAY, undefined, new Date(`${TODAY}T17:00:00Z`)); // no note: only the mark changes
+  const closed = db.changeStamp();
+  assert.notEqual(closed, before);
+  assert.equal(db.changeStamp(), closed);
+  closeDay(TODAY, undefined, new Date(`${TODAY}T17:30:00Z`));
+  assert.notEqual(db.changeStamp(), closed);
 });
 
 // ----- the evening nudge -----
@@ -194,6 +300,23 @@ test("it respects quiet hours and stays silent once the day is closed", () => {
   plan("12:00", {});
   closeDay(TODAY, null, new Date(`${TODAY}T17:00:00Z`));
   assert.deepEqual(plan("17:31", { closeDayAt: "17:30", quietHours: null }), []);
+});
+
+test("after midnight the nudge looks at the evening it belongs to", () => {
+  const late = { closeDayAt: "00:30", quietHours: null };
+  clear();
+  plan("12:00", {});
+  due(TODAY);
+  due(TOMORROW); // due on the day that has just begun: not part of this evening
+  const notes = plan("00:40", late, TOMORROW);
+  assert.deepEqual(notes.map((x) => x.kind), ["close-day"]);
+  assert.match(notes[0].body, /1 still due/);
+  // Closed at 23:00 the evening before: the nudge at 00:40 stays silent.
+  clear();
+  plan("12:00", {});
+  due(TODAY);
+  closeDay(TODAY, null, new Date(`${TODAY}T23:00:00Z`));
+  assert.deepEqual(plan("00:40", late, TOMORROW), []);
 });
 
 test("it skips the weekend unless weekends are on, and has a sample", () => {

@@ -16,7 +16,7 @@ import { getConfig, localDate, localHm, notifyConfig, type NotifyConfig } from "
 import { addDays, mondayOf } from "./dates.ts";
 import * as db from "./db.ts";
 import type { Task } from "./db.ts";
-import { dayClosed, doneToday, leftToday } from "./day-close-db.ts";
+import { closeDate, dayClosed, doneToday, leftToday } from "./day-close-db.ts";
 
 export type NotifyKind =
   | "sync"
@@ -335,8 +335,10 @@ export function planNotifications(now: Date = new Date(), cfg: NotifyConfig = no
 
   if (isDue("close-day", cfg.closeDayAt)) {
     sent("close-day");
-    if (!dayClosed(today))
-      notes.push({ kind: "close-day", title: L.closeDay, body: L.closeDayBody(doneToday(today).length, leftToday(today).length), path: "/close" });
+    // The day being closed: before 04:00 that is still yesterday, as on the page.
+    const day = closeDate(now);
+    if (!dayClosed(day))
+      notes.push({ kind: "close-day", title: L.closeDay, body: L.closeDayBody(doneToday(day).length, leftToday(day).length), path: "/close" });
   }
 
   if (dueChanged) state[KEY.due] = JSON.stringify({ date: today, ids: [...dueSeen] });

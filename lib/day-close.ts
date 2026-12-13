@@ -1,9 +1,13 @@
 // Closing the day: what the evening flow (/close) shows and what its buttons change.
 // Pure functions on plain data (no database, no config); lib/day-close-db.ts applies them.
-import { addDays, isDate } from "./dates.ts";
+import { addDays, addWorkdays, isDate } from "./dates.ts";
 
 /** From this time on Today offers "Close the day" (config: closeDayFrom; null never offers it). */
 export const CLOSE_DAY_FROM = "16:00";
+/** A close before this time still belongs to the day before: the evening runs past midnight. */
+export const CLOSE_DAY_ROLLOVER = "04:00";
+/** app_state key of the last close: {"date": "YYYY-MM-DD", "at": ISO time}. Part of the change stamp (lib/db.ts). */
+export const DAY_CLOSED_KEY = "day_closed";
 /** The context item a note about the day becomes: kind note, source "close of day". */
 export const CLOSE_NOTE_SOURCE = "close of day";
 export const CLOSE_NOTE_MAX = 280;
@@ -20,11 +24,31 @@ const toMin = (hm: string) => {
   return h * 60 + (m || 0);
 };
 
-/** Whether Today offers to close the day at `hm` (HH:MM): from `from` until midnight. */
+/**
+ * Whether Today offers to close the day at `hm` (HH:MM): from `from` through the night until the
+ * rollover (04:00), when the next day begins.
+ */
 export function closePromptDue(hm: string, from: string | null | undefined): boolean {
   if (from === null) return false;
   const start = typeof from === "string" && /^\d{1,2}:\d{2}$/.test(from) ? from : CLOSE_DAY_FROM;
-  return toMin(hm) >= toMin(start);
+  return toMin(hm) >= toMin(start) || toMin(hm) < toMin(CLOSE_DAY_ROLLOVER);
+}
+
+/**
+ * The day a moment belongs to when closing the day: the local date, or the day before when it is
+ * not yet 04:00. So a close at 00:30 closes yesterday, its left-overs are yesterday's, and its
+ * "tomorrow" is the day that has just begun.
+ */
+export function closeDateOf(date: string, hm: string): string {
+  return toMin(hm) < toMin(CLOSE_DAY_ROLLOVER) ? addDays(date, -1) : date;
+}
+
+/**
+ * Where "Tomorrow" moves a task from the day being closed: the next calendar day, or, when
+ * weekends are off (the setting the notifications use), the next working day.
+ */
+export function nextDay(day: string, weekends: boolean): string {
+  return weekends ? addDays(day, 1) : addWorkdays(day, 1);
 }
 
 /** Left over at the end of the day: due today or earlier and still to do or in progress (waiting tasks have their follow-ups). */
@@ -35,12 +59,13 @@ export function leftOver(task: Pick<DueTask, "status" | "due">, today: string): 
 /**
  * The change one carry-over button makes to a left-over task, or null when there is nothing to do
  * (the task is no longer left over, or the picked date is not a day after today):
- * - tomorrow: due tomorrow.  - date: due on the picked day.  - undated: no due date (back to Up next).
+ * - tomorrow: due on nextDay (the next calendar day, or the next working day when `weekends` is false).
+ * - date: due on the picked day.  - undated: no due date (back to Up next).
  * - drop: dropped with a dated line in the notes; tasks are never deleted.
  */
-export function carryPatch(task: DueTask, action: CarryAction, today: string, date?: string | null): CarryPatch | null {
+export function carryPatch(task: DueTask, action: CarryAction, today: string, date?: string | null, weekends = true): CarryPatch | null {
   if (!leftOver(task, today)) return null;
-  if (action === "tomorrow") return { due: addDays(today, 1), reviewed: 1 };
+  if (action === "tomorrow") return { due: nextDay(today, weekends), reviewed: 1 };
   if (action === "date") return isDate(date) && date > today ? { due: date, reviewed: 1 } : null;
   if (action === "undated") return { due: null, reviewed: 1 };
   if (action === "drop") {
