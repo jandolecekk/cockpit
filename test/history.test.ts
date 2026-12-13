@@ -262,18 +262,49 @@ test("triage stats count this week's decisions, and how many of Claude's tasks w
   // Opened and left alone: kept.
   const o2 = make("claude");
   db.updateTask(o2.id, { reviewed: 1 }, { event: { kind: "triage", value: "opened" } });
+  // "Keep all" marks the rest as seen: no decision, not counted, unless the user then acts on one.
+  const b1 = make("claude");
+  const b2 = make("claude");
+  assert.equal(db.markAllSeen() >= 2, true);
+  assert.equal(db.listTaskEvents(b1.id, 10, "triage")[0].new_value, "seen");
+  assert.equal(db.getTask(b2.id)!.reviewed, 1);
+  db.updateTask(b2.id, { status: "dropped", reviewed: 1 });
+  assert.equal(db.markAllSeen(), 0);
   // Claude dropping a task is not the user's triage.
   const c = make("claude");
   db.updateTask(c.id, { status: "dropped" }, { actor: "claude" });
   const s = triageStats(monday);
   assert.deepEqual(
     [s.kept - before.kept, s.planned - before.planned, s.done - before.done, s.dropped - before.dropped, s.total - before.total],
-    [2, 1, 1, 2, 6],
+    [2, 1, 1, 3, 7],
   );
-  assert.equal(s.claudeTotal - before.claudeTotal, 6);
-  assert.equal(s.claudeDropped - before.claudeDropped, 2);
+  assert.equal(s.claudeTotal - before.claudeTotal, 7);
+  assert.equal(s.claudeDropped - before.claudeDropped, 3);
   assert.equal(s.dropShare, s.claudeDropped / s.claudeTotal);
   // Another week has none of it.
   assert.equal(triageStats("2020-01-06").total, 0);
   assert.equal(triageStats("2020-01-06").dropShare, null);
+});
+
+test("history is ordered by time, then id: a back-filled 'created' stays at the bottom", () => {
+  const t = make();
+  db.updateTask(t.id, { priority: 1 });
+  db.updateTask(t.id, { due: "2026-12-20" });
+  const raw = db.getDb();
+  // As the migration does for a task from before the history: the created line is written last, with the old time.
+  raw.prepare("DELETE FROM task_events WHERE task_id = ? AND kind = 'created'").run(t.id);
+  raw.prepare("INSERT INTO task_events (task_id, ts, actor, kind, old_value, new_value) VALUES (?, '2026-01-05T08:00:00.000Z', 'me', 'created', NULL, NULL)").run(t.id);
+  assert.deepEqual(db.listTaskEvents(t.id).map((e) => e.kind), ["due", "priority", "created"]);
+  assert.equal(historyRows(db.listTaskEvents(t.id)).at(-1)!.what, "created");
+  const across = db.listRecentTaskEvents({ limit: 500 }).filter((e) => e.task_id === t.id).map((e) => e.kind);
+  assert.deepEqual(across, ["due", "priority", "created"]);
+});
+
+test("one kind of a task's history is filtered before the limit", () => {
+  const t = make();
+  db.updateTask(t.id, { due: "2026-12-20" });
+  for (const p of [1, 3, 2, 1, 3]) db.updateTask(t.id, { priority: p });
+  assert.deepEqual(db.listTaskEvents(t.id, 2, "due").map((e) => e.new_value), ["2026-12-20"]);
+  assert.equal(db.listTaskEvents(t.id, 2).length, 2);
+  assert.equal(historyRows([{ id: 1, task_id: t.id, ts: "2026-12-01T08:00:00.000Z", actor: "me", kind: "triage", old_value: null, new_value: "seen" }]).length, 0);
 });

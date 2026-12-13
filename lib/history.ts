@@ -27,7 +27,7 @@ export type HistoryRow = {
 /**
  * Events written by one change share a timestamp and an actor. Such a group reads as one thing:
  * - a follow-up action (got a reply, nudged, gave up) stands for its status, date and note lines;
- * - a triage decision stands for the status or date it set ("opened" is no decision: left out);
+ * - a triage decision stands for the status or date it set ("opened" and "seen" are no decision: left out);
  * - parking a task says who it waits on, instead of a second "waiting on" line;
  * - a note written with another change (Claude's evidence when it closes a task) is not listed apart.
  * Input and output are newest first.
@@ -55,7 +55,7 @@ export function historyRows(events: TaskEvent[]): HistoryRow[] {
       continue;
     }
     const triage = find("triage");
-    if (triage && triage.new_value !== "opened") {
+    if (triage && triage.new_value !== "opened" && triage.new_value !== "seen") {
       rows.push(row(triage, triage.new_value === "planned" ? (find("due")?.new_value ?? null) : null));
       // Anything else changed in the same step (project, priority) is still listed.
       for (const e of group) if (!["triage", "status", "due", "note", "waiting_on"].includes(e.kind)) rows.push(row(e));

@@ -7,7 +7,7 @@ import {
   getTask,
   getTaskDetail,
   listProjects,
-  listTasks,
+  markAllSeen,
   searchAll,
   updateTask,
   type Task,
@@ -71,7 +71,8 @@ export async function dropTask(fd: FormData) {
 }
 
 export async function keepAll() {
-  for (const task of listTasks({ newOnly: true })) updateTask(task.id, { reviewed: 1 });
+  // No decision about any single task: recorded as "seen", not "kept" (markAllSeen).
+  markAllSeen();
   refresh();
 }
 
