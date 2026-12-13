@@ -26,7 +26,7 @@ Every colour is `light-dark(light, dark)`. It follows the system appearance, or 
 
 Contrast (WCAG): text ≥ 4.5:1 everywhere. Secondary text 5.1:1 on white, 4.7:1 on the sidebar, 6.5:1 in dark. Accent text 5.8:1 / 6.3:1. White on `--accent-fill` 5.8:1 / 4.7:1, on `--now` 4.7:1 / 4.8:1. Apple's system blue `#007aff` is only 4.0:1 on white, so small text uses the deeper `#0062cc`. CSS system colours (`AccentColor`, `-apple-system-blue`) are not available in Chromium, so the values are ours.
 
-One colour, one meaning: blue = interactive, selection, new. Red = overdue, high priority and now (all "time-critical"). Orange = ageing and uncommitted work. Project colours (OKLCH hue from the slug, `projectColor`) identify projects; project names stay in the text colour.
+One colour, one meaning: blue = interactive, selection, new. Red = overdue, high priority and now (all "time-critical"). Orange = ageing and uncommitted work. Project colours (one stored palette colour per project, `projectColor`) identify projects; project names stay in the text colour. See "Project colours" below.
 
 ## Type
 
@@ -51,6 +51,24 @@ System font stack `-apple-system, BlinkMacSystemFont, system-ui, …` (SF Pro on
 - **Segmented control**: `bg-ink/[0.06]` track, selected segment `--segment` (white; `#5a5a5e` in dark, lighter than the track as on macOS) with a shadow.
 - **Liquid Glass** (`.glass`): only on the floating layer (sidebar, tab bar, ⌘K palette, task drawer), never in content. Blur 28px, saturation 1.5, a hairline edge and a top highlight. With Reduce Transparency or Increase Contrast it turns opaque with a stronger border.
 - **Focus**: one focus-visible style, a 3px accent halo like macOS. Reduced motion is respected; there is no decorative animation.
+
+## Project colours
+
+![Tasks page with demo data: five projects, five colours](screenshots/project-colors.png)
+
+- **Stored, not derived.** Each project keeps a palette colour in `projects.color`. A hash of the slug made two projects out of five share a colour, so the sidebar, chips and graph could not be told apart.
+- **Palette** (`PROJECT_PALETTE` in `lib/ui-format.ts`): ten named colours (purple, green, yellow, red, sky, teal, pink, orange, indigo, blue). Lightness and chroma come from the appearance (`--proj-l` / `--proj-c`: 0.62 / 0.17 in light, 0.74 / 0.14 in dark), so the stored name works in both; blue, red, green, teal and indigo are a step darker, which keeps neighbours on the wheel apart. Every pair is at least 0.08 apart in OKLab; every colour is at least 3:1 against the window and the sidebar (the lowest: sky on the light sidebar, about 3.2:1, and indigo on the dark sidebar, about 3.8:1), computed after mapping into sRGB.
+- **Assignment**: a new project takes the first palette colour no live project has (the order above: the first five are spread around the wheel, and the blues come late because blue already means "interactive" and "new"); with more live projects than colours, the least used one. An archived project gives its colour up; when it comes back and the colour is taken, it gets the next free one. A database from before 0.4.0 gets distinct colours on the first open, most recently active project first.
+- **One helper**: `projectColor(slug)`. The root layout publishes each project's colour as a CSS variable (`--pc-<slug>`, `projectColorCss`), so server and client components, the graph included, need only the slug. A colour is never the only cue: the project's name is always next to it.
+
+## Editing a project
+
+![The project editor with demo data, dark appearance](screenshots/project-editor.png)
+
+- The project page has **Archive / Unarchive** and **Edit** at the right of the title (quiet buttons, `components/styles.ts`). Edit opens a modal sheet on glass (`components/ProjectEditor.tsx`, a native `<dialog>`: focus stays inside, Esc and a click outside cancel, focus returns to the button).
+- Fields: name, description, colour (ten swatches as a radio group in wheel order, each with its name; a line says which other project already has the picked colour), status as a segmented control (Active, Paused, Personal, Archived; two rows on a phone), where I left off, next step. Cancel discards; Save writes everything at once.
+- Archived is the stored status `done`: the project leaves the sidebar and the lists of active work and keeps its tasks and history.
+- Validation is on the server (`lib/project-edit.ts`, `app/project-actions.ts`): a name is required, texts have length limits, status and colour must be known values; nothing is saved when a field is wrong. Only the fields the user changed are sent and checked (`changedProjectFields`), so a text that MCP or `/sync` stored longer than the form allows does not block other edits, and an untouched field never overwrites what a sync wrote meanwhile. Emptying a text clears it. `/sync` still rewrites "where I left off" when it finds newer work, and the sheet says so.
 
 ## Today page
 
