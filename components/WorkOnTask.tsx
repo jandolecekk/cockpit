@@ -9,7 +9,7 @@ import { useI18n } from "./I18n";
 /**
  * The drawer's primary action: copy the command that opens the agent on this task in the
  * project's folder, show it, and move the task to "in progress". The command is built on the
- * server (lib/agent.ts), with the task's text quoted for the shell.
+ * server (lib/agent.ts) and carries the task's number only, never its text.
  */
 export function WorkOnTask({
   taskId,
@@ -17,7 +17,7 @@ export function WorkOnTask({
   onStarted,
 }: {
   taskId: number;
-  work: { command: string; hasFolder: boolean; agent: string };
+  work: { command: string; hasFolder: boolean; agent: string; templateProblem: string | null };
   onStarted: () => void;
 }) {
   const { t } = useI18n();
@@ -42,10 +42,11 @@ export function WorkOnTask({
           <p role="status" className="text-[13px] leading-[18px] text-ink-2">
             {t(state === "copied" ? "workCopied" : "workCopyManual")}
             {!work.hasFolder && <span className="block text-ink-3">{t("workNoFolder")}</span>}
+            {work.templateProblem && <span className="block text-warn">{t("workBadTemplate")}</span>}
           </p>
           <textarea
             readOnly
-            rows={4}
+            rows={2}
             value={work.command}
             aria-label={t("workCommand")}
             onFocus={(e) => e.currentTarget.select()}

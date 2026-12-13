@@ -9,6 +9,7 @@ import {
   listProjects,
   markAllSeen,
   searchAll,
+  startWork as startTaskWork,
   updateTask,
   type Task,
   type TaskStatus,
@@ -103,9 +104,9 @@ export async function loadTaskDetail(id: number) {
   return { ...d, projects: listProjects({ includeDone: true }).map((p) => ({ slug: p.slug, name: p.name })) };
 }
 
-/** "Work on it": the command was copied, so the task is in progress (unless it is closed). Recorded in its history. */
+/** "Work on it": the command was copied, so the task is in progress (lib/db.ts startWork). */
 export async function startWork(id: number) {
-  const task = changeTask(id, (t) => (t.status === "done" || t.status === "dropped" || t.status === "doing" ? null : { status: "doing", reviewed: 1 }));
+  const task = startTaskWork(id);
   refresh();
   return task;
 }

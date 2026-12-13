@@ -22,59 +22,88 @@ export function shellDir(dir: string): string {
   return shellQuote(dir.startsWith("-") ? `./${dir}` : dir);
 }
 
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-/** Control characters have no place in a prompt pasted into a terminal; line breaks stay. */
-const clean = (s: string | null | undefined) =>
-  (s || "")
-    .replace(/\r\n?/g, "\n")
-    .replace(/\t/g, " ")
-    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, "")
-    .trim();
+/**
+ * The opening prompt for a session on a task: one fixed sentence with the task's number and
+ * nothing else. No text of the task (title, notes, source) goes into the command: that text
+ * comes from meetings, messages and sessions, and a command is pasted into a shell. The agent
+ * reads the task over the cockpit's MCP tools (get_task).
+ */
+export function taskPrompt(taskId: number): string {
+  if (!Number.isSafeInteger(taskId) || taskId < 1) throw new Error(`Not a task id: ${taskId}`);
+  return `This is cockpit task #${taskId}. Read it with the cockpit tools and work on it with me.`;
+}
 
-export type PromptTask = { id: number; title: string; notes: string | null; source: string | null; source_ref: string | null; created_by: string };
-export type PromptProject = { name: string; left_off: string | null; next_step: string | null } | null;
+const PLACEHOLDER = "{prompt}";
 
-/** The opening prompt for a session on a task: the task, why it exists, where the project stands, and its cockpit id. */
-export function taskPrompt(task: PromptTask, project: PromptProject = null): string {
-  const lines = [`Work with me on this task: ${clean(task.title).replace(/\n+/g, " ")}`];
-  const notes = clean(task.notes);
-  if (notes) lines.push("", `Notes:\n${clip(notes, 1500)}`);
-  const source = clean(task.source).replace(/\n+/g, " ");
-  const ref = clean(task.source_ref).replace(/\n+/g, " ");
-  if (source || ref)
-    lines.push("", `Why it is here: ${task.created_by === "claude" ? "created by Claude" : "created by me"}${source ? ` from ${source}` : ""}${ref ? ` (${ref})` : ""}`);
-  if (project) {
-    const left = clean(project.left_off);
-    const next = clean(project.next_step);
-    if (left || next) {
-      lines.push("", `Project ${clean(project.name)}:`);
-      if (left) lines.push(`Where I left off: ${clip(left, 600)}`);
-      if (next) lines.push(`Next step: ${clip(next, 300)}`);
-    }
-  }
-  lines.push(
-    "",
-    `This is cockpit task #${task.id}. If the cockpit tools are available, set it to doing now, and when the work is finished close it with evidence.`,
-  );
-  return lines.join("\n");
+/** '{prompt}' and "{prompt}" mean {prompt}: the prompt is quoted when it is filled in, so quotes around it would undo that. */
+function normalizeTemplate(template: string): string {
+  return template.trim().replace(/'\{prompt\}'|"\{prompt\}"/g, PLACEHOLDER);
 }
 
 /**
- * The whole command: cd into the project's folder (when it has one), then the agent with the prompt.
- * The template comes from the user's own config and is used as written; only the prompt and the
- * folder, which hold text from tasks and sources, are quoted. A template without {prompt} gets
- * the prompt appended.
+ * What is wrong with an agent.command template, or null. {prompt} must stand on its own as one
+ * shell word: not inside quotes (other than exactly '{prompt}' or "{prompt}", which are read as
+ * a bare {prompt}), not after a $, not misspelled; and quotes must be closed.
+ */
+export function agentTemplateProblem(template: unknown): string | null {
+  if (template === undefined || template === null) return null;
+  if (typeof template !== "string" || !template.trim()) return "is empty";
+  if (/[\n\r]/.test(template)) return "has a line break";
+  const tpl = normalizeTemplate(template);
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < tpl.length; i++) {
+    const c = tpl[i];
+    if (tpl.startsWith(PLACEHOLDER, i)) {
+      if (quote) return "has {prompt} inside quotes with other text: write {prompt} on its own, cockpit quotes it";
+      const before = tpl[i - 1];
+      const after = tpl[i + PLACEHOLDER.length];
+      if (before === "$") return "has ${prompt}: write {prompt}";
+      if (before === "{" || after === "}") return "has a misspelled placeholder: write {prompt}";
+      if (before === "'" || before === '"' || after === "'" || after === '"') return "has a quote next to {prompt}: write {prompt} on its own, cockpit quotes it";
+      i += PLACEHOLDER.length - 1;
+      continue;
+    }
+    if (quote === "'") {
+      if (c === "'") quote = null;
+    } else if (c === "\\") {
+      if (tpl.startsWith(PLACEHOLDER, i + 1)) return "has a backslash before {prompt}";
+      i++;
+    }
+    else if (quote === '"') {
+      if (c === '"') quote = null;
+    } else if (c === "'" || c === '"') quote = c;
+  }
+  if (quote) return "has a quote that is not closed";
+  const loose = tpl.split(PLACEHOLDER).join("");
+  if (/\{\s*prompt\s*\}|\{\{|\bprompt\}|\{prompt\b|<prompt>|%prompt%|\$prompt\b/i.test(loose)) return "has a misspelled placeholder: write {prompt}";
+  return null;
+}
+
+/**
+ * The whole command, for a POSIX shell (bash, zsh): cd into the project's folder (when it has
+ * one), then the agent with the prompt. The template comes from the user's own config; the
+ * prompt and the folder are quoted here. A template that is not usable (agentTemplateProblem)
+ * is replaced by the default; one without {prompt} gets the prompt appended.
  */
 export function agentCommand(template: string | null | undefined, prompt: string, folder?: string | null): string {
-  const tpl = typeof template === "string" && template.trim() ? template.trim() : DEFAULT_AGENT_COMMAND;
+  const usable = typeof template === "string" && template.trim() && !agentTemplateProblem(template);
+  const tpl = usable ? normalizeTemplate(template as string) : DEFAULT_AGENT_COMMAND;
   const quoted = shellQuote(prompt);
   // split/join, not replace: a prompt may hold "$&" or "$'", which replace() would expand.
   const run = tpl.includes("{prompt}") ? tpl.split("{prompt}").join(quoted) : `${tpl} ${quoted}`;
   return `${folder ? `cd ${shellDir(folder)} && ` : ""}${run}`;
 }
 
-/** The cockpit task a session was opened for, from its opening prompt ("This is cockpit task #42"). */
+/**
+ * The cockpit task a session was opened for: only when its opening prompt starts with the exact
+ * sentence taskPrompt writes. A task number mentioned anywhere else (in a title, in a question) is no link.
+ */
 export function taskIdOfPrompt(prompt: string | null | undefined): number | null {
-  const m = (prompt || "").match(/\bcockpit task #(\d{1,9})\b/i);
+  const m = (prompt || "").trimStart().match(/^This is cockpit task #([1-9]\d{0,8})\. Read it with the cockpit tools and work on it with me\./);
   return m ? Number(m[1]) : null;
+}
+
+/** "Work on it" on a task: an open task that is not in progress yet moves to doing (and counts as seen); anything else stays as it is. */
+export function startWorkPatch(task: { status: string }): { status: "doing"; reviewed: 1 } | null {
+  return task.status === "todo" || task.status === "waiting" ? { status: "doing", reviewed: 1 } : null;
 }
