@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayCount, dueInfo, fullDate, relativeTime, shortDate } from "../lib/ui-format.ts";
+import { dateIn, dayCount, dueInfo, fullDate, relativeTime, shortDate, taskSubtitle } from "../lib/ui-format.ts";
 
 const words = { overdue: "overdue", today: "today", tomorrow: "tomorrow" };
 const slova = { overdue: "po termínu", today: "dnes", tomorrow: "zítra" };
@@ -8,16 +8,16 @@ const slova = { overdue: "po termínu", today: "dnes", tomorrow: "zítra" };
 const plain = (s: string) => s.replace(/ /g, " ");
 
 test("short date: one format per locale", () => {
-  assert.equal(shortDate("2026-12-01", "en-GB"), "1 Dec");
-  assert.equal(plain(shortDate("2026-12-01", "cs-CZ")), "1. 12.");
-  assert.equal(shortDate("2026-01-31", "en-GB"), "31 Jan");
+  assert.equal(shortDate("2026-12-01", "en-GB", 2026), "1 Dec");
+  assert.equal(plain(shortDate("2026-12-01", "cs-CZ", 2026)), "1. 12.");
+  assert.equal(shortDate("2026-01-31", "en-GB", 2026), "31 Jan");
   // a full timestamp is cut to its date, not shifted by the runtime timezone
-  assert.equal(shortDate("2026-12-16T23:30:00Z", "en-GB"), "16 Dec");
+  assert.equal(shortDate("2026-12-16T23:30:00Z", "en-GB", 2026), "16 Dec");
 });
 
 test("full date for tooltips", () => {
-  assert.equal(fullDate("2026-12-16", "en-GB"), "Wednesday 16 December");
-  assert.equal(plain(fullDate("2026-12-16", "cs-CZ")), "středa 16. prosince");
+  assert.equal(fullDate("2026-12-16", "en-GB", 2026), "Wednesday 16 December");
+  assert.equal(plain(fullDate("2026-12-16", "cs-CZ", 2026)), "středa 16. prosince");
 });
 
 test("day count: plural forms in English and Czech", () => {
@@ -36,6 +36,9 @@ test("due: overdue is spelled out, near dates are words, later ones the short da
   assert.equal(dueInfo("2026-12-16", today, "en-GB", words)!.text, "16 Dec");
   assert.equal(plain(dueInfo("2026-12-16", today, "cs-CZ", slova)!.text), "16. 12.");
   assert.equal(dueInfo("2026-12-11", today, "cs-CZ", slova)!.text, "2 dny po termínu");
+  // the year shows when the due date is not in today's year
+  assert.equal(dueInfo("2027-01-04", today, "en-GB", words)!.text, "4 Jan 2027");
+  assert.equal(dueInfo("2025-12-30", today, "en-GB", words)!.title, "Tuesday 30 December 2025");
 });
 
 test("relative time: recent in words, older than a week as the short date", () => {
@@ -45,5 +48,36 @@ test("relative time: recent in words, older than a week as the short date", () =
   assert.equal(relativeTime(ago(3 * 86400_000), "en-GB"), "3 days ago");
   const old = ago(30 * 86400_000);
   assert.equal(relativeTime(old, "en-GB", (iso) => iso.slice(0, 10)), shortDate(old, "en-GB"));
-  assert.match(plain(relativeTime(old, "cs-CZ", (iso) => iso.slice(0, 10))), /^\d{1,2}\. \d{1,2}\.$/);
+  assert.match(plain(relativeTime(old, "cs-CZ", (iso) => iso.slice(0, 10))), /^\d{1,2}\. \d{1,2}\.( \d{4})?$/);
+});
+
+test("dates in another year carry the year", () => {
+  assert.equal(shortDate("2025-12-01", "en-GB", 2026), "1 Dec 2025");
+  assert.equal(plain(shortDate("2025-12-01", "cs-CZ", 2026)), "1. 12. 2025");
+  assert.equal(shortDate("2027-01-04", "en-GB", 2026), "4 Jan 2027");
+  assert.equal(fullDate("2027-01-04", "en-GB", 2026), "Monday 4 January 2027");
+  assert.equal(plain(fullDate("2027-01-04", "cs-CZ", 2026)), "pondělí 4. ledna 2027");
+  // the default is the current year
+  const y = new Date().getFullYear();
+  assert.equal(shortDate(`${y}-03-05`, "en-GB"), "5 Mar");
+  assert.equal(shortDate(`${y - 1}-03-05`, "en-GB"), `5 Mar ${y - 1}`);
+});
+
+test("local date of an instant in a timezone", () => {
+  assert.equal(dateIn("2026-12-13T23:30:00Z", "UTC"), "2026-12-13");
+  assert.equal(dateIn("2026-12-13T23:30:00Z", "Europe/Prague"), "2026-12-14");
+  assert.equal(dateIn("2026-12-14T03:00:00Z", "America/New_York"), "2026-12-13");
+});
+
+test("palette: only a due date in the last segment of a task's subtitle is reformatted", () => {
+  const y = new Date().getFullYear();
+  assert.equal(taskSubtitle(`Website relaunch · ${y}-12-18`, "en-GB"), "Website relaunch · 18 Dec");
+  assert.equal(taskSubtitle(`${y}-12-18`, "en-GB"), "18 Dec");
+  assert.equal(plain(taskSubtitle(`Web · ${y}-12-18`, "cs-CZ")!), "Web · 18. 12.");
+  // a project whose name ends in a date-like string, and no due date
+  assert.equal(taskSubtitle(`Launch ${y}-12-18`, "en-GB"), `Launch ${y}-12-18`);
+  assert.equal(taskSubtitle("Release 2026-99-99", "en-GB"), "Release 2026-99-99");
+  assert.equal(taskSubtitle("Website relaunch", "en-GB"), "Website relaunch");
+  assert.equal(taskSubtitle("", "en-GB"), "");
+  assert.equal(taskSubtitle(undefined, "en-GB"), undefined);
 });

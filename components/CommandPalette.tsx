@@ -7,7 +7,7 @@ import { CheckSquare, CornerDownLeft, FolderKanban, Hash, Plus, Search, User } f
 import { quickAdd, search } from "@/app/actions";
 import type { SearchHit } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
-import { shortDate } from "@/lib/ui-format";
+import { taskSubtitle } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import { ParsedChips } from "./QuickAdd";
 import { useOpenTask } from "./TaskOpen";
@@ -22,9 +22,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
   const path = usePathname();
   const { t, today, locale } = useI18n();
   const openTask = useOpenTask();
-  // A task's subtitle ends with its due date as stored (YYYY-MM-DD): show it in the app's format.
-  const subtitle = (hit: SearchHit) =>
-    hit.type === "task" ? hit.subtitle?.replace(/\d{4}-\d{2}-\d{2}$/, (d) => shortDate(d, locale)) : hit.subtitle;
+  const subtitle = (hit: SearchHit) => (hit.type === "task" ? taskSubtitle(hit.subtitle, locale) : hit.subtitle);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);

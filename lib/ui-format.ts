@@ -21,22 +21,45 @@ export function dayCount(n: number, locale: string): string {
   return `${n} ${n === 1 ? "day" : "days"}`;
 }
 
-/** The one short date format: en "1 Dec", cs "1. 12.". Takes YYYY-MM-DD; no timezone shift. */
-export function shortDate(date: string, locale: string): string {
+const yearNow = () => new Date().getFullYear();
+
+/**
+ * The one short date format: en "1 Dec", cs "1. 12."; with the year when it is not `thisYear`
+ * ("1 Dec 2025", "1. 12. 2025"). Takes YYYY-MM-DD; no timezone shift.
+ */
+export function shortDate(date: string, locale: string, thisYear: number = yearNow()): string {
+  const day = date.slice(0, 10);
   const opts: Intl.DateTimeFormatOptions = isCs(locale)
     ? { day: "numeric", month: "numeric", timeZone: "UTC" }
     : { day: "numeric", month: "short", timeZone: "UTC" };
-  return new Date(date.slice(0, 10) + "T12:00:00Z").toLocaleDateString(locale, opts);
+  if (Number(day.slice(0, 4)) !== thisYear) opts.year = "numeric";
+  return new Date(day + "T12:00:00Z").toLocaleDateString(locale, opts);
 }
 
-/** Long form for tooltips: en "Wednesday 16 December", cs "středa 16. prosince". */
-export function fullDate(date: string, locale: string): string {
-  return new Date(date.slice(0, 10) + "T12:00:00Z").toLocaleDateString(locale, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  });
+/** Long form for tooltips: en "Wednesday 16 December", cs "středa 16. prosince"; with the year when it is not `thisYear`. */
+export function fullDate(date: string, locale: string, thisYear: number = yearNow()): string {
+  const day = date.slice(0, 10);
+  const opts: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" };
+  if (Number(day.slice(0, 4)) !== thisYear) opts.year = "numeric";
+  // English puts a comma after the weekday once there is a year; keep both forms alike.
+  return new Date(day + "T12:00:00Z").toLocaleDateString(locale, opts).replace(",", "");
+}
+
+/** YYYY-MM-DD of an instant in a timezone (the configured one), for client components. */
+export function dateIn(iso: string, timezone: string): string {
+  return new Date(iso).toLocaleDateString("sv-SE", { timeZone: timezone });
+}
+
+/**
+ * A task's search subtitle is "Project · YYYY-MM-DD" (either part may be missing): show the due
+ * date in the app's format. Only a last segment that is exactly a date counts.
+ */
+export function taskSubtitle(subtitle: string | undefined, locale: string): string | undefined {
+  if (!subtitle) return subtitle;
+  const parts = subtitle.split(" · ");
+  const last = parts[parts.length - 1];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(last) || Number.isNaN(Date.parse(last + "T00:00:00Z"))) return subtitle;
+  return [...parts.slice(0, -1), shortDate(last, locale)].join(" · ");
 }
 
 export function dueInfo(
@@ -47,11 +70,12 @@ export function dueInfo(
 ): { text: string; tone: DueTone; title: string } | null {
   if (!due) return null;
   const diff = daysBetween(today, due);
-  const title = fullDate(due, locale);
+  const year = Number(today.slice(0, 4));
+  const title = fullDate(due, locale, year);
   if (diff < 0) return { text: `${dayCount(-diff, locale)} ${words.overdue}`, tone: "danger", title };
   if (diff === 0) return { text: words.today, tone: "warn", title };
   if (diff === 1) return { text: words.tomorrow, tone: "muted", title };
-  return { text: shortDate(due, locale), tone: "muted", title };
+  return { text: shortDate(due, locale, year), tone: "muted", title };
 }
 
 /** "3 hours ago" up to a week, then the short date. dateOf maps the instant to a local YYYY-MM-DD. */
