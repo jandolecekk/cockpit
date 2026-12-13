@@ -55,8 +55,8 @@ const DATES = new RegExp(
   `\\b\\d{4}-\\d{1,2}-\\d{1,2}\\b|\\b\\d{1,2}\\.\\s?\\d{1,2}\\.(?:\\s?\\d{4}\\b|(?!\\s?\\d))|\\b(?:${DAY_NO}\\s+(?:${MONTH})|(?:${MONTH})\\s+${DAY_NO})\\b(?:,?\\s+\\d{4}\\b)?`,
   "g",
 );
-/** A counter at the end of a title: "#12", "week 49", a number standing on its own (not the "1" of "5.1"). */
-const COUNTER = /(?:#\s*\d+|(?:^|[^\p{L}\p{N}])(?:week|wk|w|kw|cw|tyden)\s*\d+|(?:^|[^\p{L}\p{N}.])\d+)$/u;
+/** A counter at the end of a title: "#12", "week 49". A bare number stays: "Phase 1" is not "Phase 2". */
+const COUNTER = /(?:#\s*\d+|(?:^|[^\p{L}\p{N}])(?:week|wk|w|kw|cw|tyden)\s*\d+)$/u;
 
 /** The words of a lower-case text without dates, the counters at its end and recurrence words. */
 function nameWords(text: string): string {
@@ -75,7 +75,7 @@ function nameWords(text: string): string {
 
 /**
  * A meeting title reduced to what it is called: lower case, without accents, dates, recurrence
- * words ("weekly") and the counter at its end ("#12", "week 49", a trailing "12"). Text in
+ * words ("weekly") and the counter at its end ("#12", "week 49"). Text in
  * brackets is read the same way, so "(weekly)" and "(#12)" go and "(Acme)" stays. Numbers inside
  * a title stay: "Phase 1 kickoff" is not "Phase 2 kickoff". "1:1", "1-1" and "1 on 1" read the
  * same. Two occurrences of one meeting give the same key.

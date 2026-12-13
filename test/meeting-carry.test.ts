@@ -17,7 +17,7 @@ const setConfig = (c: Record<string, unknown>) => {
 // ---------- pure: titles ----------
 
 test("titleKey: case, spacing, accents, bracketed notes, dates and numbering do not change what a meeting is called", () => {
-  const same = ["Design review", "  design   REVIEW ", "Design review (weekly)", "Design review #12", "Design review 12", "Design Review - 2026-12-01", "Design review 1.12.", "Weekly design review", "Design review [recurring]", "Design review, week 49", "Design review 3 Dec"];
+  const same = ["Design review", "  design   REVIEW ", "Design review (weekly)", "Design review #12", "Design Review - 2026-12-01", "Design review 1.12.", "Weekly design review", "Design review [recurring]", "Design review, week 49", "Design review 3 Dec"];
   for (const title of same) assert.equal(carry.titleKey(title), "design review", title);
   assert.equal(carry.titleKey("Porada týmu (týdenní)"), "porada tymu");
   for (const title of ["1:1", "1-1", "1 on 1", "1:1 (weekly)"]) assert.equal(carry.titleKey(title), "oneonone", title);
@@ -32,6 +32,8 @@ test("titleKey keeps the words that tell meetings apart: bracketed names, number
     ["Demo prep (Acme)", "Demo prep (Globex)"],
     ["Demo prep (Acme)", "Demo prep"],
     ["Phase 1 kickoff", "Phase 2 kickoff"],
+    ["Phase 1", "Phase 2"],
+    ["Design review 12", "Design review 13"],
     ["Release 5.1 review", "Release 6.0 review"],
     ["Release 5.1", "Release 6.0"],
     ["May launch", "Launch"],
