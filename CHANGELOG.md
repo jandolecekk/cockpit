@@ -3,7 +3,7 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
-## Unreleased
+## 0.7.1 — 2026-12-13
 
 **Improved**
 - Settings: leaving the page with unsaved changes asks first. Closing or reloading the tab shows the browser's warning; a click in the sidebar, a page picked in the ⌘K palette or a `G` key shows "Stay / Leave without saving" in the save bar. Nothing asks after a save or when nothing changed. The browser's Back button is not held.
