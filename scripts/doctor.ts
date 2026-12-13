@@ -98,6 +98,19 @@ if (fs.existsSync(db.dbPath())) {
   const projects = db.listProjects().length;
   const open = db.listTasks().length;
   pass(`database ${tilde(db.dbPath())}: ${projects} projects, ${open} open tasks`);
+  // Full-text search (lib/search.ts): a cheap row count per index. The rebuild is offered only when one is out of step.
+  {
+    const { searchIndexStatus } = await import("../lib/search.ts");
+    const status = searchIndexStatus(db.getDb());
+    const off = status?.filter((s) => !s.inStep) ?? [];
+    if (!status) note("search: this Node's SQLite has no FTS5, so search uses plain substring matching", "nothing to do; Node from nodejs.org includes FTS5");
+    else if (off.length)
+      note(
+        `search index out of step: ${off.map((s) => `${s.table} ${s.indexed} of ${s.rows} rows indexed`).join(", ")}`,
+        "node --no-warnings scripts/search-index.ts --rebuild (rewrites only the index, from the tables)",
+      );
+    else pass(`search index in step (${status.reduce((n, s) => n + s.rows, 0)} rows)`);
+  }
   const last = db.getLastSync();
   if (!last) note("no sync yet", "open Claude Code in this folder and run /sync");
   else {
