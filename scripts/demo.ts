@@ -151,6 +151,11 @@ const tasks: T[] = [
   { title: "Ship the pricing page to staging", project: "website", priority: 1, due: 1, source: "session website", reviewed: true, createdDaysAgo: 6 },
   { title: "Review of the allowlist fix", project: "data-pipeline", status: "waiting", waiting_on: "Ben Carter", source: "commit pipeline: column allowlist", reviewed: true, createdDaysAgo: 3 },
   { title: "Final hero copy", project: "website", status: "waiting", waiting_on: "Chloe Martin", due: -2, source: "slack #website", reviewed: true, createdDaysAgo: 8 },
+  // Old and undated, for the weekly review's section and Today's hint; two are past 30 days.
+  { title: "Archive the old trial cohort exports", project: "data-pipeline", priority: 3, source: "session data-pipeline", reviewed: true, createdDaysAgo: 41 },
+  { title: "Ask legal about the testimonial wording", project: "onboarding", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 34 },
+  { title: "Compare two scheduling tools for interviews", project: "hiring", source: "meeting Hiring sync", reviewed: true, createdDaysAgo: 22 },
+  { title: "Document the currency rounding rule", project: "pricing-calc", source: "session pricing-calc", reviewed: true, createdDaysAgo: 18 },
   { title: "Write email 4 (case study)", project: "onboarding", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 12 },
   { title: "Add the pipeline runbook to the wiki", project: "data-pipeline", priority: 3, source: "session data-pipeline", reviewed: true, createdDaysAgo: 15 },
   { title: "Accessibility pass on the nav", project: "website", source: "session website", reviewed: true, createdDaysAgo: 9 },

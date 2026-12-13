@@ -3,6 +3,11 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**New**
+- Weekly review: "Old and undated" lists open tasks that have had no due date for more than a week, oldest first under their project. Plan each one for today, tomorrow or by Friday, or drop it (it is kept as dropped, with a note); "Drop all older than 30 days" asks first and says how many. Today shows one quiet line linking there once five or more such tasks have piled up.
+
 ## 0.4.0 — 2026-12-13
 
 **New**
