@@ -14,3 +14,18 @@ export function httpUrl(v: string | null | undefined): string | null {
     return null;
   }
 }
+
+/**
+ * Where a context item can be opened: its own `url` (the permalink the source tool gave), or its
+ * `source_ref` when that is itself a link (items stored before `url` existed). Null when neither
+ * is a safe http(s) link.
+ */
+export function sourceUrl(item: { url?: string | null; source_ref?: string | null } | null | undefined): string | null {
+  return item ? (httpUrl(item.url) ?? httpUrl(item.source_ref)) : null;
+}
+
+/** The Claude Code session a source_ref points to ("<session uuid>" or "<session uuid>@<date>…"), or null. */
+export function sessionIdOf(ref: string | null | undefined): string | null {
+  const m = (ref || "").match(/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[@#]|$)/i);
+  return m ? m[1] : null;
+}

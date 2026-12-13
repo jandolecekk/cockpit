@@ -2,7 +2,8 @@
 // and what is open on both sides. Computed from what the cockpit already holds (no model call),
 // read-only. The matching and assembling are pure functions; getMeetingPrep runs the queries.
 import { getConfig, localDate, localHm } from "./config.ts";
-import { getDb, listTasks, slugify, type CalEvent, type ContextItem, type Entity, type Task } from "./db.ts";
+import { getDb, listTasks, resumeFor, slugify, type CalEvent, type ContextItem, type Entity, type Task } from "./db.ts";
+import { sourceUrl } from "./links.ts";
 
 /** Context kinds that say what was discussed with someone (commits and notes do not). */
 export const PREP_KINDS = ["meeting", "slack", "email", "session", "decision"];
@@ -19,6 +20,10 @@ export type PrepItem = {
   excerpt: string | null;
   project: string | null;
   source_ref: string | null;
+  /** A safe http(s) link to the source, when the item has one. */
+  url: string | null;
+  /** For a session item: the command that resumes it. */
+  resume?: string | null;
   /** Which of the meeting's people the item is tagged with. */
   people: string[];
 };
@@ -165,6 +170,7 @@ export function assemblePrep(input: {
       excerpt: excerpt(c.body),
       project: c.project,
       source_ref: c.source_ref,
+      url: sourceUrl(c),
       people: people.filter((p) => c.entity_ids.includes(p.id)).map((p) => p.name),
     }));
 
@@ -243,7 +249,9 @@ function prepFor(event: CalEvent, persons: Entity[], tasks: Task[]): MeetingPrep
         .all(...ids) as { source_ref: string }[]
     ).map((r) => r.source_ref);
   }
-  return assemblePrep({ event, people, unmatched, allPeople: persons, items, taggedRefs, tasks });
+  const prep = assemblePrep({ event, people, unmatched, allPeople: persons, items, taggedRefs, tasks });
+  for (const item of prep.lastTime) item.resume = item.kind === "session" ? resumeFor(item.source_ref, item.project) : null;
+  return prep;
 }
 
 export function getEvent(id: number): CalEvent | null {

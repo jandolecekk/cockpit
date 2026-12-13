@@ -266,7 +266,7 @@ tool(
   "push_context",
   {
     description:
-      "Store one piece of context on the timeline: a session summary, meeting, chat thread (kind slack, whatever the chat tool), email, decision or note. If source_ref matches an existing item of the same kind it is updated, so re-running a sync is safe. Write the body as concise markdown that a future session can act on.",
+      "Store one piece of context on the timeline: a session summary, meeting, chat thread (kind slack, whatever the chat tool), email, decision or note. If source_ref matches an existing item of the same kind it is updated (a url already stored is kept unless a new one is passed), so re-running a sync is safe. Write the body as concise markdown that a future session can act on.",
     inputSchema: {
       kind: z.enum(["session", "meeting", "slack", "email", "decision", "note", "commit"]),
       title: z.string(),
@@ -286,9 +286,16 @@ tool(
         .optional()
         .describe("Other project slugs this item touches (mentions of project names in the body are detected automatically)"),
       source_ref: z.string().optional(),
+      url: z
+        .string()
+        .optional()
+        .describe("Permalink to the source, when the source tool gives one: the meeting's notes or recording page, the chat message, the pull request, the commit. An absolute http(s) URL; the app shows it as 'Open source'. Never build or guess one"),
     },
   },
-  async (a) => ok(db.pushContext(a)),
+  async (a) => {
+    const r = db.pushContext(a);
+    return ok(a.url && !r.item.url ? { ...r, warning: "url ignored: not an absolute http(s) link" } : r);
+  },
 );
 
 tool(

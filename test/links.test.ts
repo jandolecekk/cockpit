@@ -25,3 +25,22 @@ test("only absolute http(s) URLs are links", () => {
   ])
     assert.equal(httpUrl(bad), null, String(bad));
 });
+
+test("a context item opens at its url, or at its source_ref when that is a link", async () => {
+  const { sourceUrl } = await import("../lib/links.ts");
+  assert.equal(sourceUrl({ url: "https://notes.example.com/m/1", source_ref: "meeting-1" }), "https://notes.example.com/m/1");
+  assert.equal(sourceUrl({ url: null, source_ref: "https://chat.example.com/p/2" }), "https://chat.example.com/p/2");
+  assert.equal(sourceUrl({ url: "javascript:alert(1)", source_ref: "https://chat.example.com/p/2" }), "https://chat.example.com/p/2");
+  assert.equal(sourceUrl({ url: "javascript:alert(1)", source_ref: "meeting-1" }), null);
+  assert.equal(sourceUrl({ source_ref: null }), null);
+  assert.equal(sourceUrl(null), null);
+});
+
+test("a session ref gives its session id; other refs do not", async () => {
+  const { sessionIdOf } = await import("../lib/links.ts");
+  const id = "3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b01";
+  assert.equal(sessionIdOf(id), id);
+  assert.equal(sessionIdOf(`${id}@2026-12-01`), id);
+  assert.equal(sessionIdOf(`${id}@2026-12-01#decision-1`), id);
+  for (const no of [null, "", "meeting-77", `x${id}`, `${id}abc`, "https://example.com/" + id]) assert.equal(sessionIdOf(no), null, String(no));
+});

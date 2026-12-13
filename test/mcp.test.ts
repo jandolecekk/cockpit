@@ -98,6 +98,16 @@ test("get_meeting_prep: who the next meeting is with, the last items with them a
   await call("set_events", { date: "2999-12-31", events: [] });
 });
 
+test("push_context takes the source's permalink as url and warns when it is not a link", async () => {
+  const good = await call("push_context", { kind: "meeting", title: "Launch plan", source_ref: "meeting-88", url: "https://notes.example.com/m/88" });
+  assert.equal(good.data.item.url, "https://notes.example.com/m/88");
+  assert.equal(good.data.warning, undefined);
+  const bad = await call("push_context", { kind: "note", title: "Bad link", source_ref: "note-1", url: "javascript:alert(1)" });
+  assert.equal(bad.error, false);
+  assert.equal(bad.data.item.url, null);
+  assert.match(bad.data.warning, /url ignored/);
+});
+
 // ---------- how Claude should use the server: instructions, annotations, the missing-details hint ----------
 
 const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_meeting_prep", "get_last_sync"];
