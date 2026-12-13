@@ -51,7 +51,7 @@
   --glass-edge: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1));
   --glass-highlight: light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.07));
   --glass-solid: light-dark(#f3f3f5, #262628);
-  /* project + avatar colours: hue comes from the slug, lightness/chroma from the appearance */
+  /* project + avatar colours: the hue comes from the project (or the name), lightness/chroma from the appearance */
   --proj-l: 0.62;
   --proj-c: 0.17;
   --avatar-l: 0.55;

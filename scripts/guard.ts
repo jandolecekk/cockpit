@@ -242,6 +242,8 @@ function commitMsg(file: string, out: Finding[]) {
   checkMessage(fs.readFileSync(file, "utf8"), "commit message", out);
 }
 
+// Merges and edits made on github.com are committed by GitHub itself.
+const GITHUB_COMMITTER = "noreply@github.com";
 const ZERO = /^0+$/;
 function prePush(remote: string, stdin: string, out: Finding[]) {
   const protectedBranches = (() => {
@@ -259,16 +261,18 @@ function prePush(remote: string, stdin: string, out: Finding[]) {
         match: `push a feature branch and open a pull request (unset with: git config --unset-all cockpit.protectedBranch)`,
       });
     }
+    // Only commits the remote does not have yet: after a rebase the old tip is not an ancestor,
+    // so a plain old..new range would re-check everything merged into the base since then.
     const range =
       remoteSha && !ZERO.test(remoteSha) && spawnSync("git", ["cat-file", "-e", remoteSha], { cwd: REPO }).status === 0
-        ? [`${remoteSha}..${localSha}`]
+        ? [localSha, "--not", remoteSha, `--remotes=${remote}`]
         : [localSha, "--not", `--remotes=${remote}`];
     const shas = git(["rev-list", ...range]).split("\n").filter(Boolean);
     for (const sha of shas) {
       const short = sha.slice(0, 8);
       const [ae, ce] = git(["log", "-1", "--format=%ae%n%ce", sha]).split("\n");
       checkIdentity(ae, "author", `commit ${short}`, out);
-      checkIdentity(ce, "committer", `commit ${short}`, out);
+      if (ce !== GITHUB_COMMITTER) checkIdentity(ce, "committer", `commit ${short}`, out);
       checkMessage(git(["log", "-1", "--format=%B", sha]), `commit ${short} message`, out);
       const diff = git(["diff-tree", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--root", "--no-commit-id", "-r", sha]);
       checkDiff(diff, `commit ${short}: `, out);
@@ -276,8 +280,6 @@ function prePush(remote: string, stdin: string, out: Finding[]) {
   }
 }
 
-// Merges and edits made on github.com are committed by GitHub itself.
-const GITHUB_COMMITTER = "noreply@github.com";
 function history(range: string[], out: Finding[]) {
   const log = git(["log", "--format=%x1e%h%x1f%ae%x1f%ce", "--name-only", "--no-renames", ...(range.length ? range : ["HEAD"])]);
   for (const rec of log.split("\x1e").filter((r) => r.trim())) {

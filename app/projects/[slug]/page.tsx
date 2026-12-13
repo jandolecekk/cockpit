@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, ChevronLeft } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, ChevronLeft } from "lucide-react";
 import { EntityChip } from "@/components/EntityBits";
 import { entitiesForContext, getProject, listContext, listEntities, listProjects, listSessions, listTasks, resumeCommand, type SessionRow } from "@/lib/db";
 import { relTime } from "@/lib/format";
@@ -11,6 +11,10 @@ import { Card, Empty, PageTitle, Pill, ProjectDot } from "@/components/ui";
 import { ContextFeed } from "@/components/ContextFeed";
 import { ActivityCard } from "@/components/ActivityCard";
 import { CopyCommand } from "@/components/CopyCommand";
+import { ProjectEditor } from "@/components/ProjectEditor";
+import { quietButton } from "@/components/styles";
+import { setProjectArchived } from "@/app/project-actions";
+import { PROJECT_STATUS_LABEL, isProjectStatus } from "@/lib/project-edit";
 
 export default async function ProjectPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -20,7 +24,11 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   const done = listTasks({ project: slug, status: ["done"], limit: 10, order: "done" });
   const context = listContext({ project: slug, limit: 40 });
   const around = listEntities({ project: slug });
-  const names = Object.fromEntries(listProjects({ includeDone: true }).map((x) => [x.slug, x.name]));
+  const all = listProjects({ includeDone: true });
+  const names = Object.fromEntries(all.map((x) => [x.slug, x.name]));
+  const archived = p.status === "done";
+  // The other live projects, so the editor can say when a colour is already theirs.
+  const others = all.filter((x) => x.slug !== slug && x.status !== "done").map((x) => ({ name: x.name, color: x.color }));
   const sessions = listSessions({ project: slug, limit: 5 });
 
   return (
@@ -32,7 +40,21 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
           <ProjectDot slug={slug} className="size-3.5" />
           <PageTitle>{p.name}</PageTitle>
-          {p.status !== "active" && <Pill>{p.status === "done" ? t("done") : p.status}</Pill>}
+          {p.status !== "active" && <Pill>{isProjectStatus(p.status) ? t(PROJECT_STATUS_LABEL[p.status]) : p.status}</Pill>}
+          <div className="ml-auto flex items-center gap-2">
+            <form action={setProjectArchived}>
+              <input type="hidden" name="slug" value={slug} />
+              <input type="hidden" name="archived" value={archived ? "0" : "1"} />
+              <button className={quietButton}>
+                {archived ? <ArchiveRestore className="size-3.5 text-ink-2" aria-hidden /> : <Archive className="size-3.5 text-ink-2" aria-hidden />}
+                {t(archived ? "projUnarchive" : "projArchive")}
+              </button>
+            </form>
+            <ProjectEditor
+              project={{ slug, name: p.name, status: p.status, color: p.color, summary: p.summary, left_off: p.left_off, next_step: p.next_step }}
+              others={others}
+            />
+          </div>
         </div>
         <p className="mt-0.5 text-[13px] text-ink-3">
           {p.summary ? `${p.summary} · ` : ""}

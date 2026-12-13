@@ -8,6 +8,13 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 **New**
 - "Create a task ..." in a Claude Code session: Claude fills in what the conversation makes clear, says what it filled, and asks one short question only when the due date or the project is unclear (today / tomorrow / by Friday / no date; an active project / none). `/sync`, `/backfill` and scheduled runs never ask and leave unproven fields blank.
 - The MCP server tells Claude how to use the cockpit (MCP `instructions`: read before writing, no duplicates, close only with evidence, never delete) and marks every tool with a title and MCP annotations (read-only, destructive, idempotent), so clients that honour them can ask for fewer permissions. The server reports the cockpit's version.
+- Every project has its own colour. Colours came from the project's name and often repeated, so two projects in the sidebar, the filters and the graph could look the same. Now each project keeps one of ten colours and active projects never share one while there are colours left. Existing projects get theirs on the first start after the update, nothing to do.
+- Edit a project on its page: name, description, colour, status (active, paused, personal, archived), where you left off and the next step. Until now this went only through Claude.
+- Archive and Unarchive on the project page. An archived project leaves the sidebar and keeps its tasks and history.
+- MCP: `upsert_project` takes an optional `color`; without it the colour stays automatic.
+
+**Security**
+- The app answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]` on its own port, and accepts changes from a browser page only when they come from the app itself. A web page can no longer read or change your cockpit through DNS rebinding. Other names can be allowed with `allowedHosts` in the config file.
 
 **Changed**
 - Dates read the same everywhere: "1 Dec" (Czech "1. 12."), with ages spelled out ("waiting 8 days", "3 days overdue") instead of "8 d", "since Mon" or "16/12".
