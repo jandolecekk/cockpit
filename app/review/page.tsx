@@ -5,7 +5,9 @@ import { activityByDay, firstActivityDate, weekActivity } from "@/lib/activity";
 import { localDate, localTime } from "@/lib/config";
 import { addDays, fmtDate, isDate, isoWeek, mondayOf } from "@/lib/dates";
 import type { ContextItem, Task } from "@/lib/db";
-import { listProjects } from "@/lib/db";
+import { listProjects, resumeFor } from "@/lib/db";
+import { sourceUrl } from "@/lib/links";
+import { SourceActions } from "@/components/SourceBits";
 import { locale, t } from "@/lib/i18n";
 import { capitalize } from "@/lib/format";
 import { TaskList } from "@/components/TaskRow";
@@ -281,17 +283,17 @@ function WeekItems({ items }: { items: ContextItem[] }) {
           </summary>
           <div className="mb-2.5 ml-[62px] flex flex-col gap-1.5">
             {c.body ? <Markdown className="text-[13px]">{c.body}</Markdown> : null}
-            {c.source_ref && (
-              <p className="text-[12px] text-ink-3">
-                {c.source_ref.startsWith("http") ? (
-                  <a href={c.source_ref} target="_blank" className="text-accent hover:underline">
-                    {t("source")}
-                  </a>
-                ) : (
-                  <span className="font-mono">{c.source_ref.slice(0, 40)}</span>
-                )}
-              </p>
-            )}
+            {(() => {
+              const url = sourceUrl(c);
+              const resume = c.kind === "session" ? resumeFor(c.source_ref, c.project) : null;
+              if (!url && !resume && !c.source_ref) return null;
+              return (
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] text-ink-3">
+                  <SourceActions url={url} resume={resume} labels={{ open: t("openSource"), resume: t("resume"), copied: t("copied") }} />
+                  {!url && !resume && <span className="font-mono">{c.source_ref!.slice(0, 40)}</span>}
+                </p>
+              );
+            })()}
           </div>
         </details>
       </li>

@@ -139,6 +139,8 @@ for (const [i, it] of items.entries()) {
     topics: it.topics ?? [],
     related_projects: it.related ?? [],
     source_ref: it.kind === "session" ? sessionRef : `demo:${it.kind}:${it.days}:${it.title.slice(0, 20)}`,
+    // Meetings and chat threads link to where they came from, as a source tool's permalink would (made-up addresses).
+    url: it.kind === "meeting" ? `https://notes.example.com/meetings/${1000 + i}` : it.kind === "slack" ? `https://chat.example.com/archives/C01DEMO/p${170000 + i}` : undefined,
   });
 }
 
