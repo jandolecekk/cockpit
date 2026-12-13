@@ -157,9 +157,21 @@ Inside the cockpit folder, `.mcp.json` provides the server even if you skip the 
 claude mcp add --scope user cockpit -- node --no-warnings /absolute/path/to/cockpit/mcp/server.ts
 ```
 
+### Work on a task with Claude
+
+Open a task and click **Work on it with Claude**. Cockpit copies a ready command, shows it, and moves the task to in progress:
+
+```bash
+cd ~/projects/website && claude 'Work with me on this task: Ship the pricing page ...'
+```
+
+Paste it into a terminal. It opens Claude Code in the task's project folder (the project's `folder`; a task without one gets the command without `cd`) with the task as the opening prompt: title, notes, where the task came from, the project's "where I left off" and next step, and the line "This is cockpit task #42". Everything that comes from the task is single-quoted, so nothing in a title or a note is run by the shell. Claude then keeps the task in progress and, when the work is finished, closes it with evidence. The Stop hook links the session to the task, so the task shows "Sessions on this task" and Today's **In progress** group shows each task's last session line with its resume command. Saying "task #42" in any session works too, but only a session opened with the command is linked.
+
+Using another coding agent? Set `agent.command` (and `agent.name`) in `cockpit.config.json`; see [Configuration](#configuration). Linking sessions and resuming them rely on the Claude Code hooks.
+
 The SessionStart hook (`scripts/hooks/session-start.sh`) runs when a Claude Code session starts. In a project folder it prints the project's status, open tasks, recent timeline and mentions in other projects; anywhere else it prints the brief. It is read-only and silent on errors.
 
-The Stop hook (`scripts/hooks/session-stop.sh`) runs in the background after every Claude turn and saves one row per session in the `sessions` table: Claude's last reply, the branch, uncommitted files and unpushed commits. It skips folders in `exclude` and cockpit's own `/sync` and `/backfill` runs, and never fails a session.
+The Stop hook (`scripts/hooks/session-stop.sh`) runs in the background after every Claude turn and saves one row per session in the `sessions` table: Claude's last reply, the branch, uncommitted files and unpushed commits. It skips folders in `exclude` and cockpit's own `/sync` and `/backfill` runs, and never fails a session. When the session's opening prompt names a cockpit task ("This is cockpit task #42", as "Work on it" writes it), the row is linked to that task.
 
 To add both by hand, put this in `~/.claude/settings.json`:
 
@@ -222,6 +234,8 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 | `notifications.quietHours` | `["20:00", "07:00"]` | Nothing shows in between; `null` for none |
 | `notifications.weekends` | `false` | Scheduled summaries on weekends too |
 | `notifications.url` | `"http://localhost:3333"` | What a click opens |
+| `agent.command` | `"claude {prompt}"` | What "Work on it" runs in the task's project folder; `{prompt}` becomes the task's prompt, quoted for the shell. For another coding agent, e.g. `"codex {prompt}"` or `"aider --message {prompt}"` |
+| `agent.name` | `"Claude"` | The agent's name on the button ("Work on it with ...") |
 | `updateCheck` | `true` | Once a day, look up the latest release on GitHub and show "x.y.z available" next to the version (see [Update](#update)) |
 | `allowedHosts` | `[]` | Host names the app answers besides `localhost`, `127.0.0.1` and `[::1]` (see [Privacy](#privacy)) |
 | `guard.block` / `guard.allow` | `[]` | Extra terms the git guard blocks, and texts it lets through (see [Before you commit / push](#before-you-commit--push)) |

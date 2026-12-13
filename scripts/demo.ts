@@ -249,6 +249,8 @@ db.writeBrief(
 );
 // Sessions as the Stop hook saves them: where each ended and the state of its folder.
 const demoSessions = [
+  { id: "b7c8d9e0-1f2a-4b3c-9d4e-5f6a7b8c9d02", project: "pricing-calc", branch: "feat/stripe-prices", dirty_files: 2, unpushed: 0, hours: 3, turns: 8,
+    last_message: "Created the three test-mode prices and added their IDs to the config. Next: create the live prices once the tier names are final, then wire the checkout link." },
   { id: "3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b01", project: "website", branch: "feat/pricing-page", dirty_files: 3, unpushed: 2, hours: 1, turns: 14,
     last_message: "The pricing page now reads the tiers from the calculator. Lighthouse is 92 on mobile. Next: wire the Stripe price IDs once they exist, then open the PR." },
   { id: "8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e04", project: "website", branch: "main", dirty_files: 0, unpushed: 0, hours: 27, turns: 6,
@@ -256,9 +258,11 @@ const demoSessions = [
   { id: "5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9", project: "data-pipeline", branch: "fix/allowlist", dirty_files: 1, unpushed: 1, hours: 50, turns: 9,
     last_message: "The allowlist fix is pushed for review. One file left uncommitted: the runbook draft." },
 ];
+// This session was opened from a task ("Work on it"), so it is linked to it.
+const linked: Record<string, number> = { "b7c8d9e0-1f2a-4b3c-9d4e-5f6a7b8c9d02": ids["Create Stripe prices for the new tiers"] };
 for (const s of demoSessions) {
   const t = new Date(now - s.hours * 3600e3).toISOString();
-  db.recordSessionTurn({ ...s, cwd: `~/projects/${s.project}`, at: t });
+  db.recordSessionTurn({ ...s, cwd: `~/projects/${s.project}`, at: t, task_id: linked[s.id] });
   for (let i = 1; i < s.turns; i++) db.recordSessionTurn({ ...s, cwd: `~/projects/${s.project}`, at: t });
 }
 
