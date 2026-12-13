@@ -65,3 +65,10 @@ test("update_task changes and stops the rule; an unknown rule is refused", async
   const history = (await call("get_task_history", { id, kind: "recurrence" })).data.events;
   assert.deepEqual(history.map((e: any) => e.new_value), [null, "daily"]);
 });
+
+test("a date that is no calendar date is refused", async () => {
+  for (const due of ["2026-13-01", "2026-02-30"]) {
+    const r = await call("create_task", { title: `Book the venue ${due}`, project: "ops", created_by: "me", due, recurrence: "monthly" });
+    assert.equal(r.error, true, due);
+  }
+});

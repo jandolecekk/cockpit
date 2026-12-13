@@ -5,7 +5,7 @@ import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { addDays, fridayAhead, mondayOf } from "../lib/dates.ts";
+import { addDays, fridayAhead, isDate, mondayOf } from "../lib/dates.ts";
 import { httpUrl } from "../lib/links.ts";
 import { DROP_REASONS } from "../lib/drop-reasons.ts";
 import { RECURRENCES } from "../lib/recurrence.ts";
@@ -127,7 +127,10 @@ function missingDetails(task: { due: string | null; project: string | null }) {
 }
 
 const status = z.enum(["todo", "doing", "waiting", "done", "dropped"]);
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
+const date = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD")
+  .refine((s) => isDate(s) && addDays(s, 0) === s, "Not a calendar date");
 const recurrence = z
   .enum(RECURRENCES)
   .nullable()

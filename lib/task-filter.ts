@@ -35,7 +35,7 @@ export function taskMatches(query: string, text: string): boolean {
 }
 
 /** What a board card shows. The notes stay on the server: a card only marks that there are some. */
-export type BoardTask = Pick<Task, "id" | "title" | "status" | "priority" | "reviewed" | "waiting_on" | "project" | "due"> & { has_notes: boolean };
+export type BoardTask = Pick<Task, "id" | "title" | "status" | "priority" | "reviewed" | "waiting_on" | "project" | "due" | "recurrence"> & { has_notes: boolean };
 
 export function boardTasks(tasks: Task[]): BoardTask[] {
   return tasks.map((x) => ({
@@ -47,6 +47,7 @@ export function boardTasks(tasks: Task[]): BoardTask[] {
     waiting_on: x.waiting_on,
     project: x.project,
     due: x.due,
+    recurrence: x.recurrence ?? null,
     has_notes: !!x.notes,
   }));
 }
