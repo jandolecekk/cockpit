@@ -167,3 +167,31 @@ export function projectColorCss(projects: { slug: string; color: string | null }
 export function avatarColor(name: string): string {
   return `oklch(var(--avatar-l) var(--avatar-c) ${hueOf(name)})`;
 }
+
+/**
+ * What the empty Today list says, as i18n keys in reading order. Before the first sync there is
+ * nothing to be "all clear" about and nothing was triaged: say that nothing has been synced yet.
+ */
+export function todayEmptyText(s: { synced: boolean; open: number; fresh: number }): ("nothingYet" | "nothingToday" | "notSyncedHint" | "allClear" | "triageDone")[] {
+  if (!s.synced) return s.open ? ["nothingToday", "notSyncedHint"] : ["nothingYet"];
+  return s.fresh ? ["allClear"] : ["allClear", "triageDone"];
+}
+
+const cut = (s: string, max: number) => (s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s);
+
+/**
+ * A graph label as one or two lines: a name longer than `max` characters breaks at the space
+ * nearest its middle, and each line is cut to `max` with an ellipsis. Two short lines take half
+ * the width of one long one, so labels fit a phone-wide graph.
+ */
+export function wrapLabel(label: string, max = 16): string[] {
+  const text = label.trim().replace(/\s+/g, " ");
+  if (text.length <= max) return [text];
+  const mid = text.length / 2;
+  let at = -1;
+  for (let i = text.indexOf(" "); i !== -1; i = text.indexOf(" ", i + 1)) {
+    if (at === -1 || Math.abs(i - mid) < Math.abs(at - mid)) at = i;
+  }
+  if (at === -1) return [cut(text, max)];
+  return [cut(text.slice(0, at), max), cut(text.slice(at + 1), max)];
+}
