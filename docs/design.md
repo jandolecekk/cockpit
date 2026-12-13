@@ -43,7 +43,7 @@ System font stack `-apple-system, BlinkMacSystemFont, system-ui, …` (SF Pro on
 
 ## Layout and components
 
-- **Sidebar** (≥ lg): floating Liquid Glass panel inset from the window edge. Search (⌘K), Today / Tasks / Week, a Context group (Projects, People, Graph, Timeline), then the active projects with colour and open count, as lists in Reminders. Appearance control at the foot.
+- **Sidebar** (≥ lg): floating Liquid Glass panel inset from the window edge. Search (⌘K), Today / Tasks / Week, a Context group (Projects, People, Graph, Timeline), then the active projects with colour and open count, as lists in Reminders. Appearance control at the foot, under it the version in 11px secondary text ("Cockpit 0.4.0"; with a newer release, "0.4.1 available" in the accent colour, linking to its notes). Phones and tablets show the same line centred at the foot of every page.
 - **Tab bar** (< lg): floating glass capsule with five tabs: Today, Tasks, Week, Projects, Search. The Projects tab stands for the Context group: on those pages a segmented control switches between Projects, People, Graph and Timeline (`ContextSwitcher`).
 - **Sections, not boxes**: a section is a 17px title on the window. A tinted surface (`rounded-panel bg-panel-2` or `bg-accent-soft`) only where grouping needs it; on Today that is the triage tray alone.
 - **Rows**: inset separators (under the text, not under the checkbox), hover fill, 18px round checkbox, `!!!` for high priority so it is not shown by colour alone, meta in 12px secondary.
