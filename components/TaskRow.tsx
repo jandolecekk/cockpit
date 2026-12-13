@@ -3,8 +3,11 @@ import { Check, Hourglass, StickyNote } from "lucide-react";
 import type { Task } from "@/lib/db";
 import { ageLabel, dueLabel } from "@/lib/format";
 import { projectColor } from "@/lib/ui-format";
-import { t } from "@/lib/i18n";
+import { locale, t } from "@/lib/i18n";
 import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
+import { followUpDue } from "@/lib/waiting";
+import { fmtDate } from "@/lib/dates";
+import { FollowUpActions } from "./FollowUpActions";
 import { TaskOpen } from "./TaskOpen";
 import { NewDot, PriorityFlag } from "./ui";
 
@@ -16,6 +19,7 @@ export function TaskRow({
   triage = false,
   plan,
   age,
+  waiting,
 }: {
   task: Task;
   projectNames?: Record<string, string>;
@@ -26,8 +30,11 @@ export function TaskRow({
   plan?: { week: boolean };
   /** Age tag: "created" = carried since, "updated" = days without change (waiting-on). */
   age?: "created" | "updated";
+  /** Waiting-on row: once the follow-up date has come, Got a reply / Nudge again / Give up. */
+  waiting?: { today: string };
 }) {
-  const keys = triage || !!plan;
+  const followUpNow = !!waiting && followUpDue(task, waiting.today);
+  const keys = triage || !!plan || followUpNow;
   const due = dueLabel(task.due);
   const aged = age ? ageLabel(age === "created" ? task.created_at : task.updated_at, age) : null;
   const done = task.status === "done" || task.status === "dropped";
@@ -68,7 +75,7 @@ export function TaskRow({
       <div
         className={clsx(
           "flex min-w-0 flex-1 items-center gap-x-3 border-b border-line [li:last-child>&]:border-transparent",
-          triage ? "@max-3xl:flex-wrap" : plan && "pointer-coarse:flex-wrap",
+          triage || followUpNow ? "@max-3xl:flex-wrap" : plan && "pointer-coarse:flex-wrap",
         )}
       >
         <TaskOpen
@@ -119,7 +126,18 @@ export function TaskRow({
                 {aged.text}
               </span>
             )}
-            {due && !done && (
+            {followUpNow && due ? (
+              // The follow-up date has come: say so instead of the date.
+              <span
+                title={`${t("followUpDate")}: ${fmtDate(task.due!, locale(), { weekday: "long", day: "numeric", month: "long" })}`}
+                className={clsx(
+                  "text-right font-medium whitespace-nowrap @md:min-w-14",
+                  due.tone === "danger" ? "text-danger" : "text-warn",
+                )}
+              >
+                {t("followUpNow")}
+              </span>
+            ) : due && !done && (
               <span
                 title={due.title}
                 className={clsx(
@@ -170,6 +188,17 @@ export function TaskRow({
           </div>
         )}
 
+        {followUpNow && (
+          // As in triage: on a narrow row under the title, wrapping on a phone instead of overflowing.
+          <FollowUpActions
+            task={{ id: task.id, title: task.title, due: task.due, waiting_on: task.waiting_on }}
+            className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:flex-wrap @max-3xl:pb-2.5 @max-md:gap-1"
+            primary={clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110")}
+            secondary={secondary}
+            quiet={clsx(btn, "text-ink-3 hover:bg-panel-3 hover:text-danger")}
+          />
+        )}
+
         {plan && (
           // With a mouse: at the row's right edge on hover or keyboard focus. On touch: always, under the title.
           <div
@@ -209,6 +238,7 @@ export function TaskList({
   triage,
   plan,
   age,
+  waiting,
 }: {
   tasks: Task[];
   projectNames?: Record<string, string>;
@@ -216,11 +246,12 @@ export function TaskList({
   triage?: boolean;
   plan?: { week: boolean };
   age?: "created" | "updated";
+  waiting?: { today: string };
 }) {
   return (
     <ul className="flex flex-col">
       {tasks.map((task) => (
-        <TaskRow key={task.id} task={task} projectNames={projectNames} showProject={showProject} triage={triage} plan={plan} age={age} />
+        <TaskRow key={task.id} task={task} projectNames={projectNames} showProject={showProject} triage={triage} plan={plan} age={age} waiting={waiting} />
       ))}
     </ul>
   );

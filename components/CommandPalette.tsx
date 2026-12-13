@@ -7,6 +7,7 @@ import { CheckSquare, CornerDownLeft, FolderKanban, Hash, Plus, Search, User } f
 import { quickAdd, search } from "@/app/actions";
 import type { SearchHit } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
+import { endGoPrefix, goPending, startGoPrefix } from "@/lib/keys";
 import { taskSubtitle } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import { ParsedChips } from "./QuickAdd";
@@ -28,7 +29,6 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const gPressed = useRef(0);
 
   // Global shortcuts: ⌘K / Ctrl+K / "/" search, "c" create, "g" + letter navigate.
   useEffect(() => {
@@ -40,6 +40,8 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      // A row shortcut (TriageKeys, which runs first) took this key: it is not a shortcut here.
+      if (e.defaultPrevented) return endGoPrefix();
       if (e.key === "/") {
         e.preventDefault();
         setOpen(true);
@@ -48,10 +50,12 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
         setQ("");
         setOpen(true);
       } else if (e.key === "g") {
-        gPressed.current = Date.now();
-      } else if (Date.now() - gPressed.current < 1000 && GO[e.key]) {
-        gPressed.current = 0;
+        startGoPrefix();
+      } else if (goPending() && GO[e.key]) {
+        endGoPrefix();
         router.push(GO[e.key]);
+      } else {
+        endGoPrefix();
       }
     };
     const onOpen = () => setOpen(true);

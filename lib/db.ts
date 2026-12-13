@@ -1384,3 +1384,21 @@ export function searchAll(q: string, limit = 20): SearchHit[] {
   if (needle) hits.sort((a, b) => Number(!a.title.toLowerCase().startsWith(needle)) - Number(!b.title.toLowerCase().startsWith(needle)) || rank[a.type] - rank[b.type]);
   return hits.slice(0, limit);
 }
+
+/**
+ * Read a task and change it in one write transaction (BEGIN IMMEDIATE takes the write lock before
+ * the read), so a concurrent writer such as the MCP server cannot change it in between and lose
+ * its edit, e.g. a note appended at the same moment. `change` returns the patch, or null to leave it.
+ */
+export function changeTask(
+  id: number,
+  change: (task: Task) => Parameters<typeof updateTask>[1] | null,
+): Task | null {
+  const db = getDb();
+  return tx(db, () => {
+    const task = getTask(id);
+    if (!task) return null;
+    const patch = change(task);
+    return patch ? updateTask(id, patch) : task;
+  });
+}
