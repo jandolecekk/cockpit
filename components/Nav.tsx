@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { CalendarRange, CheckCircle2, FolderClosed, History, Network, Search, Sun, Users } from "lucide-react";
+import { CalendarRange, CheckCircle2, FolderClosed, History, Network, Search, Settings, Sun, Users } from "lucide-react";
 import { projectColor } from "@/lib/ui-format";
 import type { Theme } from "@/lib/theme";
 import { Appearance } from "./Appearance";
@@ -58,7 +58,9 @@ const openPalette = () => window.dispatchEvent(new Event("cockpit:palette"));
 /**
  * Sidebar on desktop (search, sections, active projects with their open counts, as in Reminders);
  * a five-tab bar on phones and tablets: Today, Tasks, Week, Projects and Search. People, Graph and
- * Timeline stay one click away on desktop and in the ⌘K palette everywhere.
+ * Timeline stay one click away on desktop and in the ⌘K palette everywhere. Settings sits at the
+ * foot of the sidebar, above the appearance switch; on a phone it is in the palette (the Search
+ * tab) and beside the version at the foot of every page.
  */
 export function Nav({
   groups,
@@ -154,6 +156,17 @@ export function Nav({
           </nav>
         )}
           <div className="mt-auto pt-2">
+            <Link
+              href="/settings"
+              aria-current={isActive("/settings") ? "page" : undefined}
+              className={clsx(
+                "mb-2 flex h-7 items-center gap-2 rounded-md px-2 text-[13px] text-ink transition-colors",
+                isActive("/settings") ? "bg-ink/[0.08] font-medium" : "hover:bg-ink/[0.05]",
+              )}
+            >
+              <Settings className={clsx("size-4", isActive("/settings") ? "text-accent" : "text-ink-3")} strokeWidth={1.75} aria-hidden />
+              <span>{t("settings")}</span>
+            </Link>
             <Appearance initial={theme} />
             <Version {...version} className="px-2 pt-2" />
           </div>

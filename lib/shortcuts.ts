@@ -41,6 +41,7 @@ const GO: Shortcut[] = [
   { keys: ["L"], label: "people", go: "/people" },
   { keys: ["F"], label: "graph", go: "/graph" },
   { keys: ["H"], label: "timeline", go: "/timeline" },
+  { keys: ["S"], label: "settings", go: "/settings" },
 ];
 
 export const SHORTCUTS: ShortcutScope[] = [
