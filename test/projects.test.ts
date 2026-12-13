@@ -10,7 +10,7 @@ import { REPO, tempCockpit } from "./helpers.ts";
 tempCockpit();
 const db = await import("../lib/db.ts");
 const { PROJECT_COLORS, isProjectColor, pickProjectColor, projectColor, projectColorCss, projectVar } = await import("../lib/ui-format.ts");
-const { parseProjectEdit, PROJECT_LIMITS } = await import("../lib/project-edit.ts");
+const { changedProjectFields, parseProjectEdit, PROJECT_LIMITS } = await import("../lib/project-edit.ts");
 
 const colorOf = (slug: string) => db.getProject(slug)!.color;
 /** Close the cached connection, so the next call opens the file again and runs the migrations (an app restart). */
@@ -148,6 +148,87 @@ test("parseProjectEdit names the field that is wrong", () => {
   assert.deepEqual(bad(null), ["badInput", undefined]);
   assert.deepEqual(bad("name=x"), ["badInput", undefined]);
   assert.equal(parseProjectEdit({ name: "x".repeat(PROJECT_LIMITS.name) }).ok, true);
+});
+
+// ----- the editor: only what the user changed is sent -----
+
+const fieldsOf = (slug: string) => {
+  const p = db.getProject(slug)!;
+  return { name: p.name, status: p.status as string | null, color: p.color, summary: p.summary, left_off: p.left_off, next_step: p.next_step };
+};
+/** What the editor does on Save: diff the form against the project, validate, write. */
+function saveFromEditor(slug: string, form: Partial<ReturnType<typeof fieldsOf>>) {
+  const original = fieldsOf(slug);
+  const patch = changedProjectFields(original, { ...original, ...form });
+  const parsed = parseProjectEdit(patch);
+  if (parsed.ok) db.updateProject(slug, parsed.patch);
+  return { patch, parsed };
+}
+
+test("changedProjectFields returns only what differs, ignoring surrounding space and CRLF", () => {
+  const original = { name: "Website", status: "active", color: "green", summary: null, left_off: "Line one\r\nline two ", next_step: "Ship" };
+  assert.deepEqual(changedProjectFields(original, { ...original, summary: "", left_off: "Line one\nline two" }), {});
+  assert.deepEqual(changedProjectFields(original, { ...original, name: "Website 2", next_step: "", color: "pink", status: "paused" }), {
+    name: "Website 2",
+    next_step: "",
+    color: "pink",
+    status: "paused",
+  });
+});
+
+test("text that MCP or /sync stored longer than the form allows does not block other edits", () => {
+  const long = "x".repeat(PROJECT_LIMITS.left_off + 500);
+  const summary = "y".repeat(PROJECT_LIMITS.summary + 50);
+  db.upsertProject({ slug: "long", name: "Long", left_off: long, summary, color: "green" });
+  // A colour-only save: the long texts are not sent, not validated and not touched.
+  const r = saveFromEditor("long", { color: "pink" });
+  assert.deepEqual(r.patch, { color: "pink" });
+  assert.equal(r.parsed.ok, true);
+  const p = db.getProject("long")!;
+  assert.equal(p.color, "pink");
+  assert.equal(p.left_off, long);
+  assert.equal(p.summary, summary);
+  // Editing the long text itself still has to fit the limit.
+  assert.equal(saveFromEditor("long", { left_off: long + "!" }).parsed.ok, false);
+  assert.equal(db.getProject("long")!.left_off, long);
+});
+
+test("a status the form does not know is kept unless the user picks one", () => {
+  db.upsertProject({ slug: "odd-status", status: "someday", next_step: "Old" });
+  // The form has no segment selected for it (null) and sends no status.
+  const r = saveFromEditor("odd-status", { status: null, next_step: "New" });
+  assert.deepEqual(r.patch, { next_step: "New" });
+  assert.equal(db.getProject("odd-status")!.status, "someday");
+  saveFromEditor("odd-status", { status: "paused" });
+  assert.equal(db.getProject("odd-status")!.status, "paused");
+});
+
+test("a field the user did not touch does not overwrite what /sync wrote meanwhile", () => {
+  db.upsertProject({ slug: "stale", name: "Stale", left_off: "Before" });
+  const opened = fieldsOf("stale"); // the sheet opens …
+  db.upsertProject({ slug: "stale", left_off: "Written by sync" }); // … /sync writes …
+  const patch = changedProjectFields(opened, { ...opened, name: "Renamed" }); // … the user saves a new name.
+  const parsed = parseProjectEdit(patch);
+  assert.ok(parsed.ok);
+  db.updateProject("stale", parsed.patch);
+  assert.equal(db.getProject("stale")!.name, "Renamed");
+  assert.equal(db.getProject("stale")!.left_off, "Written by sync");
+});
+
+test("reactivating an archived project in the editor gives it a free colour when its own was taken", () => {
+  for (const p of db.listProjects({ includeDone: true })) db.updateProject(p.slug, { status: "done" });
+  db.upsertProject({ slug: "back", color: "teal" });
+  db.updateProject("back", { status: "done" });
+  db.upsertProject({ slug: "taker", color: "teal" });
+  // Status changed, colour untouched: the form sends the status alone.
+  const r = saveFromEditor("back", { status: "active" });
+  assert.deepEqual(r.patch, { status: "active" });
+  assert.equal(db.getProject("back")!.status, "active");
+  assert.equal(db.getProject("back")!.color, PROJECT_COLORS[0]);
+  // Picking a colour in the same edit is the user's choice, even a taken one.
+  db.updateProject("back", { status: "done" });
+  saveFromEditor("back", { status: "active", color: "teal" });
+  assert.equal(db.getProject("back")!.color, "teal");
 });
 
 // ----- the MCP tool, over stdio on the same database -----

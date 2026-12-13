@@ -68,7 +68,7 @@ System font stack `-apple-system, BlinkMacSystemFont, system-ui, …` (SF Pro on
 - The project page has **Archive / Unarchive** and **Edit** at the right of the title (quiet buttons, `components/styles.ts`). Edit opens a modal sheet on glass (`components/ProjectEditor.tsx`, a native `<dialog>`: focus stays inside, Esc and a click outside cancel, focus returns to the button).
 - Fields: name, description, colour (ten swatches as a radio group in wheel order, each with its name; a line says which other project already has the picked colour), status as a segmented control (Active, Paused, Personal, Archived; two rows on a phone), where I left off, next step. Cancel discards; Save writes everything at once.
 - Archived is the stored status `done`: the project leaves the sidebar and the lists of active work and keeps its tasks and history.
-- Validation is on the server (`lib/project-edit.ts`, `app/project-actions.ts`): a name is required, texts have length limits, status and colour must be known values; nothing is saved when a field is wrong. Emptying a text clears it. `/sync` still rewrites "where I left off" when it finds newer work, and the sheet says so.
+- Validation is on the server (`lib/project-edit.ts`, `app/project-actions.ts`): a name is required, texts have length limits, status and colour must be known values; nothing is saved when a field is wrong. Only the fields the user changed are sent and checked (`changedProjectFields`), so a text that MCP or `/sync` stored longer than the form allows does not block other edits, and an untouched field never overwrites what a sync wrote meanwhile. Emptying a text clears it. `/sync` still rewrites "where I left off" when it finds newer work, and the sheet says so.
 
 ## Today page
 

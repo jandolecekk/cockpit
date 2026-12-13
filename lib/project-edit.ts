@@ -67,3 +67,31 @@ export function parseProjectEdit(raw: unknown): ProjectEditResult {
   }
   return { ok: true, patch };
 }
+
+/** What the editor shows of a project, and what its form holds when it is saved. */
+export type ProjectFields = {
+  name: string;
+  status: string | null;
+  color: string | null;
+  summary: string | null;
+  left_off: string | null;
+  next_step: string | null;
+};
+
+/**
+ * The fields the user changed in the editor: only these are sent and validated. An untouched
+ * field is never written back, so a text that is longer than the form allows (MCP and /sync have
+ * no limits), a status the form does not know or a value /sync wrote while the sheet was open
+ * neither blocks the save nor gets overwritten. A status change without a colour change leaves
+ * the colour to the data layer (a returning project may need a free one).
+ */
+export function changedProjectFields(original: ProjectFields, form: ProjectFields): Record<string, string> {
+  const same = (a: string | null, b: string | null) => (a ?? "").replace(/\r\n/g, "\n").trim() === (b ?? "").replace(/\r\n/g, "\n").trim();
+  const out: Record<string, string> = {};
+  for (const k of ["name", "summary", "left_off", "next_step"] as const) {
+    if (!same(original[k], form[k])) out[k] = form[k] ?? "";
+  }
+  if (form.status && form.status !== original.status) out.status = form.status;
+  if (form.color && form.color !== original.color) out.color = form.color;
+  return out;
+}

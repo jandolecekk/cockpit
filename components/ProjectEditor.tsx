@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Check, Pencil } from "lucide-react";
 import { saveProject } from "@/app/project-actions";
-import { PROJECT_LIMITS, PROJECT_STATUSES, PROJECT_STATUS_LABEL, isProjectStatus, type ProjectStatus } from "@/lib/project-edit";
+import { PROJECT_LIMITS, PROJECT_STATUSES, PROJECT_STATUS_LABEL, changedProjectFields, isProjectStatus, type ProjectStatus } from "@/lib/project-edit";
 import { isProjectColor, paletteColor, type ProjectColorName } from "@/lib/ui-format";
 import type { Key } from "@/lib/i18n";
 import { useI18n } from "./I18n";
@@ -48,6 +48,7 @@ export type EditableProject = {
 export function ProjectEditor({ project, others }: { project: EditableProject; others: { name: string; color: string | null }[] }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -65,14 +66,14 @@ export function ProjectEditor({ project, others }: { project: EditableProject; o
       </button>
       <dialog
         ref={dialog}
-        aria-label={t("projEditTitle")}
+        aria-labelledby={titleId}
         onClose={() => setOpen(false)}
         // A click on the backdrop lands on the dialog element itself.
         onClick={(e) => e.target === e.currentTarget && setOpen(false)}
         className="glass m-auto max-h-[calc(100dvh-1.5rem)] w-[min(520px,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl p-0 text-ink backdrop:bg-[var(--scrim)]"
       >
         {/* Mounted per opening, so Cancel leaves no half-typed values behind. */}
-        {open && <EditForm project={project} others={others} onDone={() => setOpen(false)} />}
+        {open && <EditForm project={project} others={others} titleId={titleId} onDone={() => setOpen(false)} />}
       </dialog>
     </>
   );
@@ -81,16 +82,19 @@ export function ProjectEditor({ project, others }: { project: EditableProject; o
 function EditForm({
   project,
   others,
+  titleId,
   onDone,
 }: {
   project: EditableProject;
   others: { name: string; color: string | null }[];
+  titleId: string;
   onDone: () => void;
 }) {
   const { t } = useI18n();
   const id = useId();
   const [color, setColor] = useState<ProjectColorName | null>(isProjectColor(project.color) ? project.color : null);
-  const [status, setStatus] = useState<ProjectStatus>(isProjectStatus(project.status) ? project.status : "active");
+  // A status this form does not know stays unselected, and unsent unless the user picks one.
+  const [status, setStatus] = useState<ProjectStatus | null>(isProjectStatus(project.status) ? project.status : null);
   const [error, setError] = useState<{ text: string; field?: string } | null>(null);
   const [pending, start] = useTransition();
   const sharedWith = color ? others.filter((o) => o.color === color).map((o) => o.name) : [];
@@ -99,16 +103,19 @@ function EditForm({
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const text = (k: string) => String(fd.get(k) ?? "");
+    // Only what changed is sent: see changedProjectFields.
+    const patch = changedProjectFields(project, {
+      name: text("name"),
+      summary: text("summary"),
+      left_off: text("left_off"),
+      next_step: text("next_step"),
+      status,
+      color,
+    });
+    if (!Object.keys(patch).length) return onDone();
     setError(null);
     start(async () => {
-      const r = await saveProject(project.slug, {
-        name: text("name"),
-        summary: text("summary"),
-        left_off: text("left_off"),
-        next_step: text("next_step"),
-        status,
-        ...(color ? { color } : {}),
-      }).catch(() => null);
+      const r = await saveProject(project.slug, patch).catch(() => null);
       if (r?.ok) return onDone();
       const key: Key = r?.error === "nameRequired" ? "projErrName" : r?.error === "tooLong" ? "projErrTooLong" : "projErrSave";
       setError({ text: t(key), field: r?.field });
@@ -118,7 +125,7 @@ function EditForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col">
-      <h2 className="px-5 pt-4 text-[17px] leading-[22px] font-semibold tracking-[-0.01em]">{t("projEditTitle")}</h2>
+      <h2 id={titleId} className="px-5 pt-4 text-[17px] leading-[22px] font-semibold tracking-[-0.01em]">{t("projEditTitle")}</h2>
 
       <div className="flex flex-col gap-4 px-5 pt-3 pb-4">
         <div>
@@ -165,11 +172,11 @@ function EditForm({
                   checked={color === c}
                   onChange={() => setColor(c)}
                   aria-label={t(COLOR_LABEL[c])}
-                  className="peer absolute inset-0 cursor-pointer appearance-none rounded-full"
+                  className="peer absolute inset-0 cursor-pointer appearance-none rounded-full outline-none"
                 />
                 <span
                   aria-hidden
-                  className="pointer-events-none grid size-6 place-items-center rounded-full ring-ink ring-offset-2 ring-offset-[var(--glass-solid)] transition-shadow peer-checked:ring-2 pointer-coarse:size-8"
+                  className="pointer-events-none grid size-6 place-items-center rounded-full ring-ink ring-offset-2 ring-offset-[var(--glass-solid)] transition-shadow peer-checked:ring-2 peer-focus-visible:outline-solid peer-focus-visible:outline-[3px] peer-focus-visible:outline-offset-[5px] peer-focus-visible:outline-[color-mix(in_srgb,var(--accent)_55%,transparent)] pointer-coarse:size-8"
                   style={{ background: paletteColor(c) }}
                 >
                   {color === c && <Check className="size-3.5 text-bg pointer-coarse:size-4" strokeWidth={3} />}
@@ -195,9 +202,9 @@ function EditForm({
                   checked={status === s}
                   onChange={() => setStatus(s)}
                   aria-label={t(PROJECT_STATUS_LABEL[s])}
-                  className="peer absolute inset-0 cursor-pointer appearance-none rounded-[5px]"
+                  className="peer absolute inset-0 cursor-pointer appearance-none rounded-[5px] outline-none"
                 />
-                <span className="pointer-events-none flex h-6 items-center justify-center rounded-[5px] px-2 text-[12px] font-medium whitespace-nowrap text-ink-2 transition-colors peer-checked:bg-segment peer-checked:text-ink peer-checked:shadow-btn pointer-coarse:h-9">
+                <span className="pointer-events-none flex h-6 items-center justify-center rounded-[5px] px-2 text-[12px] font-medium whitespace-nowrap text-ink-2 transition-colors peer-checked:bg-segment peer-checked:text-ink peer-checked:shadow-btn peer-focus-visible:outline-solid peer-focus-visible:outline-[3px] peer-focus-visible:outline-offset-1 peer-focus-visible:outline-[color-mix(in_srgb,var(--accent)_55%,transparent)] pointer-coarse:h-9">
                   {t(PROJECT_STATUS_LABEL[s])}
                 </span>
               </label>
