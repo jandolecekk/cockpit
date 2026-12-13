@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Hash } from "lucide-react";
-import { entitiesForContext, entityDetail, getEntity, listProjects } from "@/lib/db";
+import { entitiesForContext, entityDetail, getEntity, listEntities, listProjects } from "@/lib/db";
 import { t } from "@/lib/i18n";
 import { Avatar, EntityChip } from "@/components/EntityBits";
+import { EntityEditor } from "@/components/EntityEditor";
+import { mentionCount } from "@/lib/entity-store";
 import { ContextFeed } from "@/components/ContextFeed";
 import { TaskList } from "@/components/TaskRow";
 import { Card, Empty, PageTitle, ProjectDot } from "@/components/ui";
@@ -23,6 +25,10 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
   const { entity: e } = d;
   const names = Object.fromEntries(listProjects({ includeDone: true }).map((p) => [p.slug, p.name]));
   const links = entitiesForContext(d.items.map((i) => i.id));
+  // The other entries of the same kind: what this one can be merged into.
+  const targets = listEntities({ kind: e.kind })
+    .filter((x) => x.id !== e.id)
+    .map((x) => ({ id: x.id, name: x.name, aliases: x.aliases, items: x.items }));
 
   return (
     <div className="flex flex-col gap-10">
@@ -39,7 +45,7 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
               <Hash className="size-7" aria-hidden />
             </span>
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <PageTitle className="truncate">{e.name}</PageTitle>
             <p className="mt-0.5 text-[15px] leading-[22px] text-ink-2">
               <span className="text-ink-3">{t(e.kind)}</span>
@@ -53,6 +59,9 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
               )}
             </p>
             {e.aliases && <p className="text-[13px] leading-[18px] text-ink-3">aka {e.aliases}</p>}
+          </div>
+          <div className="shrink-0 self-start pt-0.5">
+            <EntityEditor entity={{ id: e.id, kind: e.kind, name: e.name, notes: e.notes }} mentions={mentionCount(e.id)} targets={targets} />
           </div>
         </div>
       </header>
