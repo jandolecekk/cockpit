@@ -65,7 +65,7 @@ If they want a Dock icon on macOS: `cd <repo> && npm run app:dock` (Google Chrom
 
 `/sync` reads calendar, meeting notes and Slack through the connectors in their Claude account. Check which ones this session has (ToolSearch for `calendar list_events`, `slack search`, `meetings`), and check each one works with one small read: today's calendar events, a Slack search for their own messages today, meetings from today. Approving these reads here also shows them what the sync will read. Tell them in one short list what is connected and what is missing, and that they add missing ones in Claude under **Settings → Connectors** (Google Calendar, Slack, and a meeting notetaker such as Claude Meetings). Everything works without them; sessions and git are always read.
 
-"Work on it" in a task copies a command that opens a coding agent in the task's project folder. It runs `claude` by default; if they use another agent CLI, set `"agent": { "command": "<their cli> {prompt}", "name": "<its name>" }` in `cockpit.config.json` (`{prompt}` is where the task's prompt goes).
+"Work on it" in a task copies a command that opens a coding agent in the task's project folder. It runs `claude` by default; if they use another agent CLI, set `"agent": { "command": "<their cli> {prompt}", "name": "<its name>" }` in `cockpit.config.json` (`{prompt}` is where the opening prompt goes: write it on its own, without quotes, and use the plain command without flags that skip permission prompts; `npm run doctor` checks it). The command holds only the task's number, so the agent needs the cockpit MCP server to read the task.
 
 If they use a connector whose tools are not in the headless runners' list, its tool names go into `"syncTools"` in `cockpit.config.json`.
 
