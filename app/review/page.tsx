@@ -1,7 +1,7 @@
 import Link from "next/link";
 import clsx from "clsx";
 import { Activity, ArrowRight, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { activityByDay, firstActivityDate, weekActivity } from "@/lib/activity";
+import { activityByDay, firstActivityDate, triageStats, weekActivity } from "@/lib/activity";
 import { localDate, localTime } from "@/lib/config";
 import { addDays, fmtDate, isDate, isoWeek, mondayOf } from "@/lib/dates";
 import type { ContextItem, Task } from "@/lib/db";
@@ -57,6 +57,14 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     { label: t("tasksDone"), value: data.done.length },
     { label: t("tasksAdded"), value: data.added.length },
     { label: t("activeProjects"), value: list.filter((g) => g.slug !== null).length },
+  ];
+  // How the week's new tasks were triaged (from the task history); shown once something was triaged.
+  const triage = triageStats(monday);
+  const triageRows = [
+    { label: t("reviewKept"), value: triage.kept },
+    { label: t("reviewPlanned"), value: triage.planned },
+    { label: t("reviewAlreadyDone"), value: triage.done },
+    { label: t("reviewDropped"), value: triage.dropped },
   ];
   const dayMax = Math.max(0, ...days.map((d) => d.context + d.done));
   const level = (n: number) => (n === 0 || dayMax === 0 ? 0 : Math.min(4, Math.ceil((4 * n) / dayMax)));
@@ -154,6 +162,29 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
               })}
             </ol>
           </div>
+        </section>
+      )}
+
+      {triage.total > 0 && (
+        <section className="flex flex-col gap-2" aria-label={t("reviewTriage")}>
+          <SectionTitle count={triage.total}>{t("reviewTriage")}</SectionTitle>
+          <dl className="grid max-w-2xl grid-cols-2 gap-x-8 text-[13px] sm:grid-cols-4">
+            {triageRows.map((s) => (
+              <div key={s.label} className="flex items-baseline gap-2 border-b border-line py-1.5">
+                <dt className="text-ink-2">{s.label}</dt>
+                <dd className={clsx("ml-auto tabular-nums", s.value > 0 ? "font-semibold" : "text-ink-3")}>{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+          {triage.dropShare !== null && (
+            <p className="max-w-2xl text-[13px] leading-[18px] text-ink-2">
+              {t("reviewDropShare")}:{" "}
+              <span className="font-semibold text-ink tabular-nums">
+                {triage.claudeDropped}/{triage.claudeTotal} ({Math.round(triage.dropShare * 100)} %)
+              </span>
+              <span className="block text-[12px] leading-4 text-ink-3">{t("reviewDropShareHint")}</span>
+            </p>
+          )}
         </section>
       )}
 
