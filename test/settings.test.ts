@@ -286,13 +286,67 @@ test("the file keeps its permissions; a new one is the user's alone", { skip: pr
   assert.equal(fs.statSync(fresh).mode & 0o777, 0o600);
 });
 
-test("a config that is a link stays a link", { skip: process.platform === "win32" }, () => {
-  const real = fileWith(JSON.stringify({ userName: "Alex" }));
+test("a config that is a link stays a link; nothing but the config lands beside its target", { skip: process.platform === "win32" }, () => {
+  // The target lives elsewhere (a dotfiles repository): no backup and no temp file may appear there.
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "cockpit-dotfiles-"));
+  const real = path.join(elsewhere, "cockpit.config.json");
+  const first = JSON.stringify({ userName: "Alex" });
+  fs.writeFileSync(real, first);
   const link = path.join(path.dirname(fileWith(null)), "cockpit.config.json");
   fs.symlinkSync(real, link);
-  save({ userName: "Sam" }, link);
+  assert.deepEqual(save({ userName: "Sam" }, link), { ok: true, changed: true });
   assert.ok(fs.lstatSync(link).isSymbolicLink());
   assert.equal(read(real).userName, "Sam");
+  assert.deepEqual(fs.readdirSync(elsewhere), ["cockpit.config.json"]);
+  assert.deepEqual(fs.readdirSync(path.dirname(link)).sort(), ["cockpit.config.json", "cockpit.config.json.bak"]);
+  assert.equal(fs.readFileSync(backupPath(link), "utf8"), first);
+  assert.ok(!fs.lstatSync(backupPath(link)).isSymbolicLink());
+
+  // A target folder that cannot be written: the temp file is not left behind.
+  fs.chmodSync(elsewhere, 0o500);
+  try {
+    if (process.getuid?.() !== 0) assert.deepEqual(save({ userName: "Robin" }, link), { ok: false, error: "writeFailed" });
+    assert.deepEqual(fs.readdirSync(elsewhere), ["cockpit.config.json"]);
+  } finally {
+    fs.chmodSync(elsewhere, 0o700);
+  }
+});
+
+test("temp files are hidden files", () => {
+  assert.match(settings.tempName("cockpit.config.json"), /^\.cockpit\.config\.json\..+\.tmp$/);
+});
+
+test("a config the user made read-only is not replaced", { skip: process.platform === "win32" }, () => {
+  const content = JSON.stringify({ userName: "Alex" });
+  const file = fileWith(content);
+  fs.chmodSync(file, 0o444);
+  assert.deepEqual(save({ userName: "Sam" }, file), { ok: false, error: "readOnly" });
+  assert.equal(fs.readFileSync(file, "utf8"), content);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ["cockpit.config.json"]);
+  // Nothing to change is still fine.
+  assert.deepEqual(save({ userName: "Alex" }, file), { ok: true, changed: false });
+});
+
+test("characters that disguise text are refused in every text", () => {
+  const disguised = ["\u202E", "\u2028", "\u2029", "\u200B", "\u200E", "\u2066", "\u061C", "\uFEFF", "\u00AD", "\u0085"];
+  for (const ch of disguised) {
+    const hex = ch.codePointAt(0)!.toString(16);
+    bad({ "agent.command": `codex {prompt} ${ch}--yes` }, "badChars", "agent.command");
+    bad({ userName: `Al${ch}ex` }, "badChars", "userName");
+    bad({ "agent.name": `Co${ch}dex` }, "badChars", "agent.name");
+    bad({ projectsRoot: `~/pro${ch}jects` }, "badChars", "projectsRoot");
+    bad({ exclude: [`Secret${ch}Garden`] }, "badChars", "exclude");
+    bad({ userEmails: [`alex${ch}@example.com`] }, "badChars", "userEmails");
+    bad({ "sources.chat": `Team${ch}chat` }, "badChars", "sources.chat");
+    assert.equal(settings.hasHiddenChars(`a${ch}b`), true, hex);
+  }
+  // Letters of any script, accents, emoji and ordinary spaces are text.
+  for (const fine of ["Žluťoučký kůň", "Проект", "日本語", "café ☕", "a\u00A0b"]) {
+    assert.equal(settings.hasHiddenChars(fine), false, fine);
+    assert.equal(good({ userName: fine }).set.userName, fine);
+  }
+  // A stored value with such a character is not shown as if it were fine.
+  assert.equal(settingsValues({ userName: "Al\u202Eex" }).userName, "");
 });
 
 test("a file that is not a JSON object is refused and left untouched", () => {

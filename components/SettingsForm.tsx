@@ -34,6 +34,7 @@ const ERROR_TEXT: Record<Exclude<SaveSettingsResult, { ok: true }>["error"], Key
   badNumber: "setErrNumber",
   badFile: "setErrFile",
   writeFailed: "setErrWrite",
+  readOnly: "setErrReadOnly",
   forbidden: "setErrForbidden",
 };
 
@@ -107,6 +108,7 @@ function ListField({
   id,
   title,
   hint,
+  note,
   items,
   onChange,
   invalid,
@@ -118,6 +120,8 @@ function ListField({
   id: string;
   title: string;
   hint?: string;
+  /** A second line under the hint: a consequence worth knowing before changing the list. */
+  note?: string;
   items: string[];
   onChange: (v: string[]) => void;
   invalid?: boolean;
@@ -188,6 +192,7 @@ function ListField({
       {hint && (
         <p id={`${id}-hint`} className={hintText}>
           {hint}
+          {note && <span className="block">{note}</span>}
         </p>
       )}
     </div>
@@ -307,6 +312,8 @@ export function SettingsForm({ view }: { view: SettingsView }) {
   const [error, setError] = useState<{ text: string; field?: SettingsField } | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
+  // Names about to leave the exclude list, shown for one confirmation before the save goes out.
+  const [confirm, setConfirm] = useState<string[] | null>(null);
   // The browser's own timezone, known only after mounting.
   const [browserZone, setBrowserZone] = useState("");
   useEffect(() => {
@@ -323,13 +330,19 @@ export function SettingsForm({ view }: { view: SettingsView }) {
   const set = <F extends SettingsField>(f: F, value: SettingsValues[F]) => {
     setForm((old) => ({ ...old, [f]: value }));
     setSaved(false);
+    setConfirm(null);
     if (error?.field === f) setError(null);
   };
   const invalid = (f: SettingsField) => error?.field === f;
 
+  // Excluded names keep things out of the cockpit and out of commits: taking one off the list is asked about once.
+  const removed = base.exclude.filter((name) => !form.exclude.some((x) => x.toLowerCase() === name.toLowerCase()));
+
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!dirty || pending) return;
+    if (removed.length && !confirm) return setConfirm(removed);
+    setConfirm(null);
     const patch = Object.fromEntries(changed.map((f) => [f, form[f]]));
     setError(null);
     start(async () => {
@@ -463,6 +476,7 @@ export function SettingsForm({ view }: { view: SettingsView }) {
           id={domId("exclude")}
           title={t("setExclude")}
           hint={t("setExcludeHint")}
+          note={t("setExcludeGuardHint")}
           items={form.exclude}
           onChange={(v) => set("exclude", v)}
           invalid={invalid("exclude")}
@@ -548,6 +562,7 @@ export function SettingsForm({ view }: { view: SettingsView }) {
           id={domId("syncTools")}
           title={t("setSyncTools")}
           hint={t("setSyncToolsHint")}
+          note={t("setSyncToolsWarn")}
           items={form.syncTools}
           onChange={(v) => set("syncTools", v)}
           invalid={invalid("syncTools")}
@@ -626,20 +641,34 @@ export function SettingsForm({ view }: { view: SettingsView }) {
         </div>
       </Section>
 
-      {/* A floating bar that stays in view while the form scrolls; on a phone it sits just above the tab bar. */}
-      <footer className="glass sticky bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+60px)] z-10 flex items-center gap-3 rounded-xl px-4 py-2.5 lg:bottom-4">
-        <p role="alert" className="min-w-0 flex-1 text-[13px] leading-[18px] text-danger">
-          {error?.text}
+      {/*
+        The form's last row. With something to say (unsaved changes, a question, "Saved", an error) it
+        floats on glass and stays in view while the form scrolls, on a phone just above the tab bar;
+        with nothing to say it is only the Save button at the end of the form.
+      */}
+      <footer
+        className={clsx(
+          "flex flex-wrap items-center justify-end gap-x-3 gap-y-2",
+          (dirty || saved || error || confirm) && "glass sticky bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+60px)] z-10 rounded-xl px-4 py-2.5 lg:bottom-4",
+        )}
+      >
+        <p role="alert" className={clsx("min-w-0 flex-1 text-[13px] leading-[18px]", confirm ? "text-ink" : "text-danger")}>
+          {confirm ? t("setExcludeConfirm").replace("{names}", confirm.join(", ")) : error?.text}
         </p>
         <p role="status" className="shrink-0 text-[13px] leading-[18px] text-ink-3">
-          {!error && (dirty ? t("setUnsaved") : saved ? t("setSaved") : "")}
+          {!error && !confirm && (dirty ? t("setUnsaved") : saved ? t("setSaved") : "")}
         </p>
+        {confirm && (
+          <button type="button" onClick={() => setConfirm(null)} className={quietButton}>
+            {t("projCancel")}
+          </button>
+        )}
         <button
           type="submit"
           disabled={!dirty || pending || unusable}
           className="inline-flex h-7 shrink-0 items-center rounded-md bg-accent-fill px-3 text-[13px] font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60 pointer-coarse:h-9 pointer-coarse:px-4"
         >
-          {t("projSave")}
+          {confirm ? t("setExcludeConfirmYes") : t("projSave")}
         </button>
       </footer>
     </form>

@@ -244,7 +244,7 @@ function checkText(text: string, where: string, out: Finding[]) {
 }
 
 /** Files with the user's own data: the database and its backups, config, private notes, logs. */
-const PRIVATE_FILE = /(^|\/)(data|private|logs)\/|\.(db|sqlite3?)(-wal|-shm|-journal)?$|(^|\/)(cockpit\.config\.json(\.[\w.-]+)?|CLAUDE\.local\.md)$/i;
+const PRIVATE_FILE = /(^|\/)(data|private|logs)\/|\.(db|sqlite3?)(-wal|-shm|-journal)?$|(^|\/)(\.?cockpit\.config\.json(\.[\w.-]+)?|CLAUDE\.local\.md)$/i;
 
 function checkPath(file: string, where: string, out: Finding[]) {
   checkText(file, `${where} (file name)`, out);

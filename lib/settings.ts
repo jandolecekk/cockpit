@@ -4,8 +4,12 @@
 //
 // The file is the user's: saving reads its own JSON (never the merged defaults), changes only the
 // keys the form owns and only where the value really differs, and leaves every other key as it is.
-// Host names the app answers (allowedHosts), the git guard's lists (guard) and notifications.url
-// are security controls or plumbing: they are counted for the page, never written from it.
+// Host names the app answers (allowedHosts), the git guard's own lists (guard.block, guard.allow)
+// and notifications.url are security controls or plumbing: they are counted for the page, never
+// written from it. One owned key is a privacy control too: `exclude` keeps folders and projects
+// out of the cockpit and is also read by the git guard, which blocks those names in commits. It
+// stays editable (it is a setting people change), the page says what removing a name does, and
+// the form asks before a save that removes one.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -124,7 +128,15 @@ export type SettingsError =
 export type SettingsPatch = { set: Partial<SettingsValues>; unset: SettingsField[] };
 export type SettingsParseResult = { ok: true; patch: SettingsPatch } | { ok: false; error: SettingsError; field?: SettingsField };
 
-const CONTROL = /[\u0000-\u001f\u007f]/;
+/**
+ * Characters no stored text may hold, because they are not seen or change how the text reads:
+ * control characters (line breaks, tabs, escape, the C1 set), the line and paragraph separators,
+ * and every format character: the bidirectional controls that show text in another order
+ * (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), zero-width characters, the soft
+ * hyphen, the byte-order mark. Letters of any script, accents and emoji are fine.
+ */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+export const hasHiddenChars = (text: string) => HIDDEN.test(text);
 const OFF_WORD = /^(off|false|none|no)$/i;
 const EMAIL = /^[^\s@,;<>"']+@[^\s@,;<>"']+$/;
 
@@ -147,7 +159,7 @@ type Parsed<T> = { value: T } | { unset: true } | Fail;
 function parseText(field: (typeof TEXT_FIELDS)[number], v: unknown): Parsed<string> {
   if (typeof v !== "string") return { error: "badInput" };
   const text = v.trim();
-  if (CONTROL.test(text)) return { error: "badChars" };
+  if (HIDDEN.test(text)) return { error: "badChars" };
   if (text.length > SETTINGS_LIMITS[field]) return { error: "tooLong" };
   if (!text) return { unset: true };
   if (field === "timezone" && !isTimezone(text)) return { error: "badTimezone" };
@@ -166,7 +178,7 @@ function parseList(field: (typeof LIST_FIELDS)[number], v: unknown): Parsed<stri
   for (const raw of v) {
     if (typeof raw !== "string") return { error: "badInput" };
     const entry = raw.trim();
-    if (CONTROL.test(entry)) return { error: "badChars" };
+    if (HIDDEN.test(entry)) return { error: "badChars" };
     if (entry.length > SETTINGS_LIMITS.listEntry) return { error: "tooLong" };
     if (!entry || seen.has(entry.toLowerCase())) continue;
     if (field === "userEmails" && !EMAIL.test(entry)) return { error: "badEmail" };
@@ -188,7 +200,7 @@ function parseSource(v: unknown): Parsed<string | false> {
   if (v === false) return { value: false };
   if (typeof v !== "string") return { error: "badInput" };
   const hint = v.trim();
-  if (CONTROL.test(hint)) return { error: "badChars" };
+  if (HIDDEN.test(hint)) return { error: "badChars" };
   if (hint.length > SETTINGS_LIMITS.sourceHint) return { error: "tooLong" };
   if (!hint) return { unset: true };
   return { value: OFF_WORD.test(hint) ? false : hint };
@@ -302,9 +314,16 @@ export function readConfigFile(file = configPath()): ConfigFile {
 /** The one backup kept beside the config: the content before the last save that changed something. */
 export const backupPath = (file: string) => `${file}.bak`;
 
-/** Write a whole file so a reader never sees half of it: a temp file in the same folder, then a rename. */
+/** The name of the temp file a write goes through: hidden, beside the file, ignored by git and blocked by the guard. */
+export const tempName = (base: string) => `.${base}.${process.pid}.${Date.now().toString(36)}.tmp`;
+
+/**
+ * Write a whole file so a reader never sees half of it: a temp file in the same folder (a rename
+ * is atomic only within one folder's file system), then a rename. The temp file is removed when
+ * anything fails.
+ */
 function writeAtomic(file: string, text: string, mode: number) {
-  const tmp = path.join(path.dirname(file), `${path.basename(file)}.${process.pid}.${Date.now().toString(36)}.tmp`);
+  const tmp = path.join(path.dirname(file), tempName(path.basename(file)));
   try {
     const fd = fs.openSync(tmp, "wx", mode);
     try {
@@ -320,7 +339,7 @@ function writeAtomic(file: string, text: string, mode: number) {
   }
 }
 
-export type SettingsSaveError = "badFile" | "writeFailed";
+export type SettingsSaveError = "badFile" | "readOnly" | "writeFailed";
 export type SettingsSaveResult = { ok: true; changed: boolean } | { ok: false; error: SettingsSaveError };
 
 /**
@@ -328,7 +347,10 @@ export type SettingsSaveResult = { ok: true; changed: boolean } | { ok: false; e
  * object is refused and left alone; a missing one is created. When something changes: the previous
  * content goes to cockpit.config.json.bak (one backup, replaced each time), the new content is
  * written atomically as 2-space JSON with a trailing newline, and this process reads it again
- * (other processes notice the new modification time, lib/config.ts).
+ * (other processes notice the new modification time, lib/config.ts). A file its owner made
+ * read-only is not replaced. When the config is a link, the file it points to is replaced through
+ * a hidden temp file beside it, and the backup stays beside the link, in the cockpit's folder:
+ * nothing but the config itself is ever written into the folder the link points to.
  */
 export function saveSettings(patch: SettingsPatch, file = configPath()): SettingsSaveResult {
   const before = readConfigFile(file);
@@ -340,8 +362,10 @@ export function saveSettings(patch: SettingsPatch, file = configPath()): Setting
     const target = before.state === "ok" ? fs.realpathSync(file) : file;
     // New files are the user's alone: the config holds their name, addresses and folder names.
     const mode = before.state === "ok" ? fs.statSync(target).mode & 0o777 : 0o600;
+    // A rename would replace a read-only file all the same: the owner's write bit is the user's "hands off".
+    if (!(mode & 0o200)) return { ok: false, error: "readOnly" };
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    if (before.state === "ok") writeAtomic(backupPath(target), before.text, mode);
+    if (before.state === "ok") writeAtomic(backupPath(file), before.text, mode);
     writeAtomic(target, JSON.stringify(next, null, 2) + "\n", mode);
   } catch {
     return { ok: false, error: "writeFailed" };
@@ -351,7 +375,7 @@ export function saveSettings(patch: SettingsPatch, file = configPath()): Setting
   return { ok: true, changed: true };
 }
 
-const text = (v: unknown) => (typeof v === "string" && !CONTROL.test(v.trim()) ? v.trim() : "");
+const text = (v: unknown) => (typeof v === "string" && !HIDDEN.test(v.trim()) ? v.trim() : "");
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : []);
 const flag = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
 /** null is "off"; a usable time is kept; anything else (absent, misspelled) is what the app falls back to. */

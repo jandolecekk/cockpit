@@ -3,6 +3,7 @@ node_modules/
 data/
 cockpit.config.json
 cockpit.config.json.*
+.cockpit.config.json.*
 next-env.d.ts
 *.tsbuildinfo
 .DS_Store
