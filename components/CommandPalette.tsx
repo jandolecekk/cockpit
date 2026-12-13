@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { CheckSquare, CornerDownLeft, FolderKanban, Hash, History, Keyboard, Plus, Search, Sunset, User } from "lucide-react";
+import { CheckSquare, CornerDownLeft, FolderKanban, Hash, History, Keyboard, Plus, Search, Settings, Sunset, User } from "lucide-react";
 import { quickAdd, search } from "@/app/actions";
 import type { SearchHit } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
@@ -95,8 +95,9 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
     const needle = q.trim().toLowerCase();
     const closeDay: Item = { kind: "go", label: t("closeDay"), href: "/close" };
     const shortcuts: Item = { kind: "go", label: t("kbTitle") };
-    if (!needle) list.unshift(closeDay, shortcuts);
-    else for (const cmd of [closeDay, shortcuts]) if (cmd.label.toLowerCase().includes(needle)) list.push(cmd);
+    const settings: Item = { kind: "go", label: t("settings"), href: "/settings" };
+    if (!needle) list.unshift(closeDay, shortcuts, settings);
+    else for (const cmd of [closeDay, shortcuts, settings]) if (cmd.label.toLowerCase().includes(needle)) list.push(cmd);
     // Enter opens the best match; creating is the fallback (or Cmd/Ctrl+Enter).
     if (q.trim().length >= 2) list.push({ kind: "create", label: q.trim() });
     return list;
@@ -198,7 +199,9 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                       active ? "bg-accent-fill text-accent-ink" : "text-ink",
                     )}
                   >
-                    {item.href ? (
+                    {item.href === "/settings" ? (
+                      <Settings className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
+                    ) : item.href ? (
                       <Sunset className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
                     ) : (
                       <Keyboard className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />

@@ -108,7 +108,7 @@ test("a database backup is blocked even as a binary file with no text lines", ()
 });
 
 test("config, private notes, logs and database files are blocked wherever they are", () => {
-  for (const f of ["cockpit.config.json", "CLAUDE.local.md", "private/notes.md", "logs/sync_1.log", "tmp/copy.sqlite", "x/cockpit.db-wal"]) {
+  for (const f of ["cockpit.config.json", "cockpit.config.json.bak", "x/.cockpit.config.json.123.abc.tmp", "CLAUDE.local.md", "private/notes.md", "logs/sync_1.log", "tmp/copy.sqlite", "x/cockpit.db-wal"]) {
     assertBlocked(checkDiff(added(f, "hello")), /private file/, f);
   }
 });

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import "./globals.css";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
@@ -73,8 +74,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   labels={{ "/projects": t("projects"), "/people": t("people"), "/graph": t("graph"), "/timeline": t("timeline") }}
                 />
                 {children}
-                {/* Phones and tablets have no sidebar: the version sits at the foot of the page. */}
-                <Version {...version} className="mt-12 text-center lg:hidden" />
+                {/* Phones and tablets have no sidebar: Settings and the version sit at the foot of the page. */}
+                <div className="mt-12 flex flex-col items-center gap-2 lg:hidden">
+                  <Link href="/settings" className="text-[13px] leading-5 text-ink-3 underline-offset-2 hover:text-ink hover:underline">
+                    {t("settings")}
+                  </Link>
+                  <Version {...version} className="text-center" />
+                </div>
               </div>
             </main>
           </div>

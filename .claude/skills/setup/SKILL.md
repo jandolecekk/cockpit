@@ -125,5 +125,5 @@ Rules:
 
 End with a short summary:
 - what is installed (config, projects found, sources and the tool behind each, MCP, hook, app, notifications, guard, morning sync) and what was skipped,
-- where things are: the app at http://localhost:3333, data in `<repo>/data/` (private, git-ignored), settings in `<repo>/cockpit.config.json`,
+- where things are: the app at http://localhost:3333, data in `<repo>/data/` (private, git-ignored), settings on the app's **Settings** page (it writes `<repo>/cockpit.config.json`, which can also be edited by hand),
 - three things to try: open the app and triage **New from Claude**; in any Claude Code session ask "what's on today?"; run `npm run doctor` if something looks off.

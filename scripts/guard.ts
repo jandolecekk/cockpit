@@ -8,7 +8,7 @@
 //   - e-mail addresses other than noreply and example addresses;
 //   - secrets (API keys, tokens, private keys).
 // It also blocks files that hold the user's own data, whatever their content: anything under data/,
-// private/ or logs/, database files (*.db, *.sqlite), cockpit.config.json and CLAUDE.local.md.
+// private/ or logs/, database files (*.db, *.sqlite), cockpit.config.json (and its .bak) and CLAUDE.local.md.
 // It also requires a noreply author and committer e-mail (e.g. <id>+<user>@users.noreply.github.com).
 // `history` checks commits that never passed the hooks (merges made on github.com, other clones):
 // noreply e-mails and no private files. CI runs it on every pull request and push to main.
@@ -244,7 +244,7 @@ function checkText(text: string, where: string, out: Finding[]) {
 }
 
 /** Files with the user's own data: the database and its backups, config, private notes, logs. */
-const PRIVATE_FILE = /(^|\/)(data|private|logs)\/|\.(db|sqlite3?)(-wal|-shm|-journal)?$|(^|\/)(cockpit\.config\.json|CLAUDE\.local\.md)$/i;
+const PRIVATE_FILE = /(^|\/)(data|private|logs)\/|\.(db|sqlite3?)(-wal|-shm|-journal)?$|(^|\/)(\.?cockpit\.config\.json(\.[\w.-]+)?|CLAUDE\.local\.md)$/i;
 
 function checkPath(file: string, where: string, out: Finding[]) {
   checkText(file, `${where} (file name)`, out);
