@@ -6,7 +6,7 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 ## Unreleased
 
 **New**
-- Weekly review: "Old and undated" lists open tasks that have had no due date for more than a week, oldest first under their project. Plan each one for today, tomorrow or by Friday, or drop it (it is kept as dropped, with a note); "Drop all older than 30 days" asks first and says how many. Today shows one quiet line linking there once five or more such tasks have piled up.
+- Weekly review: "Old and undated" lists open tasks with no due date that nobody touched for more than a week, longest untouched first under their project. Plan each one for today, tomorrow or by Friday, or drop it (it is kept as dropped, with a note); "Drop all older than 30 days" asks first and says how many. Every drop can be undone right after. Today shows one quiet line linking there once five or more such tasks have piled up.
 
 ## 0.4.0 — 2026-12-13
 
