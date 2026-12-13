@@ -84,3 +84,14 @@ test("the column was added exactly once", () => {
   const cols = (new DatabaseSync(dbFile).prepare("PRAGMA table_info(projects)").all() as { name: string }[]).map((x) => x.name);
   assert.equal(cols.filter((x) => x === "color").length, 1);
 });
+
+test("the first open also adds the former names column, empty, and a rename fills it", () => {
+  assert.equal(db.getProject("never")!.former_names, null);
+  db.updateProject("never", { name: "Seldom touched" });
+  assert.deepEqual(db.formerProjectNames(db.getProject("never")!), ["Never touched"]);
+  reopen(); // a second open changes nothing
+  assert.deepEqual(db.formerProjectNames(db.getProject("never")!), ["Never touched"]);
+  // A name that only repeats the slug is not kept: the slug is blocked anyway.
+  db.updateProject("busy", { name: "Busier" });
+  assert.deepEqual(db.formerProjectNames(db.getProject("busy")!), []);
+});
