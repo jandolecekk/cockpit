@@ -1,6 +1,6 @@
 {
   "name": "cockpit",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "A local work manager that Claude fills with your context every morning and that Claude can control over MCP.",
   "license": "MIT",
   "repository": {
