@@ -413,7 +413,7 @@ tool(
 tool(
   "search_context",
   {
-    description: "Search the timeline (all words must match title, body or people). Use for 'what did I promise X', 'why did we decide Y'.",
+    description: "Search the timeline, newest first (all words must match title, body or people; diacritics and case are ignored, a word also matches as a prefix). Use for 'what did I promise X', 'why did we decide Y'.",
     inputSchema: {
       q: z.string().optional(),
       project: z.string().optional(),

@@ -3,6 +3,13 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**Improved**
+- Search is full-text. It ignores diacritics and case ("schuzka" finds "Schůzka", and the other way round), matches words as you type them ("sch" is enough), and stays fast as the timeline grows. Every word you type must match, in any order. This covers the command palette (`⌘K`), the Timeline search and Claude's `search_context`. Note the one difference from before: a word is matched from its beginning, no longer from its middle.
+- The command palette also searches project summaries and "where I left off", and lists up to five matching timeline items, each with the line of text around the match; choosing one opens the Timeline on that search. The best match comes first, with a match in the title above one in the text.
+- The index is built on the first start after the update, nothing to do. `npm run doctor` checks it and tells you how to rebuild it if it ever falls out of step.
+
 ## 0.5.1 — 2026-12-13
 
 **Improved**

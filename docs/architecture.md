@@ -49,6 +49,19 @@ Every record carries `source_ref` (session id, meeting id, message link). No sou
 
 **Meeting prep** (`lib/meeting-prep.ts`) is computed on read, with no model call and no table of its own: an event's attendees are matched to person entities (name, alias, e-mail), then come the latest context items tagged with them and the open tasks that involve them. It depends on `/sync` storing attendees on events and tagging meeting items with the people present.
 
+## Search
+
+Search is full-text (SQLite FTS5) and lives in one module, `lib/search.ts`; nothing else names an FTS table.
+
+- **What is indexed.** Tasks (title, notes, waiting on), context items (title, body, people), people and topics (name, aliases) and projects (name, slug, summary, left off, next step). Tokenizer `unicode61 remove_diacritics 2`: case and diacritics are folded, so "schuzka" finds "Schůzka".
+- **Tables.** `tasks_fts`, `context_fts` and `entities_fts` are external-content tables (`content='…'`, `content_rowid='id'`): the index holds no second copy of the text. `projects_fts` keeps its own copy and finds its project by slug, because `projects` has no integer key and SQLite may renumber such a table's rowids when a backup is restored. Three triggers per table (`…_ai`, `…_ad`, `…_au`) keep the index in step in the same transaction as the write, whichever process writes.
+- **First open after an upgrade.** `ensureSearchIndex` (called from `getDb`) creates whatever is missing and indexes the existing rows in one `BEGIN IMMEDIATE` transaction: an interrupted build is rolled back whole and the next open starts again; of several processes opening at once, the others wait and find it done. An index whose triggers were missing is always rebuilt. With everything in place the check is one read of `sqlite_master`.
+- **Queries.** User text never reaches the FTS query language: `parseQuery` turns every word into a quoted prefix term (`"word"*`), so operators (`AND`, `NEAR`, `*`, `:`, `-`, parentheses) are plain text. All words must match. A word without a letter or digit (an emoji, punctuation) is matched with `LIKE`.
+- **Ranking.** The command palette (`searchAll`) ranks by `bm25` with the title or name weighted above the rest, the more recent row first on a tie; titles that start with the query lead, then projects, people, topics, tasks (open ones only, as before) and up to five timeline items with a plain-text `snippet()` of the body. The Timeline and the MCP tool `search_context` (`listContext`) only filter with the index: the condition is `context_items.id IN (SELECT rowid FROM context_fts WHERE context_fts MATCH ?)` on the base table, so the newest-first order, the cursor and any other condition on `context_items` are untouched.
+- **Without FTS5.** Node's own SQLite includes FTS5 (22.18 and later; `test/search.test.ts` fails where it does not). A Node linked to a system SQLite may lack it: this is detected at open (`pragma_module_list`), search then uses the earlier `LIKE` matching, and triggers left by another build are removed so writes keep working; the index is rebuilt when FTS5 is back. `COCKPIT_NO_FTS=1` forces this path.
+- **Checking.** `npm run doctor` compares row counts per index and, only when one is out of step, names `node --no-warnings scripts/search-index.ts --rebuild`, which rewrites the index from the tables and nothing else.
+- **Postgres.** FTS5 is the one SQLite-specific part of the schema, which is why it is isolated. The equivalent is a generated `tsvector` column per table (weights A for the title, B for the rest, through `unaccent`) with a GIN index, `to_tsquery` with `:*` prefix terms, `ts_rank_cd` and `ts_headline`; only `lib/search.ts` would change.
+
 ## MCP tools
 
 `get_today` · `list_tasks` · `create_task` · `update_task` · `get_task` · `get_task_history` · `list_projects` · `get_project` · `upsert_project` · `push_context` · `tag_context` · `list_entities` · `get_entity` · `upsert_entity` · `merge_entities` · `search_context` · `set_events` · `get_meeting_prep` · `write_brief` · `get_last_sync` · `record_sync`
@@ -94,7 +107,7 @@ How Claude should use them lives in the server, not only in the skills, so every
 ## Later (not in the POC)
 
 - Supabase instead of SQLite → shareable with colleagues (everyone their own data, same app).
-- Search over sessions (SQLite FTS5).
+- Search over session transcripts (the index covers what `/sync` stored, not the raw sessions).
 
 ## Watch out
 
