@@ -154,7 +154,8 @@ function EditForm({
 
         <fieldset>
           <legend className={label}>{t("projColor")}</legend>
-          <div className="flex flex-wrap gap-2 pointer-coarse:gap-1.5">
+          {/* One row of ten; two rows of five where the sheet is narrow. */}
+          <div className="grid w-fit grid-cols-5 gap-2 pointer-coarse:gap-1.5 sm:grid-cols-10">
             {SWATCHES.map((c) => (
               <label key={c} title={t(COLOR_LABEL[c])} className="relative grid size-7 cursor-pointer place-items-center pointer-coarse:size-10">
                 <input
@@ -193,6 +194,7 @@ function EditForm({
                   value={s}
                   checked={status === s}
                   onChange={() => setStatus(s)}
+                  aria-label={t(PROJECT_STATUS_LABEL[s])}
                   className="peer absolute inset-0 cursor-pointer appearance-none rounded-[5px]"
                 />
                 <span className="pointer-events-none flex h-6 items-center justify-center rounded-[5px] px-2 text-[12px] font-medium whitespace-nowrap text-ink-2 transition-colors peer-checked:bg-segment peer-checked:text-ink peer-checked:shadow-btn pointer-coarse:h-9">
