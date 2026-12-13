@@ -1,17 +1,22 @@
 import { activityByDay } from "@/lib/activity";
 import { localDate } from "@/lib/config";
-import { addDays, mondayOf } from "@/lib/dates";
+import { addDays, mondayOf, trimLeadingWeeks } from "@/lib/dates";
 import { t } from "@/lib/i18n";
 import { Card } from "./ui";
 import { Heatmap } from "./Heatmap";
 
 const WEEKS = 26;
+const MIN_WEEKS = 8;
 
-/** Contribution heatmap of the last 26 weeks (context items + completed tasks), overall or for one project. */
+/**
+ * Contribution heatmap (context items + completed tasks), overall or for one project: up to 26 weeks,
+ * starting at the first week with data so a fresh install is not mostly empty squares (at least 8 weeks).
+ */
 export function ActivityCard({ project, className }: { project?: string; className?: string }) {
   const today = localDate();
   const from = addDays(mondayOf(today), -(WEEKS - 1) * 7);
-  const days = activityByDay({ from, to: today, project });
+  const days = trimLeadingWeeks(activityByDay({ from, to: today, project }), (d) => d.context + d.done > 0, MIN_WEEKS);
+  const span = t("lastNWeeks").replace("{n}", String(Math.ceil(days.length / 7)));
   const context = days.reduce((s, d) => s + d.context, 0);
   const done = days.reduce((s, d) => s + d.done, 0);
   const active = days.filter((d) => d.context + d.done > 0).length;
@@ -22,7 +27,7 @@ export function ActivityCard({ project, className }: { project?: string; classNa
   ];
 
   return (
-    <Card title={t("activity")} action={<span className="text-[12px] text-ink-3">{t("lastWeeks")}</span>} className={className}>
+    <Card title={t("activity")} action={<span className="text-[12px] text-ink-3">{span}</span>} className={className}>
       {/* Stats as a quiet row of label / value pairs above the map. */}
       <dl className="flex flex-wrap gap-x-5 gap-y-1 pb-3 text-[13px] leading-[18px]">
         {stats.map((s) => (
@@ -36,7 +41,7 @@ export function ActivityCard({ project, className }: { project?: string; classNa
         days={days}
         hrefBase="/review?w="
         hash={project ? `#p-${project}` : ""}
-        label={`${t("activity")}, ${t("lastWeeks").toLowerCase()}. ${t("heatHint")}`}
+        label={`${t("activity")}, ${span.toLowerCase()}. ${t("heatHint")}`}
       />
       <p className="pt-2 text-[12px] leading-4 text-ink-3">{t("heatHint")}</p>
     </Card>

@@ -53,3 +53,15 @@ export function missedWorkdays(lastSync: string, today: string): number {
   }
   return n;
 }
+
+/**
+ * Drop whole leading weeks before the first day with data, keeping at least `minWeeks` columns.
+ * `days` is contiguous and starts on a Monday (see the heatmap); the result does too.
+ */
+export function trimLeadingWeeks<T>(days: T[], hasData: (d: T) => boolean, minWeeks = 8): T[] {
+  const weeks = Math.ceil(days.length / 7);
+  const first = days.findIndex(hasData);
+  const firstWeek = first === -1 ? weeks : Math.floor(first / 7);
+  const drop = Math.max(0, Math.min(firstWeek, weeks - minWeeks));
+  return days.slice(drop * 7);
+}
