@@ -4,12 +4,12 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Hourglass, StickyNote } from "lucide-react";
 import { moveTask } from "@/app/actions";
-import type { Task, TaskStatus } from "@/lib/db";
+import type { TaskStatus } from "@/lib/db";
 import { dueInfo, projectColor } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import { useOpenTask } from "./TaskOpen";
 import { useTaskFilter } from "./TaskFilter";
-import { taskFilterText, taskMatches } from "@/lib/task-filter";
+import { taskMatches, type BoardTask } from "@/lib/task-filter";
 import { NewDot, PriorityFlag } from "./ui";
 import type { Key } from "@/lib/i18n";
 
@@ -26,7 +26,7 @@ function Card({
   dragging,
   onDrag,
 }: {
-  task: Task;
+  task: BoardTask;
   projectName: string | null;
   dragging: boolean;
   onDrag: (id: number) => void;
@@ -76,7 +76,7 @@ function Card({
             </span>
           )
         )}
-        {task.notes && <StickyNote className="size-3 shrink-0" aria-label={t("notes")} />}
+        {task.has_notes && <StickyNote className="size-3 shrink-0" aria-label={t("notes")} />}
         {due && !done && (
           <span
             title={due.title}
@@ -94,7 +94,11 @@ function Card({
   );
 }
 
-export function Board({ tasks: initial, projectNames }: { tasks: Task[]; projectNames: Record<string, string> }) {
+/**
+ * `index` is the page's filter index (id → searched text, lib/task-filter.ts), the same one the
+ * filter field counts with, so the cards carry no second copy of the notes.
+ */
+export function Board({ tasks: initial, projectNames, index }: { tasks: BoardTask[]; projectNames: Record<string, string>; index: Record<number, string> }) {
   const { t } = useI18n();
   const [tasks, setTasks] = useState(initial);
   const [over, setOver] = useState<TaskStatus | null>(null);
@@ -131,7 +135,8 @@ export function Board({ tasks: initial, projectNames }: { tasks: Task[]; project
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
       {COLUMNS.map(({ status, label }) => {
-        const col = tasks.filter((x) => x.status === status && taskMatches(filter, taskFilterText(x)));
+        // A card the index does not know (it arrived this instant) stays visible, as a list row does.
+        const col = tasks.filter((x) => x.status === status && (index[x.id] === undefined || taskMatches(filter, index[x.id])));
         return (
           <section
             key={status}

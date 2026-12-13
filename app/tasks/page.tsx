@@ -15,7 +15,7 @@ import { localDate } from "@/lib/config";
 import { followUpDue } from "@/lib/waiting";
 import { DroppedTasks } from "@/components/DroppedTasks";
 import { TaskFilter, TaskFilterEmpty } from "@/components/TaskFilter";
-import { taskFilterIndex } from "@/lib/task-filter";
+import { boardTasks, taskFilterIndex } from "@/lib/task-filter";
 import { countDropped, listDropped } from "@/lib/dropped";
 
 type Params = { project?: string; view?: string; group?: string; done?: string; dropped?: string };
@@ -165,7 +165,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
       <TaskFilterEmpty index={filterIndex} />
       {view === "board" ? (
-        <Board tasks={tasks} projectNames={names} />
+        <Board tasks={boardTasks(tasks)} projectNames={names} index={filterIndex} />
       ) : (
         <div className="flex flex-col gap-8">
           {groups.filter((g) => g.tasks.length || groups.every((x) => !x.tasks.length)).map((g) => (
