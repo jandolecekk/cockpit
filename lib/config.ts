@@ -16,6 +16,8 @@ export type CockpitConfig = {
   guard?: { block?: string[]; allow?: string[] };
   /** macOS notifications (scripts/notify.ts, run by a launchd agent). Off unless enabled. */
   notifications?: Partial<NotifyConfig>;
+  /** Host names the app answers besides localhost, 127.0.0.1 and [::1] (proxy.ts, lib/host-check.ts). */
+  allowedHosts?: string[];
 };
 
 /** Times are HH:MM in the configured timezone; null turns that notification off. */

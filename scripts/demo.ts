@@ -150,7 +150,7 @@ const tasks: T[] = [
   { title: "Create Stripe prices for the new tiers", project: "pricing-calc", status: "doing", priority: 1, source: "session pricing-calc", reviewed: true, createdDaysAgo: 4 },
   { title: "Ship the pricing page to staging", project: "website", priority: 1, due: 1, source: "session website", reviewed: true, createdDaysAgo: 6 },
   { title: "Review of the allowlist fix", project: "data-pipeline", status: "waiting", waiting_on: "Ben Carter", source: "commit pipeline: column allowlist", reviewed: true, createdDaysAgo: 3 },
-  { title: "Final hero copy", project: "website", status: "waiting", waiting_on: "Chloe Martin", source: "slack #website", reviewed: true, createdDaysAgo: 8 },
+  { title: "Final hero copy", project: "website", status: "waiting", waiting_on: "Chloe Martin", due: -2, source: "slack #website", reviewed: true, createdDaysAgo: 8 },
   { title: "Write email 4 (case study)", project: "onboarding", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 12 },
   { title: "Add the pipeline runbook to the wiki", project: "data-pipeline", priority: 3, source: "session data-pipeline", reviewed: true, createdDaysAgo: 15 },
   { title: "Accessibility pass on the nav", project: "website", source: "session website", reviewed: true, createdDaysAgo: 9 },
@@ -230,6 +230,8 @@ const inSync = new Date(now - 2 * 3600e3 + 3 * 60e3).toISOString();
 raw.prepare("UPDATE context_items SET created_at = ts").run();
 raw.prepare("UPDATE context_items SET created_at = ? WHERE id IN (SELECT id FROM context_items ORDER BY ts DESC LIMIT 17)").run(inSync);
 raw.prepare("UPDATE tasks SET created_at = ?, updated_at = ? WHERE reviewed = 0").run(inSync, inSync);
+// The sync wrote the brief too, so its time agrees with "Synced 2 hours ago".
+raw.prepare("UPDATE briefs SET created_at = ?").run(inSync);
 db.recordSync({ window_start: at(1, 7), window_end: syncEnd, summary: "17 context items, 3 new tasks, brief written" });
 
 console.log(`demo data written to ${path.relative(process.cwd(), file) || file}`);

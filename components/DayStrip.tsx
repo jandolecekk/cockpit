@@ -12,6 +12,9 @@ const toMin = (hhmm: string | null) => {
 };
 const fmt = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 
+/** Width a meeting's block needs for its label: padding and gap (28px), the start time (32px) and the title at 12px medium (up to 7px a character). */
+const labelWidth = (title: string) => 28 + 32 + Math.ceil(title.length * 7);
+
 function nowMinutes(timezone: string) {
   const s = new Date().toLocaleTimeString("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false });
   return toMin(s)!;
@@ -26,6 +29,8 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
   const [now, setNow] = useState(serverNow);
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);
+  // The meeting whose details show under the strip (click, tap or Enter): a cut title can be read in full.
+  const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -53,23 +58,27 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
   const span = to - from;
   const pct = (m: number) => `${((Math.min(Math.max(m, from), to) - from) / span) * 100}%`;
 
-  // Each meeting reserves ~150px for its label, so short meetings stay readable on any width.
+  // Each meeting reserves the room its own label needs (time + title, 90–240px, at most 60% of the
+  // strip), so a short meeting stays readable and a short title does not push others to a new lane.
   // Greedy lanes keep overlapping labels apart.
-  const labelSpan = span * Math.min(0.6, 150 / Math.max(width, 1));
+  const pxPerMin = Math.max(width, 1) / span;
   const lanes: number[] = [];
   const placed = timed.map((x) => {
-    const reserve = Math.max(x.end, x.s + labelSpan);
+    const labelPx = Math.min(Math.max(labelWidth(x.e.title), 90), 240, width * 0.6);
+    const reserve = Math.max(x.end, x.s + labelPx / pxPerMin);
     let lane = lanes.findIndex((endOfLane) => endOfLane <= x.s);
     if (lane === -1) lane = lanes.push(0) - 1;
     lanes[lane] = reserve;
-    return { ...x, lane, reserve };
+    // A block cut short by the end of the day drops its time (the ruler shows it) to keep the title.
+    const roomPx = (Math.min(reserve, to) - x.s) * pxPerMin;
+    return { ...x, lane, reserve, showTime: roomPx + 0.5 >= Math.min(labelWidth(x.e.title), 200) };
   });
   const laneCount = Math.max(lanes.length, 1);
   const hours = Array.from({ length: span / 60 + 1 }, (_, i) => from + i * 60);
   const nowIn = now >= from && now <= to;
   // The now badge (~40px wide, centred on the needle) hides an hour label it would cover.
-  const pxPerMin = Math.max(width, 1) / span;
   const underBadge = (h: number) => nowIn && Math.abs(h - now) < 36 / pxPerMin;
+  const picked = placed.find((x) => x.e.id === open);
 
   return (
     <section aria-label={t("dayPlan")} className="relative overflow-hidden rounded-panel bg-panel-2">
@@ -95,30 +104,43 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
 
         {/* meetings: a tinted block with a bar on the leading edge, as in Calendar */}
         <ol>
-          {placed.map(({ e, s, end, lane, reserve }) => {
+          {placed.map(({ e, s, end, lane, reserve, showTime }) => {
             const past = end <= now;
             const live = s <= now && now < end;
+            const shown = open === e.id;
             return (
               <li
                 key={e.id}
-                title={`${fmt(s)}–${fmt(end)} ${e.title}${e.attendees ? `\n${e.attendees}` : ""}`}
-                className={clsx(
-                  "absolute flex items-center overflow-hidden rounded-md",
-                  live ? "bg-accent-fill text-accent-ink" : past ? "bg-panel-3/70 text-ink-3" : "bg-accent-soft text-ink",
-                )}
+                className="absolute"
                 style={{ left: pct(s), width: `calc(${pct(Math.min(reserve, to))} - ${pct(s)} - 4px)`, top: 26 + lane * 32, height: 28 }}
               >
-                {/* the true duration, under the label */}
-                <span
-                  aria-hidden
-                  className={clsx("absolute inset-y-0 left-0", live ? "bg-white/15" : past ? "bg-ink-3/10" : "bg-accent/12")}
-                  style={{ width: `max(4px, ${((end - s) / (Math.min(reserve, to) - s)) * 100}%)` }}
-                />
-                <span aria-hidden className={clsx("absolute inset-y-0 left-0 w-[3px]", live ? "bg-white/70" : past ? "bg-ink-3/50" : "bg-accent")} />
-                <span className="relative flex min-w-0 items-baseline gap-1.5 pr-2 pl-2.5 text-[12px] leading-4">
-                  <span className={clsx("clock shrink-0 text-[11px]", live ? "text-accent-ink/85" : "text-ink-3")}>{fmt(s)}</span>
-                  <span className="truncate font-medium">{e.title}</span>
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpen(shown ? null : e.id)}
+                  onKeyDown={(ev) => ev.key === "Escape" && setOpen(null)}
+                  aria-expanded={shown}
+                  aria-controls="day-strip-detail"
+                  title={`${fmt(s)}–${fmt(end)} ${e.title}${e.attendees ? `\n${e.attendees}` : ""}`}
+                  className={clsx(
+                    "relative flex size-full cursor-pointer items-center overflow-hidden rounded-md text-left",
+                    live ? "bg-accent-fill text-accent-ink" : past ? "bg-panel-3/50 text-ink-3" : "bg-accent-soft text-ink",
+                    shown && "ring-2 ring-accent/70",
+                  )}
+                >
+                  {/* the true duration, under the label */}
+                  <span
+                    aria-hidden
+                    className={clsx("absolute inset-y-0 left-0", live ? "bg-white/15" : past ? "bg-ink-3/10" : "bg-accent/12")}
+                    style={{ width: `max(4px, ${((end - s) / (Math.min(reserve, to) - s)) * 100}%)` }}
+                  />
+                  <span aria-hidden className={clsx("absolute inset-y-0 left-0 w-[3px]", live ? "bg-white/70" : past ? "bg-ink-3/50" : "bg-accent")} />
+                  <span className="relative flex min-w-0 items-baseline gap-1.5 pr-2 pl-2.5 text-[12px] leading-4">
+                    <span className={clsx("clock shrink-0 text-[11px]", live ? "text-accent-ink/85" : "text-ink-3", !showTime && "sr-only")}>
+                      {fmt(s)}
+                    </span>
+                    <span className="truncate font-medium">{e.title}</span>
+                  </span>
+                </button>
               </li>
             );
           })}
@@ -135,6 +157,17 @@ export function DayStrip({ events, now: serverNow, timezone }: { events: CalEven
         )}
       </div>
       {!timed.length && <p className="absolute right-4 bottom-2.5 text-[12px] text-ink-3">{t("noEvents")}</p>}
+      <p id="day-strip-detail" aria-live="polite" className={clsx("border-t border-line px-3 py-2 text-[13px] leading-[18px] text-ink sm:px-4", !picked && "hidden")}>
+        {picked && (
+          <>
+            <span className="clock mr-2 text-[12px] text-ink-3">
+              {fmt(picked.s)}–{fmt(picked.end)}
+            </span>
+            <span className="font-medium">{picked.e.title}</span>
+            {picked.e.attendees && <span className="text-ink-3"> · {picked.e.attendees}</span>}
+          </>
+        )}
+      </p>
     </section>
   );
 }

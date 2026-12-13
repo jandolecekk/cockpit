@@ -8,6 +8,7 @@ import type { Task, TaskStatus } from "@/lib/db";
 import { dueInfo, projectColor } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import { useOpenTask } from "./TaskOpen";
+import { NewDot, PriorityFlag } from "./ui";
 import type { Key } from "@/lib/i18n";
 
 const COLUMNS: { status: TaskStatus; label: Key }[] = [
@@ -54,14 +55,10 @@ function Card({
           title={task.title}
           className={clsx("line-clamp-2 min-w-0 flex-1 text-[14px] leading-5", done ? "text-ink-3 line-through" : "text-ink")}
         >
-          {task.priority === 1 && !done && (
-            <span className="mr-1.5 font-semibold text-danger" aria-label={t("priorityHigh")}>
-              !!!
-            </span>
-          )}
+          {task.priority === 1 && !done && <PriorityFlag label={t("priorityHighLabel")} />}
           {task.title}
         </p>
-        {task.reviewed === 0 && <span title={t("newBadge")} className="mt-1.5 size-2 shrink-0 rounded-full bg-accent" />}
+        {task.reviewed === 0 && <NewDot label={t("newHint")} className="mt-1.5" />}
       </div>
       <div className="mt-1 flex items-center gap-2 text-[12px] text-ink-3">
         {task.status === "waiting" && task.waiting_on ? (
@@ -80,6 +77,7 @@ function Card({
         {task.notes && <StickyNote className="size-3 shrink-0" aria-label={t("notes")} />}
         {due && !done && (
           <span
+            title={due.title}
             className={clsx(
               "ml-auto shrink-0 tabular-nums",
               due.tone === "danger" && "font-medium text-danger",

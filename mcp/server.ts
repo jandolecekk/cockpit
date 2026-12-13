@@ -236,6 +236,8 @@ tool(
   },
 );
 
+const { PROJECT_COLORS } = await import("../lib/ui-format.ts");
+
 tool(
   "upsert_project",
   {
@@ -250,6 +252,10 @@ tool(
       next_step: z.string().optional(),
       folder: z.string().optional(),
       last_activity: z.string().optional().describe("ISO timestamp"),
+      color: z
+        .enum(PROJECT_COLORS as [string, ...string[]])
+        .optional()
+        .describe("Only when the user asks for a colour. Omitted: a new project takes the first free colour, an existing one keeps its own."),
     },
   },
   async (a) => ok(db.upsertProject(a)),

@@ -11,6 +11,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { changeStamp, listProjects, listTasks } from "@/lib/db";
 import { getConfig, localDate } from "@/lib/config";
 import { dictionary, lang, locale, t } from "@/lib/i18n";
+import { projectColorCss } from "@/lib/ui-format";
 
 export const metadata: Metadata = { title: "Cockpit", appleWebApp: { capable: true, title: "Cockpit" } };
 export const dynamic = "force-dynamic";
@@ -30,6 +31,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={lang()} data-theme={theme === "system" ? undefined : theme}>
       <body className="min-h-screen font-sans text-[14px]">
+        {/* Each project's stored colour as a CSS variable: projectColor(slug) reads it anywhere, server or client. */}
+        <style dangerouslySetInnerHTML={{ __html: projectColorCss(all) }} />
         <I18nProvider dict={dictionary()} locale={locale()} today={localDate()} timezone={getConfig().timezone}>
           <div className="flex min-h-screen">
             <Nav
