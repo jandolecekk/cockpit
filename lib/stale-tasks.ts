@@ -1,5 +1,6 @@
 // Old and undated tasks in the database: the query behind the weekly review's section and
 // Today's hint, the two drops and their undo. Which tasks count is decided in lib/stale.ts (pure).
+import type { DatabaseSync } from "node:sqlite";
 import { changeTask, getDb, type Task } from "./db.ts";
 import { localDate } from "./config.ts";
 import { addDays } from "./dates.ts";
@@ -12,11 +13,11 @@ export type StaleTask = Task & {
 
 const since = (task: Task) => idleSince(localDate(new Date(task.created_at)), task.updated_at ? localDate(new Date(task.updated_at)) : null);
 
-/** Open tasks without a due date, created and last changed more than `minDays` days ago; longest untouched first. */
-export function staleTasks(today: string = localDate(), minDays: number = STALE_DAYS): StaleTask[] {
+/** Open tasks without a due date, created and last changed more than `minDays` days ago; longest untouched first. `db`: another connection to read (the data audit's). */
+export function staleTasks(today: string = localDate(), minDays: number = STALE_DAYS, db: DatabaseSync = getDb()): StaleTask[] {
   // A UTC bound safely after the last local day that can count; isStale then decides by local date.
   const bound = addDays(today, 2 - minDays) + "T00:00:00.000Z";
-  const rows = getDb()
+  const rows = db
     .prepare(
       `SELECT * FROM tasks WHERE status IN ('todo', 'doing') AND due IS NULL AND reviewed != 0
          AND created_at < ? AND updated_at < ?`,

@@ -15,6 +15,7 @@
   "scripts": {
     "setup": "node --no-warnings scripts/setup.ts",
     "doctor": "node --no-warnings scripts/doctor.ts",
+    "audit:data": "node --no-warnings scripts/audit.ts",
     "backup": "node --no-warnings scripts/backup.ts",
     "export": "node --no-warnings scripts/export.ts",
     "guard": "node --no-warnings scripts/guard.ts scan",

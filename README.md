@@ -42,7 +42,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context. Rename an entry, describe it, turn a person into a topic or merge a duplicate into the right one; the list filters as you type.
 - **Timeline**: every context item with its source: an "Open source" link to the meeting notes, message, pull request or commit when the source tool gives one, and a one-click `claude --resume` command for a session.
 - **Meeting prep**: before a meeting, who it is with, what came out of the last occurrence (what you owe, what they owe, what was done since), what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
-- **MCP server** with 23 tools, so any Claude Code session can use the cockpit.
+- **MCP server** with 24 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
 - **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review and, if you turn it on, an evening nudge to close the day. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
@@ -195,7 +195,11 @@ Once the MCP server is registered for your user, any session can use the cockpit
 
 > "What's on today?" · "Add a task to website: ship the pricing page, due Friday" · "What did we decide about the pricing calculator?" · "What's going on with Anna?" · "Mark the Stripe task done, it shipped in a1b2c3d"
 
-Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `get_triage_feedback`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `begin_sync`, `record_sync`.
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `get_triage_feedback`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `get_audit`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `begin_sync`, `record_sync`.
+
+### Tidy the data: `/audit`
+
+Over months a cockpit collects clutter: the same person under two spellings, topics nobody mentions any more, active projects you stopped working on, tasks that sat undated for months, waiting tasks nobody followed up. `/audit` in Claude Code checks for these, explains what it found grouped by kind and proposes a fix for each: merge two people or topics, pause a project, give a task a date or drop it. It applies a fix only after you say yes to it in the conversation, never in a headless run, and it never deletes anything (a dropped task stays, a merged name stays findable). `npm run audit:data` prints the same report without Claude (`-- --json` for scripts); it opens the database read-only. A merge proposed only because two names are spelled alike needs its own yes. The checks and their thresholds (90 days for people and topics, 30 for projects, 60 for undated tasks, 14 for waiting ones) are in [`lib/audit.ts`](lib/audit.ts).
 
 ### How Claude creates tasks
 
@@ -323,6 +327,7 @@ Environment variables:
 |---|---|
 | `npm run setup` | Guided install, safe to re-run |
 | `npm run doctor` | Checks config, database, backups, MCP, hook, app, notifications and git guard (on, which databases it reads, whether it requires one) |
+| `npm run audit:data` | Read-only data audit: likely duplicate people and topics, quiet projects, old undated and forgotten waiting tasks, broken project links, context without a source (`-- --json` for scripts). `/audit` walks through it with Claude |
 | `npm run backup` | Saves today's database backup now and lists the backups |
 | `npm run export -- --format json\|csv\|md` | Exports your data to standard output or `--out <file>` (see [Export](#export)) |
 | `npm run guard` | Scans every tracked file for names, home paths, e-mails and secrets |
@@ -411,7 +416,7 @@ components/   UI
 lib/          db.ts (schema and data access, shared by the app, the MCP server and the scripts), config, i18n
 mcp/          MCP server (stdio)
 scripts/      setup, doctor, guard, demo, collect (read-only digest), seed, headless runners, hooks/, git-hooks/, app/ (launchd)
-.claude/      /setup, /sync and /backfill skills
+.claude/      /setup, /sync, /backfill and /audit skills
 docs/         architecture, design notes, prior art, screenshots
 ```
 
