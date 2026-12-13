@@ -1,10 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
 import { X } from "lucide-react";
 import { saveSettingsForm, type SaveSettingsResult } from "@/app/settings-actions";
 import type { Key } from "@/lib/i18n";
+import { setLeaveGuard } from "@/lib/leave-guard";
 import type { SettingsField, SettingsValues, SettingsView, SourceValue } from "@/lib/settings";
 import { useI18n } from "./I18n";
 import { quietButton } from "./styles";
@@ -297,15 +299,22 @@ function TimeField({
   );
 }
 
+const primaryButton =
+  "inline-flex h-7 shrink-0 items-center rounded-md bg-accent-fill px-3 text-[13px] font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60 pointer-coarse:h-9 pointer-coarse:px-4";
+
 type SourceMode = "auto" | "named" | "off";
 
 /**
  * Settings, one form: every section of the config a person may change, and one Save. Only the
  * fields that differ from what was loaded are sent, so a save never writes back a value the user
  * did not touch. A refused save keeps everything typed and puts the focus on the field at fault.
+ * With unsaved changes, leaving asks first: the browser's own warning on closing or reloading the
+ * tab, and a question in the save bar when the sidebar, the palette or a "g" key would leave the
+ * page (lib/leave-guard.ts). The browser's Back button is not held.
  */
 export function SettingsForm({ view }: { view: SettingsView }) {
   const { t } = useI18n();
+  const router = useRouter();
   // What the file holds (as of the load or the last save) and what the form holds now.
   const [base, setBase] = useState<SettingsValues>(view.values);
   const [form, setForm] = useState<SettingsValues>(view.values);
@@ -314,6 +323,8 @@ export function SettingsForm({ view }: { view: SettingsView }) {
   const [pending, start] = useTransition();
   // Names about to leave the exclude list, shown for one confirmation before the save goes out.
   const [confirm, setConfirm] = useState<string[] | null>(null);
+  // Where an in-app navigation was going when unsaved changes held it back; asked about in the save bar.
+  const [leaving, setLeaving] = useState<string | null>(null);
   // The browser's own timezone, known only after mounting.
   const [browserZone, setBrowserZone] = useState("");
   useEffect(() => {
@@ -327,10 +338,37 @@ export function SettingsForm({ view }: { view: SettingsView }) {
   const dirty = changed.length > 0;
   const unusable = view.file.state === "bad";
 
+  // Only while something is unsaved: after a save, or with nothing changed, nothing warns.
+  const dropGuard = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!dirty) {
+      setLeaving(null);
+      return;
+    }
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true; // older browsers ask only with this set
+    };
+    window.addEventListener("beforeunload", warn);
+    const off = setLeaveGuard({
+      path: "/settings",
+      ask: (href) => {
+        setConfirm(null);
+        setLeaving(href);
+      },
+    });
+    dropGuard.current = off;
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      off();
+    };
+  }, [dirty]);
+
   const set = <F extends SettingsField>(f: F, value: SettingsValues[F]) => {
     setForm((old) => ({ ...old, [f]: value }));
     setSaved(false);
     setConfirm(null);
+    setLeaving(null);
     if (error?.field === f) setError(null);
   };
   const invalid = (f: SettingsField) => error?.field === f;
@@ -341,6 +379,7 @@ export function SettingsForm({ view }: { view: SettingsView }) {
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!dirty || pending) return;
+    setLeaving(null);
     if (removed.length && !confirm) return setConfirm(removed);
     setConfirm(null);
     const patch = Object.fromEntries(changed.map((f) => [f, form[f]]));
@@ -652,24 +691,43 @@ export function SettingsForm({ view }: { view: SettingsView }) {
           (dirty || saved || error || confirm) && "glass sticky bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+60px)] z-10 rounded-xl px-4 py-2.5 lg:bottom-4",
         )}
       >
-        <p role="alert" className={clsx("min-w-0 flex-1 text-[13px] leading-[18px]", confirm ? "text-ink" : "text-danger")}>
-          {confirm ? t("setExcludeConfirm").replace("{names}", confirm.join(", ")) : error?.text}
+        <p role="alert" className={clsx("min-w-0 flex-1 text-[13px] leading-[18px]", confirm || leaving ? "text-ink" : "text-danger")}>
+          {leaving ? t("setLeaveConfirm") : confirm ? t("setExcludeConfirm").replace("{names}", confirm.join(", ")) : error?.text}
         </p>
         <p role="status" className="shrink-0 text-[13px] leading-[18px] text-ink-3">
-          {!error && !confirm && (dirty ? t("setUnsaved") : saved ? t("setSaved") : "")}
+          {!error && !confirm && !leaving && (dirty ? t("setUnsaved") : saved ? t("setSaved") : "")}
         </p>
-        {confirm && (
-          <button type="button" onClick={() => setConfirm(null)} className={quietButton}>
-            {t("projCancel")}
-          </button>
+        {leaving ? (
+          // The question a held navigation asks. "Stay" takes the focus, so Enter loses nothing;
+          // Save comes back with it.
+          <>
+            <button type="button" autoFocus onClick={() => setLeaving(null)} className={quietButton}>
+              {t("setLeaveStay")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                // Off now: the effect's cleanup would take the guard off only after this push.
+                dropGuard.current?.();
+                router.push(leaving);
+              }}
+              className={primaryButton}
+            >
+              {t("setLeaveYes")}
+            </button>
+          </>
+        ) : (
+          <>
+            {confirm && (
+              <button type="button" onClick={() => setConfirm(null)} className={quietButton}>
+                {t("projCancel")}
+              </button>
+            )}
+            <button type="submit" disabled={!dirty || pending || unusable} className={primaryButton}>
+              {confirm ? t("setExcludeConfirmYes") : t("projSave")}
+            </button>
+          </>
         )}
-        <button
-          type="submit"
-          disabled={!dirty || pending || unusable}
-          className="inline-flex h-7 shrink-0 items-center rounded-md bg-accent-fill px-3 text-[13px] font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60 pointer-coarse:h-9 pointer-coarse:px-4"
-        >
-          {confirm ? t("setExcludeConfirmYes") : t("projSave")}
-        </button>
       </footer>
     </form>
   );

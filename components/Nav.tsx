@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { CalendarRange, CheckCircle2, FolderClosed, History, Network, Search, Settings, Sun, Users } from "lucide-react";
+import { leaveBlocked } from "@/lib/leave-guard";
 import { projectColor } from "@/lib/ui-format";
 import type { Theme } from "@/lib/theme";
 import { Appearance } from "./Appearance";
@@ -52,6 +53,11 @@ export function ContextSwitcher({ labels }: { labels: Record<(typeof CONTEXT)[nu
     </nav>
   );
 }
+
+/** A page with unsaved changes (Settings) asks before a link leaves it. */
+const askFirst = (href: string) => (e: { preventDefault: () => void }) => {
+  if (leaveBlocked(href)) e.preventDefault();
+};
 
 const openPalette = () => window.dispatchEvent(new Event("cockpit:palette"));
 
@@ -111,6 +117,7 @@ export function Nav({
                 <Link
                   key={href}
                   href={href}
+                  onNavigate={askFirst(href)}
                   aria-current={active ? "page" : undefined}
                   className={clsx(
                     "flex h-7 items-center gap-2 rounded-md px-2 text-[13px] text-ink transition-colors",
@@ -139,6 +146,7 @@ export function Nav({
                 <Link
                   key={p.slug}
                   href={`/projects/${p.slug}`}
+                  onNavigate={askFirst(`/projects/${p.slug}`)}
                   aria-current={active ? "page" : undefined}
                   className={clsx(
                     "flex h-7 items-center gap-2 rounded-md px-2 text-[13px] text-ink transition-colors",
@@ -158,6 +166,7 @@ export function Nav({
           <div className="mt-auto pt-2">
             <Link
               href="/settings"
+              onNavigate={askFirst("/settings")}
               aria-current={isActive("/settings") ? "page" : undefined}
               className={clsx(
                 "mb-2 flex h-7 items-center gap-2 rounded-md px-2 text-[13px] text-ink transition-colors",
@@ -186,6 +195,7 @@ export function Nav({
               <li key={href}>
                 <Link
                   href={href}
+                  onNavigate={askFirst(href)}
                   aria-current={active ? "page" : undefined}
                   className={clsx(
                     "flex h-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium",
