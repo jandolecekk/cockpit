@@ -331,11 +331,15 @@ Single first names are not checked, so made-up examples like Anna or Ben are fin
 
 **Where the names come from.** The guard reads every database and config it finds and adds them up: `data/cockpit.db` and `cockpit.config.json` in the clone, the main checkout's in a git worktree, and the files `COCKPIT_DB` and `COCKPIT_CONFIG` name. The environment variables add a source; they never replace the others, so pointing one at an empty database cannot hide your real names. A linked worktree (`git worktree add`, or a Claude Code session that works in one) has no `data/` and no `cockpit.config.json`, because both are git-ignored: a commit from there is checked against the main checkout's names with nothing to set up. `npm run doctor` lists what the guard reads from where you run it.
 
-**No database, no check.** A file without cockpit's tables (created but never set up) counts as no database; tables without any rows are a fresh install and fine. When the guard finds no usable database, it cannot check names and projects (home paths, e-mails, secrets and private files still are):
+Not every file found is trusted the same:
+- a database or config that git tracks is never read (a branch you check out could carry its own); the guard says so, and such a file should not be in the repository at all;
+- a worktree's own database and config are read for names to block, but the database does not count as your cockpit database, and `guard.allow` is taken only from the main checkout's config and from `COCKPIT_CONFIG`.
+
+**No database, no check.** A file without cockpit's tables (created but never set up) counts as no database, and so does a database that only a worktree has; tables without any rows are a fresh install and fine. When the guard finds no usable database, it cannot check names and projects (home paths, e-mails, secrets and private files still are):
 - with `git config cockpit.requireDatabase true`, which `npm run setup` sets together with the guard, the commit or push is refused. Turn it off with `git config --unset cockpit.requireDatabase` if you have no cockpit data in this clone;
 - without it (a clone that never ran setup; CI), the commit or push goes through with a warning that names and projects were **not** checked.
 
-A database that cannot be read at all (corrupt, not SQLite) always blocks, and a `cockpit.config.json` that is not valid JSON is reported on every run, because its `exclude` and `guard.block` are then not checked.
+A database that cannot be read at all (corrupt, not SQLite) always blocks. A `cockpit.config.json` that is not valid JSON refuses the commit or push too, because its `exclude` and `guard.block` would not be checked; `npm run guard` reports it and goes on.
 
 - **False positive:** add the exact text to [`scripts/git-hooks/allowlist.txt`](scripts/git-hooks/allowlist.txt) if it is generic, or to `guard.allow` in `cockpit.config.json` if it is personal.
 - **Extra terms** (a company or client name): add them to `guard.block` in `cockpit.config.json`.
