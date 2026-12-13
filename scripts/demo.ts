@@ -249,11 +249,14 @@ for (const [title, project] of [["Reply to the two candidates", "hiring"], ["Fix
   const { task } = db.createTask({ title, project, source: "session", created_by: "claude", allow_similar: true });
   const done = new Date(now - 3600e3).toISOString();
   raw.prepare("UPDATE tasks SET status = 'done', reviewed = 1, created_at = ?, done_at = ?, updated_at = ? WHERE id = ?").run(at(2), done, done, task.id);
+  hist(task.id, at(1, 9), "me", "triage", null, "kept");
+  hist(task.id, done, "me", "status", "todo", "done");
 }
 // Due today and yesterday and still open, for step 2.
 for (const [title, project, due] of [["Book the room for the hiring debrief", "hiring", 0], ["Send the staging link to Chloe", "website", 0], ["Check the nightly job's alert channel", "data-pipeline", -1]] as const) {
   const { task } = db.createTask({ title, project, due: localDate(new Date(now + due * DAY)), source: "session", created_by: "claude", allow_similar: true });
   raw.prepare("UPDATE tasks SET reviewed = 1, created_at = ?, updated_at = ? WHERE id = ?").run(at(3), at(3), task.id);
+  hist(task.id, at(2, 9), "me", "triage", null, "planned");
 }
 
 const today = localDate();
