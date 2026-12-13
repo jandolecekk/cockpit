@@ -59,6 +59,12 @@ if (cfg.agent !== undefined) {
     note(`config: "notifications.closeDayAt" (${at}) falls inside the quiet hours, so the nudge is held until they end`, "move it before the quiet hours");
   }
 }
+// The working day Today's day load counts free time in.
+{
+  const { workdayProblem, WORKDAY_DEFAULT } = await import("../lib/day-load.ts");
+  const problem = workdayProblem(cfg.workday);
+  if (problem) note(`config: "workday" ${problem}; Today counts free time in ${WORKDAY_DEFAULT.start}–${WORKDAY_DEFAULT.end} instead`, 'use e.g. "workday": { "start": "09:00", "end": "17:00" }, or remove it');
+}
 const root = expandHome(cfg.projectsRoot);
 fs.existsSync(root) ? pass(`projects root ${tilde(root)}`) : fail(`projects root ${tilde(root)} does not exist`, "create it or change projectsRoot in cockpit.config.json");
 

@@ -45,6 +45,13 @@ export function fullDate(date: string, locale: string, thisYear: number = yearNo
   return new Date(day + "T12:00:00Z").toLocaleDateString(locale, opts).replace(",", "");
 }
 
+/** "2 h 30 min" style duration; the same in English and Czech. */
+export function durationLabel(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
+}
+
 /** YYYY-MM-DD of an instant in a timezone (the configured one), for client components. */
 export function dateIn(iso: string, timezone: string): string {
   return new Date(iso).toLocaleDateString("sv-SE", { timeZone: timezone });

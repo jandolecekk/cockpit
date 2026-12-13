@@ -81,12 +81,8 @@ export function ageLabel(
   };
 }
 
-/** "2 h 30 min" style duration. */
-export function durationLabel(min: number): string {
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
-}
+/** "2 h 30 min" style duration (lives in lib/ui-format.ts, so client components can use it too). */
+export { durationLabel } from "./ui-format.ts";
 
 /** First sentence-ish of a markdown brief, plain text, for the page header. */
 export function briefLead(md: string, max = 240): string {
