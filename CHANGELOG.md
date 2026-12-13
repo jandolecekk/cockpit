@@ -3,6 +3,13 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**Fixed**
+- Git guard in a git worktree: it looked for your database and config inside the worktree, found none and checked no names or projects, with only a faint note. It now reads both from the main checkout on its own, so commits from a worktree (for example a Claude Code session working in one) are checked like any other. The repo's own name is no longer flagged there.
+- Git guard after a project is renamed: the former name stays blocked. Renames made before this update are not known; add such a name to `guard.block` in `cockpit.config.json`.
+- A commit or push that could not check names because no database was found now says so in a clear warning. `npm run doctor` shows which database the guard reads, or that it finds none.
+
 ## 0.4.0 — 2026-12-13
 
 **New**

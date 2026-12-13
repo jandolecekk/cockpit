@@ -109,7 +109,12 @@ const git = (...a: string[]) => spawnSync("git", a, { cwd: REPO, encoding: "utf8
 if (git("rev-parse", "--git-dir").status === 0) {
   const hooksPath = git("config", "--get", "core.hooksPath").stdout.trim();
   const hooks = ["pre-commit", "commit-msg", "pre-push"].map((h) => path.join(REPO, "scripts", "git-hooks", h));
-  if (hooksPath !== "scripts/git-hooks") note("git guard not enabled", "npm run setup, step 6 (or: git config core.hooksPath scripts/git-hooks)");
+  // Relative to the working tree, or absolute (then it may be the main checkout's, shared by its worktrees).
+  const { guardSource } = await import("./guard-source.ts");
+  const src = guardSource(REPO);
+  const hooksDir = hooksPath ? path.resolve(REPO, expandHome(hooksPath)) : "";
+  const ours = [REPO, src.main].map((d) => path.join(d, "scripts", "git-hooks"));
+  if (!ours.includes(hooksDir)) note("git guard not enabled", "npm run setup, step 6 (or: git config core.hooksPath scripts/git-hooks)");
   else if (!hooks.every((h) => fs.existsSync(h) && fs.statSync(h).mode & 0o111)) fail("git guard hooks are not executable", "chmod +x scripts/git-hooks/*");
   else {
     const email = git("config", "user.email").stdout.trim();
@@ -117,6 +122,15 @@ if (git("rev-parse", "--git-dir").status === 0) {
     pass(`git guard enabled${branches.length ? `, direct pushes blocked to: ${branches.join(", ")}` : ""}`);
     if (!/@users\.noreply\.(github|gitlab)\.com$/i.test(email))
       note("git user.email is not a noreply address, so the guard will block commits", "git config user.email <id>+<user>@users.noreply.github.com");
+    // Without a database the guard checks no names or projects; in a worktree it reads the main checkout's.
+    if (src.db) {
+      const from = src.dbFrom === "env" ? "COCKPIT_DB" : src.dbFrom === "main" ? "the main checkout, this is a git worktree" : "this folder";
+      pass(`git guard reads names and projects from ${tilde(src.db)} (${from})`);
+    } else
+      fail(
+        "git guard cannot find a cockpit database from here: names and projects are NOT checked on commit and push",
+        process.env.COCKPIT_DB ? "COCKPIT_DB points to a file that does not exist" : "npm run setup (or point COCKPIT_DB at your database)",
+      );
   }
 }
 

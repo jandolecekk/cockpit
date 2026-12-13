@@ -236,7 +236,7 @@ Environment variables:
 | Command | What it does |
 |---|---|
 | `npm run setup` | Guided install, safe to re-run |
-| `npm run doctor` | Checks config, database, backups, MCP, hook, app, notifications and git guard |
+| `npm run doctor` | Checks config, database, backups, MCP, hook, app, notifications and git guard (on, and which database it reads) |
 | `npm run backup` | Saves today's database backup now and lists the backups |
 | `npm run guard` | Scans every tracked file for names, home paths, e-mails and secrets |
 | `npm run demo` | Sample data on http://localhost:3335 |
@@ -322,12 +322,14 @@ Issues and pull requests are welcome.
 Your cockpit knows the names of the people and projects you work with, and Claude edits this repo with that context at hand. The git guard keeps them out of public commits. `npm run setup` (step 6) turns it on for your clone with `git config core.hooksPath scripts/git-hooks`; `npm run doctor` shows whether it is on.
 
 On every commit and push it checks added lines, file names and commit messages, and blocks:
-- full names of people and project names from your `data/cockpit.db`, folders in `exclude` and terms in `guard.block` (read at run time, never stored in the repo);
+- full names of people and project names from your `data/cockpit.db`, folders in `exclude` and terms in `guard.block` (read at run time, never stored in the repo). A project you renamed stays blocked under its former names too;
 - home paths such as `/Users/<name>`, e-mail addresses other than noreply or example ones, and secrets (API keys, tokens, private keys);
 - files that hold your own data, whatever their content: anything under `data/`, `private/` or `logs/`, database files (`*.db`, `*.sqlite`), `cockpit.config.json` and `CLAUDE.local.md`;
 - an author or committer e-mail that is not a noreply address. Set yours with `git config user.email <id>+<user>@users.noreply.github.com`.
 
 Single first names are not checked, so made-up examples like Anna or Ben are fine.
+
+**Git worktrees.** A linked worktree (`git worktree add`, or a Claude Code session that works in one) has no `data/` and no `cockpit.config.json`, because both are git-ignored. The guard then reads them from the main checkout (and a database or config the worktree has of its own as well), so a commit from a worktree is checked against the same names. `COCKPIT_DB` and `COCKPIT_CONFIG` point it somewhere else. When it finds no database at all, the commit or push goes through with a warning that names and projects were **not** checked (home paths, e-mails, secrets and private files still are); `npm run doctor` says which database the guard reads from where you run it.
 
 - **False positive:** add the exact text to [`scripts/git-hooks/allowlist.txt`](scripts/git-hooks/allowlist.txt) if it is generic, or to `guard.allow` in `cockpit.config.json` if it is personal.
 - **Extra terms** (a company or client name): add them to `guard.block` in `cockpit.config.json`.
