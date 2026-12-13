@@ -15,13 +15,14 @@ if (!fs.existsSync(db.dbPath())) {
 }
 const conn = db.getDb();
 if (!searchIndexStatus(conn)) {
-  console.log("this Node's SQLite has no FTS5: search uses plain substring matching and there is no index");
+  console.log("no full-text index (this Node's SQLite has no FTS5, or COCKPIT_NO_FTS=1): search uses plain substring matching");
   process.exit(0);
 }
 if (process.argv.includes("--rebuild")) {
   rebuildSearchIndex(conn);
   console.log("search index rebuilt");
 }
-const status = searchIndexStatus(conn)!;
-for (const s of status) console.log(`  ${s.inStep ? "ok " : "OUT"} ${s.table}: ${s.indexed} of ${s.rows} rows indexed`);
+const status = searchIndexStatus(conn, { deep: true })!;
+for (const s of status)
+  console.log(`  ${s.inStep ? "ok " : "OUT"} ${s.table}: ${s.indexed} of ${s.rows} rows indexed${s.problem === "content" ? ", but the indexed words differ from the table" : s.inStep && !s.verified ? " (counts only)" : ""}`);
 process.exit(status.every((s) => s.inStep) ? 0 : 1);
