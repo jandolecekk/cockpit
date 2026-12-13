@@ -74,7 +74,7 @@ export default function TodayPage() {
                   <span id="fresh-title">{t("fresh")}</span>
                 </SectionTitle>
                 <form action={keepAll} className="ml-auto">
-                  <button className="inline-flex h-6 items-center rounded-md bg-panel px-2.5 text-[12px] font-medium text-ink shadow-btn ring-1 ring-line-strong/60 ring-inset transition-colors hover:bg-panel-3">
+                  <button className="inline-flex h-6 items-center rounded-md bg-panel px-2.5 text-[12px] font-medium text-ink shadow-btn ring-1 ring-line-strong/60 ring-inset transition-colors hover:bg-panel-3 pointer-coarse:h-9 pointer-coarse:px-3">
                     {t("keepAll")}
                   </button>
                 </form>
@@ -110,7 +110,7 @@ export default function TodayPage() {
               title={t("upNext")}
               count={laterTodo.length}
               action={
-                <Link href="/tasks" className="text-[13px] text-accent hover:underline">
+                <Link href="/tasks" className="text-[13px] text-accent hover:underline pointer-coarse:py-2.5">
                   {t("allTasks")}
                 </Link>
               }
@@ -273,7 +273,7 @@ function ProjectsBox({
       title={t("leftOff")}
       count={projects.length}
       action={
-        <Link href="/projects" className="text-[13px] text-accent hover:underline">
+        <Link href="/projects" className="text-[13px] text-accent hover:underline pointer-coarse:py-2.5">
           {t("projects")}
         </Link>
       }

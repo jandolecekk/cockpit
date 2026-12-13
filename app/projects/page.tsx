@@ -6,6 +6,7 @@ import { localDate } from "@/lib/config";
 import { daysSince, relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { projectColor } from "@/lib/ui-format";
+import { PROJECT_STATUS_LABEL, isProjectStatus } from "@/lib/project-edit";
 import { Card, Empty, PageTitle, Pill } from "@/components/ui";
 import { ActivityCard } from "@/components/ActivityCard";
 
@@ -99,7 +100,7 @@ function ProjectList({
                 )}
                 <div className="flex flex-wrap items-start gap-1.5 sm:flex-col sm:items-end sm:gap-1">
                   <div className="flex flex-wrap gap-1.5 sm:justify-end">
-                    {quiet && <Pill>{p.status === "done" ? t("done") : p.status}</Pill>}
+                    {quiet && <Pill>{isProjectStatus(p.status) ? t(PROJECT_STATUS_LABEL[p.status]) : p.status}</Pill>}
                     {late > 0 && (
                       <Pill tone="danger">
                         {late} {t("overdueCount")}

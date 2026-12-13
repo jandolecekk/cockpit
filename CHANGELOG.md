@@ -9,6 +9,24 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 - "Create a task ..." in a Claude Code session: Claude fills in what the conversation makes clear, says what it filled, and asks one short question only when the due date or the project is unclear (today / tomorrow / by Friday / no date; an active project / none). `/sync`, `/backfill` and scheduled runs never ask and leave unproven fields blank.
 - The MCP server tells Claude how to use the cockpit (MCP `instructions`: read before writing, no duplicates, close only with evidence, never delete) and marks every tool with a title and MCP annotations (read-only, destructive, idempotent), so clients that honour them can ask for fewer permissions. The server reports the cockpit's version.
 - Waiting-on follow-ups: when a waiting task's follow-up date comes, Today and Tasks show "Follow up" with three quick actions, also on keys: Got a reply (R, back to todo for today), Nudge again (N, next follow-up in 3 working days) and Give up (Q, dropped, with Undo). Each is noted on the task.
+- Every project has its own colour. Colours came from the project's name and often repeated, so two projects in the sidebar, the filters and the graph could look the same. Now each project keeps one of ten colours and active projects never share one while there are colours left. Existing projects get theirs on the first start after the update, nothing to do.
+- Edit a project on its page: name, description, colour, status (active, paused, personal, archived), where you left off and the next step. Until now this went only through Claude.
+- Archive and Unarchive on the project page. An archived project leaves the sidebar and keeps its tasks and history.
+- MCP: `upsert_project` takes an optional `color`; without it the colour stays automatic.
+
+**Security**
+- The app answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]` on its own port, and accepts changes from a browser page only when they come from the app itself. A web page can no longer read or change your cockpit through DNS rebinding. Other names can be allowed with `allowedHosts` in the config file.
+
+**Changed**
+- Dates read the same everywhere: "1 Dec" (Czech "1. 12."), with ages spelled out ("waiting 8 days", "3 days overdue") instead of "8 d", "since Mon" or "16/12".
+- High priority is a small red flag instead of "!!!"; the blue dot on a task Claude created now says what it means, and the Tasks page has a short legend.
+- Task detail opens at once. Its Due field shows the date in the app's format, with Today / Tomorrow / Friday shortcuts and a clear button.
+- Day strip: titles get the room they need, and a click or tap on a meeting shows its full title, time and attendees.
+- The activity heatmap starts at the first week with data instead of always showing 26 weeks.
+
+**Fixed**
+- Triage buttons no longer run out of the card on a phone; several controls were too small to tap.
+- Keys typed right after ⌘K are no longer lost; search results show dates in the app's format.
 
 ## 0.3.0 — 2026-12-07
 
