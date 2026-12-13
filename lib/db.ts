@@ -229,19 +229,26 @@ export function getDb(): DatabaseSync {
     // A reused connection (dev hot reload) still gets tables added since it was opened.
     if (g.__cockpitSchema !== SCHEMA) {
       g.__cockpitDb.exec(SCHEMA);
-      g.__cockpitSchema = SCHEMA;
       migrate(g.__cockpitDb);
+      g.__cockpitSchema = SCHEMA;
     }
     return g.__cockpitDb;
   }
   const file = dbPath();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
-  db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;");
-  db.exec(SCHEMA);
+  try {
+    db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;");
+    db.exec(SCHEMA);
+    migrate(db);
+  } catch (e) {
+    // Nothing is cached until the schema and the migrations are in (another process may hold the
+    // file busy): the next call opens again and retries, instead of running on a half-migrated database.
+    db.close();
+    throw e;
+  }
   g.__cockpitDb = db;
   g.__cockpitSchema = SCHEMA;
-  migrate(db);
   return db;
 }
 
