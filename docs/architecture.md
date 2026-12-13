@@ -44,9 +44,28 @@ Three parts, one repo, one database:
 
 Every record carries `source_ref` (session id, meeting id, Slack link). No source = no record.
 
-## MCP tools (v1)
+## MCP tools
 
-`get_today` · `list_tasks` · `create_task` · `update_task` · `list_projects` · `get_project` · `upsert_project` · `push_context` · `search_context` · `set_events` · `write_brief` · `get_last_sync` · `record_sync`
+`get_today` · `list_tasks` · `create_task` · `update_task` · `list_projects` · `get_project` · `upsert_project` · `push_context` · `tag_context` · `list_entities` · `get_entity` · `upsert_entity` · `merge_entities` · `search_context` · `set_events` · `write_brief` · `get_last_sync` · `record_sync`
+
+How Claude should use them lives in the server, not only in the skills, so every session gets it:
+
+- **Instructions.** The server sends MCP `instructions` at connect (Claude Code adds them to the session's prompt): read before you write, reuse names, let the server dedup, close only with evidence, never delete (drop instead), ask about due date and project only in a conversation, never in headless runs.
+- **Annotations.** Every tool has a `title` and `annotations`, set in one table (`TOOLS` in `mcp/server.ts`; registering a tool without an entry throws). All are `openWorldHint: false` (local database only). Read tools are `readOnlyHint: true`. Writes are `destructiveHint: false`, except `set_events` (replaces the day's events) and `merge_entities` (removes the duplicate). `idempotentHint: true` where repeating the same call changes nothing more; `push_context` (idempotent only with a `source_ref`) and `record_sync` are not.
+- **Guards** (unchanged): `create_task` returns an existing task as `duplicate: true` instead of creating a second one and never re-creates dropped tasks for Claude; `update_task` closes only with `evidence`, at most 10 per server process (`COCKPIT_MAX_CLOSES`).
+- **Missing details.** A task is created even when fields are missing. When it has no due date or no project, the `create_task` result adds:
+
+  ```json
+  {
+    "missing": ["due", "project"],
+    "ask": "In a conversation with the user: ... Headless runs: don't ask, leave them blank.",
+    "due_options": [{ "label": "today", "due": "2026-12-14" }, { "label": "tomorrow", "due": "2026-12-15" },
+                    { "label": "by Friday", "due": "2026-12-18" }, { "label": "no date", "due": null }],
+    "project_options": [{ "slug": "website", "name": "Website" }, { "slug": null, "name": "no project" }]
+  }
+  ```
+
+  An interactive Claude asks one short question with these options and applies the answer with `update_task`. `project_options` lists up to 8 active projects, most recent first. `/sync` and `/backfill` ignore the hint.
 
 ## The Today page
 

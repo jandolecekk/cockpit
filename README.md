@@ -139,6 +139,16 @@ Once the MCP server is registered for your user, any session can use the cockpit
 
 Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `write_brief`, `get_last_sync`, `record_sync`.
 
+### How Claude creates tasks
+
+When you tell Claude "create a task ..." in a session, it creates the task right away and fills in what the conversation makes clear: title, project, due date, priority, notes and the source. It says in one line what it filled in. If the due date or the project is still unclear, it asks you one short question about just that, with ready answers (today, tomorrow, by Friday or no date; one of your active projects or none), and updates the task with your answer. A missing field never blocks the task.
+
+The `/sync` and `/backfill` runs and scheduled tasks never ask: they set a due date or project only when a source proves it (a meeting says "by Friday", the session was in that project) and leave the rest blank for you to fill in during triage.
+
+Claude never creates the same task twice (it updates the existing one) and never brings back, on its own, a task you dropped. It closes a task only with evidence, such as the commit or message that proves it is done, and at most 10 per session. Nothing is deleted: a task you don't want is dropped.
+
+The server tells Claude these rules itself (MCP `instructions`), and every tool carries MCP annotations: read-only tools are marked `readOnlyHint`, and only `set_events` and `merge_entities`, which replace or remove rows, are marked destructive. Clients that honour these hints can ask for fewer permissions; to skip the prompts entirely, allow the tools in `~/.claude/settings.json`, e.g. `"permissions": { "allow": ["mcp__cockpit__get_today", "mcp__cockpit__list_tasks"] }`, or `"mcp__cockpit"` for all of them.
+
 Inside the cockpit folder, `.mcp.json` provides the server even if you skip the user-wide registration. To register it by hand:
 
 ```bash
