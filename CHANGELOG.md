@@ -7,8 +7,14 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 
 **Fixed**
 - Git guard in a git worktree: it looked for your database and config inside the worktree, found none and checked no names or projects, with only a faint note. It now reads both from the main checkout on its own, so commits from a worktree (for example a Claude Code session working in one) are checked like any other. The repo's own name is no longer flagged there.
-- Git guard after a project is renamed: the former name stays blocked. Renames made before this update are not known; add such a name to `guard.block` in `cockpit.config.json`.
-- A commit or push that could not check names because no database was found now says so in a clear warning. `npm run doctor` shows which database the guard reads, or that it finds none.
+- Git guard after you rename a project in the app: the former name stays blocked. Renames made before this update, and names changed by `/sync` or over MCP, are not recorded; add such a name to `guard.block` in `cockpit.config.json`.
+- A commit or push that could not check names because no usable database was found now says so in a clear warning. A database file without cockpit's tables counts as none. `npm run doctor` shows which databases the guard reads, or that it finds none.
+- `COCKPIT_DB` and `COCKPIT_CONFIG` no longer replace the guard's own database and config: it reads them in addition, so an empty database named there cannot hide your real names. Every config found is read.
+- The guard's own-project exception follows the main checkout only, so a worktree folder named after one of your projects no longer lets that project's name through.
+- A `cockpit.config.json` that is not valid JSON is reported on every guard run instead of being ignored.
+
+**New**
+- `git config cockpit.requireDatabase true` makes the guard refuse a commit or push when it finds no usable database, instead of warning. `npm run setup` sets it when it enables the guard (re-run setup to get it in an existing clone); `npm run doctor` shows it. Clones that never ran setup and CI keep the warning.
 
 ## 0.4.0 — 2026-12-13
 

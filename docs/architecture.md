@@ -34,7 +34,7 @@ Three parts, one repo, one database:
 
 | Table | Key fields | Note |
 |---|---|---|
-| `projects` | slug, name, status, summary, left_off, next_step, folder, color, former_names, updated_at | "where I left off" = the most useful field. status: `active`, `paused`, `personal`, `done` (= archived). `color` = a palette name, assigned on creation so live projects stay distinct; editable in the UI and over MCP. `former_names` = a JSON array of the names the project had before a rename, so the git guard keeps blocking them |
+| `projects` | slug, name, status, summary, left_off, next_step, folder, color, former_names, updated_at | "where I left off" = the most useful field. status: `active`, `paused`, `personal`, `done` (= archived). `color` = a palette name, assigned on creation so live projects stay distinct; editable in the UI and over MCP. `former_names` = a JSON array of the names the project had before the user renamed it in the app (not written by `/sync` or MCP), so the git guard keeps blocking them |
 | `tasks` | id, title, project, status, due, priority, source, source_ref, created_by | status: `todo → doing → waiting → done` (+ `dropped`), `reviewed = 0` = new from Claude, not seen yet |
 | `context_items` | id, ts, project, kind, title, body, source_ref | kind: session, meeting, slack, email, decision, note. This is the timeline / context graph |
 | `people` + `item_people` | name, role, notes | who's connected to what |

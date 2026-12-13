@@ -24,7 +24,7 @@ Personal notes, status and private docs go in `CLAUDE.local.md` and `private/`; 
 
 ## Before you commit / push
 - The repo is public. The git guard (`scripts/guard.ts`, hooks in `scripts/git-hooks/`, enabled by `npm run setup` step 6) blocks commits and pushes whose added lines, file names or messages contain people's full names or project names from the local cockpit, excluded folders, home paths, e-mail addresses or secrets, and commits whose author e-mail is not a noreply address. `npm run doctor` shows whether it is on and which database it reads.
-- In a git worktree the guard reads `data/cockpit.db` and `cockpit.config.json` from the main checkout on its own; no environment variables are needed. If a commit or push prints "names and projects were NOT checked", stop and fix that first (`npm run doctor`). Former names of renamed projects are blocked too.
+- In a git worktree the guard reads `data/cockpit.db` and `cockpit.config.json` from the main checkout on its own; no environment variables are needed. `COCKPIT_DB` and `COCKPIT_CONFIG` add a source, they never replace those. If a commit or push prints that names and projects were or could NOT be checked, stop and fix that first (`npm run doctor`); with `git config cockpit.requireDatabase true` (set by `npm run setup`) it is refused. Former names of projects renamed in the app are blocked too.
 - When it blocks, fix the content: made-up names (as in `scripts/demo.ts`), `~` instead of a home path. Never bypass it with `--no-verify` on your own; only the user may decide that.
 - A real false positive goes to `scripts/git-hooks/allowlist.txt` only if the term is generic; anything personal goes to `guard.allow` in `cockpit.config.json`.
 - `npm run guard` scans every tracked file.
