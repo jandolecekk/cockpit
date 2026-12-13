@@ -285,8 +285,15 @@ function migrate(db: DatabaseSync) {
  * a row written by a process still on older code gets its colour at the next open.
  */
 function migrateProjectColors(db: DatabaseSync) {
-  const cols = db.prepare("PRAGMA table_info(projects)").all() as { name: string }[];
-  if (!cols.some((c) => c.name === "color")) db.exec("ALTER TABLE projects ADD COLUMN color TEXT");
+  const hasColor = () => (db.prepare("PRAGMA table_info(projects)").all() as { name: string }[]).some((c) => c.name === "color");
+  if (!hasColor()) {
+    try {
+      db.exec("ALTER TABLE projects ADD COLUMN color TEXT");
+    } catch (e) {
+      // The app, the MCP server and the hooks open the same file: another process may have added it just now.
+      if (!hasColor()) throw e;
+    }
+  }
   if (!db.prepare("SELECT 1 FROM projects WHERE color IS NULL LIMIT 1").get()) return;
   tx(db, () => {
     // Stable order: live projects first, most recently active first, so they take the most distinct colours.
