@@ -8,6 +8,9 @@ import { Board } from "@/components/Board";
 import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
 import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
+import { TriageKeys } from "@/components/TriageKeys";
+import { localDate } from "@/lib/config";
+import { followUpDue } from "@/lib/waiting";
 
 type Params = { project?: string; view?: string; group?: string; done?: string };
 
@@ -17,6 +20,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const view = sp.view === "board" ? "board" : "list";
   const group = sp.group === "project" ? "project" : "status";
   const showDone = sp.done === "1";
+  const today = localDate();
   const projects = listProjects();
   const names = Object.fromEntries(listProjects({ includeDone: true }).map((p) => [p.slug, p.name]));
   const weekAgo = new Date(Date.now() - 7 * 86400 * 1000).toISOString();
@@ -130,7 +134,15 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                   {g.title}
                 </SectionTitle>
               </summary>
-              {g.tasks.length ? (
+              {g.tasks.length && g.tasks.some((x) => followUpDue(x, today)) ? (
+                // Waiting tasks whose follow-up date has come get the follow-up actions and keys.
+                <>
+                  <TriageKeys>
+                    <TaskList tasks={g.tasks} projectNames={names} showProject={group === "status" && !project} waiting={{ today }} />
+                  </TriageKeys>
+                  <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("followUpKeys")}</p>
+                </>
+              ) : g.tasks.length ? (
                 <TaskList tasks={g.tasks} projectNames={names} showProject={group === "status" && !project} />
               ) : (
                 <Empty>{t("nothing")}</Empty>

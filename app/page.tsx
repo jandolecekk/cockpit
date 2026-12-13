@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
 import { getSyncActivity, getToday, listProjects, listSessions, type SessionRow, type Task } from "@/lib/db";
 import { getConfig, localDate, localTime } from "@/lib/config";
 import { fridayAhead, missedWorkdays } from "@/lib/dates";
+import { followUpDue } from "@/lib/waiting";
 import { briefLead, capitalize, daysSince, greeting, longDate, relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { keepAll } from "./actions";
@@ -38,6 +39,7 @@ export default function TodayPage() {
   const upNext = laterTodo.slice(0, 8);
   const overdue = d.open.filter((x) => x.due && x.due < d.date && x.status !== "waiting");
   const waiting = d.waiting; // follow-ups due first
+  const followUps = waiting.filter((x) => followUpDue(x, d.date)).length;
   const plan = { week: fridayAhead(d.date) !== null };
 
 
@@ -145,7 +147,14 @@ export default function TodayPage() {
 
         <div className="flex min-w-0 flex-col gap-8">
           <Card title={t("waiting")} count={d.waiting.length}>
-            {waiting.length ? <TaskList tasks={waiting} projectNames={names} age="updated" showProject={false} /> : <Empty>{t("nothing")}</Empty>}
+            {waiting.length ? (
+              <TriageKeys>
+                <TaskList tasks={waiting} projectNames={names} age="updated" showProject={false} waiting={{ today: d.date }} />
+              </TriageKeys>
+            ) : (
+              <Empty>{t("nothing")}</Empty>
+            )}
+            {followUps > 0 && <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("followUpKeys")}</p>}
             {waiting.length > 0 && <p className="pt-2 text-[12px] leading-4 text-ink-3">{t("followUpHint")}</p>}
           </Card>
 

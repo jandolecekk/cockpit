@@ -4,7 +4,8 @@ import type { Task } from "@/lib/db";
 import { ageLabel, dueLabel } from "@/lib/format";
 import { projectColor } from "@/lib/ui-format";
 import { t } from "@/lib/i18n";
-import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
+import { doneAtTriage, dropTask, followUp, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
+import { followUpDue } from "@/lib/waiting";
 import { TaskOpen } from "./TaskOpen";
 
 /** Compact one-line task row: checkbox · title · meta. Everything else lives in the drawer. */
@@ -15,6 +16,7 @@ export function TaskRow({
   triage = false,
   plan,
   age,
+  waiting,
 }: {
   task: Task;
   projectNames?: Record<string, string>;
@@ -25,8 +27,11 @@ export function TaskRow({
   plan?: { week: boolean };
   /** Age tag: "created" = carried since, "updated" = days without change (waiting-on). */
   age?: "created" | "updated";
+  /** Waiting-on row: once the follow-up date has come, Got a reply / Nudge again / Give up. */
+  waiting?: { today: string };
 }) {
-  const keys = triage || !!plan;
+  const followUpNow = !!waiting && followUpDue(task, waiting.today);
+  const keys = triage || !!plan || followUpNow;
   const due = dueLabel(task.due);
   const aged = age ? ageLabel(age === "created" ? task.created_at : task.updated_at, age) : null;
   const done = task.status === "done" || task.status === "dropped";
@@ -65,7 +70,7 @@ export function TaskRow({
       <div
         className={clsx(
           "flex min-w-0 flex-1 items-center gap-x-3 border-b border-line [li:last-child>&]:border-transparent",
-          triage ? "@max-3xl:flex-wrap" : plan && "pointer-coarse:flex-wrap",
+          triage || followUpNow ? "@max-3xl:flex-wrap" : plan && "pointer-coarse:flex-wrap",
         )}
       >
         <TaskOpen id={task.id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded py-2.5">
@@ -112,7 +117,18 @@ export function TaskRow({
                 {aged.text}
               </span>
             )}
-            {due && !done && (
+            {followUpNow && due ? (
+              // The follow-up date has come: say so instead of the date.
+              <span
+                title={`${t("followUpDate")}: ${task.due}`}
+                className={clsx(
+                  "text-right font-medium whitespace-nowrap @md:min-w-14",
+                  due.tone === "danger" ? "text-danger" : "text-warn",
+                )}
+              >
+                {t("followUpNow")}
+              </span>
+            ) : due && !done && (
               <span
                 className={clsx(
                   "text-right whitespace-nowrap tabular-nums @md:min-w-14",
@@ -161,6 +177,27 @@ export function TaskRow({
           </div>
         )}
 
+        {followUpNow && (
+          // As in triage: labelled buttons, keys in the tooltip; on a narrow row under the title.
+          <div className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:pb-2.5">
+            {(
+              [
+                ["reply", t("gotReply"), "R", clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110")],
+                ["nudge", t("nudgeAgain"), "N", secondary],
+                ["giveup", t("giveUp"), "G", clsx(btn, "text-ink-3 hover:bg-panel-3 hover:text-danger")],
+              ] as const
+            ).map(([action, label, key, cls]) => (
+              <form key={action} action={followUp}>
+                <input type="hidden" name="id" value={task.id} />
+                <input type="hidden" name="action" value={action} />
+                <button data-act={action} title={`${label} (${key})`} aria-label={`${label}: ${task.title}`} className={cls}>
+                  {label}
+                </button>
+              </form>
+            ))}
+          </div>
+        )}
+
         {plan && (
           // With a mouse: at the row's right edge on hover or keyboard focus. On touch: always, under the title.
           <div
@@ -200,6 +237,7 @@ export function TaskList({
   triage,
   plan,
   age,
+  waiting,
 }: {
   tasks: Task[];
   projectNames?: Record<string, string>;
@@ -207,11 +245,12 @@ export function TaskList({
   triage?: boolean;
   plan?: { week: boolean };
   age?: "created" | "updated";
+  waiting?: { today: string };
 }) {
   return (
     <ul className="flex flex-col">
       {tasks.map((task) => (
-        <TaskRow key={task.id} task={task} projectNames={projectNames} showProject={showProject} triage={triage} plan={plan} age={age} />
+        <TaskRow key={task.id} task={task} projectNames={projectNames} showProject={showProject} triage={triage} plan={plan} age={age} waiting={waiting} />
       ))}
     </ul>
   );
