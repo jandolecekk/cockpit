@@ -79,13 +79,14 @@ test("record_sync saves the day's database backup", async () => {
 // ---------- how Claude should use the server: instructions, annotations, the missing-details hint ----------
 
 const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_last_sync"];
-const DESTRUCTIVE = ["set_events", "merge_entities"]; // the only tools that delete rows
+const DESTRUCTIVE = ["set_events", "tag_context", "merge_entities"]; // the only tools that delete rows
 const NOT_IDEMPOTENT = ["push_context", "record_sync"];
 
 test("the server sends instructions and its package version", async () => {
   const text = client.getInstructions() ?? "";
-  for (const rule of [/Read before you write/, /ONE short question/, /Headless runs .* never ask/, /evidence/, /dropped/])
+  for (const rule of [/Read before you write/, /ONE short question/, /Headless runs .* never ask/, /evidence/, /Never delete/, /No source, leave it out/])
     assert.match(text, rule);
+  assert.ok(text.length <= 2048, `instructions are ${text.length} chars; clients may cut them past 2048`);
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO, "package.json"), "utf8"));
   assert.equal(client.getServerVersion()?.version, pkg.version);
 });

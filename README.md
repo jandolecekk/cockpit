@@ -147,7 +147,7 @@ The `/sync` and `/backfill` runs and scheduled tasks never ask: they set a due d
 
 Claude never creates the same task twice (it updates the existing one) and never brings back, on its own, a task you dropped. It closes a task only with evidence, such as the commit or message that proves it is done, and at most 10 per session. Nothing is deleted: a task you don't want is dropped.
 
-The server tells Claude these rules itself (MCP `instructions`), and every tool carries MCP annotations: read-only tools are marked `readOnlyHint`, and only `set_events` and `merge_entities`, which replace or remove rows, are marked destructive. Clients that honour these hints can ask for fewer permissions; to skip the prompts entirely, allow the tools in `~/.claude/settings.json`, e.g. `"permissions": { "allow": ["mcp__cockpit__get_today", "mcp__cockpit__list_tasks"] }`, or `"mcp__cockpit"` for all of them.
+The server tells Claude these rules itself (MCP `instructions`), and every tool carries MCP annotations: read-only tools are marked `readOnlyHint`, and only `set_events`, `tag_context` and `merge_entities`, which replace or remove rows, are marked destructive. Clients that honour these hints can ask for fewer permissions; to skip the prompts entirely, allow the tools in `~/.claude/settings.json`, e.g. `"permissions": { "allow": ["mcp__cockpit__get_today", "mcp__cockpit__list_tasks"] }`, or `"mcp__cockpit"` for all of them.
 
 Inside the cockpit folder, `.mcp.json` provides the server even if you skip the user-wide registration. To register it by hand:
 

@@ -19,22 +19,22 @@ const MAX_CLOSES = Number(process.env.COCKPIT_MAX_CLOSES) || 10;
 const { version } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "package.json"), "utf8"));
 
 // Sent to the client once, at connect; Claude Code adds it to the session's system prompt.
-const INSTRUCTIONS = `Cockpit is the user's local work manager: tasks, projects (with where the user left off), a timeline of context (sessions, meetings, Slack, decisions), people and topics, the calendar and the morning brief. All data stays in a local SQLite file.
+const INSTRUCTIONS = `Cockpit is the user's local work manager: tasks, projects (with where the user left off), a timeline of context, people and topics, the calendar and the morning brief. All data is local.
 
-How to use it:
-- Read before you write. get_today for "what's on", get_project / search_context / get_entity for background, list_projects and list_entities before you name a project, person or topic, so names stay the same.
-- Create a task (create_task) when the user asks for one or commits to something. created_by "me" when the user dictates it, "claude" when you derived it from a source; a derived task always gets source and source_ref. The server refuses duplicates (duplicate=true): update the existing task instead, and never re-create one the user dropped.
-- Due date and project, in a conversation with the user: fill in whatever the conversation makes clear (title, project, due, priority, notes) and create the task right away. If the due date or the project is still unclear, ask ONE short question covering only what is missing, with the options from create_task's result (due: today / tomorrow / by Friday / no date; project: one of its active projects / none), then apply the answer with update_task. Say in one line what you filled in. Don't ask when the user already said it or said to skip it.
-- Headless runs (/sync, /backfill, scheduled tasks, anything without a user to answer) never ask: set only what the sources prove and leave the rest blank.
-- Close a task (update_task, status done or dropped) only with evidence: the commit, message or session that proves it, or "user asked in this session". At most ${MAX_CLOSES} closes per session; list the rest for the user. Never close on a promise alone.
-- Nothing is deleted. To remove a task, set its status to "dropped".
-- Every context item and derived task carries its source. No source, leave it out. Personal topics stay out of the cockpit.`;
+- Read before you write: get_today, get_project, search_context or get_entity for background; list_projects and list_entities before you name a project, person or topic, so names stay the same.
+- create_task when the user asks for a task or commits to something. created_by "me" if the user dictates it, "claude" if you derived it from a source (then always pass source and source_ref). duplicate=true means it exists: update that task instead, and never re-create a dropped one.
+- In a conversation with the user: fill in what the conversation makes clear and create the task at once. If the due date or the project is still unclear, ask ONE short question about only that, with the options in create_task's result, then update_task. Say in one line what you filled in.
+- Headless runs (/sync, /backfill, scheduled tasks) never ask: set only what the sources prove and leave the rest blank.
+- Close a task (status done or dropped) only with evidence: the commit, message or session that proves it, or "user asked in this session". At most ${MAX_CLOSES} closes per session; list the rest for the user.
+- Never delete: to remove a task, set its status to "dropped".
+- Every context item and derived task carries its source. No source, leave it out. Personal topics stay out.`;
 
 const server = new McpServer({ name: "cockpit", version }, { instructions: INSTRUCTIONS });
 
 // Titles and behaviour hints for every tool. All tools touch only the local database (openWorldHint
 // false). destructiveHint is true only where a call deletes rows: set_events replaces the day's
-// events, merge_entities removes the duplicate. idempotentHint: repeating the same call changes nothing more.
+// events, tag_context replaces the item's links, merge_entities removes the duplicate.
+// idempotentHint: repeating the same call changes nothing more.
 type Kind = "read" | "write" | "idempotent" | "destructive";
 const TOOLS: Record<string, { title: string; kind: Kind }> = {
   get_today: { title: "Today at a glance", kind: "read" },
@@ -45,7 +45,7 @@ const TOOLS: Record<string, { title: string; kind: Kind }> = {
   get_project: { title: "Get project", kind: "read" },
   upsert_project: { title: "Create or update project", kind: "idempotent" },
   push_context: { title: "Add context to the timeline", kind: "write" }, // idempotent only with source_ref
-  tag_context: { title: "Tag context item", kind: "idempotent" },
+  tag_context: { title: "Tag context item", kind: "destructive" }, // replaces the links of each kind passed
   list_entities: { title: "List people and topics", kind: "read" },
   get_entity: { title: "Get person or topic", kind: "read" },
   upsert_entity: { title: "Create or update person or topic", kind: "idempotent" },
