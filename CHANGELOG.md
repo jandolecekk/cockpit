@@ -3,7 +3,7 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
-## Unreleased
+## 0.5.1 — 2026-12-13
 
 **Improved**
 - Timeline loads 50 items at a time, newest first, with an "Older" link at the end and "Back to the newest" once you are further down. The page used to draw the latest 200 at once and grew with every sync; search and the kind filter page the same way.
