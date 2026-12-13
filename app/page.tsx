@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
-import { getSyncActivity, getToday, latestTaskSessions, listProjects, listSessions, type SessionRow, type Task } from "@/lib/db";
+import { getSyncActivity, getToday, latestTaskSessions, listProjects, listSessions, syncUndoPreview, type SessionRow, type Task } from "@/lib/db";
+import { SyncRedo, SyncUndo } from "@/components/SyncUndo";
+import { syncUndoQuestion } from "@/lib/sync-undo";
 import { InProgress } from "@/components/InProgress";
 import { getConfig, localDate, localTime } from "@/lib/config";
 import { fridayAhead, missedWorkdays } from "@/lib/dates";
@@ -72,7 +74,7 @@ export default async function TodayPage() {
         <p className="text-[13px] text-ink-3">
           {capitalize(longDate())}
           <span aria-hidden> · </span>
-          {d.lastSync ? `${t("synced")} ${relTime(d.lastSync.window_end)}` : t("neverSynced")}
+          {d.lastSync ? (d.lastSync.undone_at ? t("syncUndoneShort") : `${t("synced")} ${relTime(d.lastSync.window_end)}`) : t("neverSynced")}
         </p>
         <PageTitle className="mt-0.5">
           {greeting()}, {getConfig().userName}
@@ -243,6 +245,20 @@ function SyncCard({ sync }: { sync: ReturnType<typeof getSyncActivity> }) {
       </Card>
     );
   }
+  if (sync.run.undone_at) {
+    // An undone run: what happened to it and the way back, instead of its numbers.
+    return (
+      <Card title={t("lastSyncTitle")} action={<span className="text-[12px] text-ink-3">{relTime(sync.run.window_end)}</span>}>
+        <div className="flex flex-col items-start gap-3 pt-1">
+          <p className="text-[13px] leading-[18px] text-ink-2">{t("syncUndoneNote").replace("{x}", relTime(sync.run.undone_at))}</p>
+          <SyncRedo id={sync.run.id} label={t("syncRedo")} />
+          {sync.run.summary && <p className="text-[12px] leading-4 text-ink-3">{sync.run.summary}</p>}
+        </div>
+      </Card>
+    );
+  }
+  // Offered only for a run that is linked to what it wrote and left something to take back.
+  const undo = syncUndoPreview();
   // Stale when a working morning went by without a sync (a Friday sync is fine on Monday).
   const stale = missedWorkdays(localDate(new Date(sync.run.window_end)), localDate()) > 0;
   const stillNew = sync.created.filter((x) => x.reviewed === 0 && x.status !== "dropped").length;
@@ -282,6 +298,21 @@ function SyncCard({ sync }: { sync: ReturnType<typeof getSyncActivity> }) {
           </ul>
         )}
         {sync.run.summary && <p className="text-[12px] leading-4 text-ink-3">{sync.run.summary}</p>}
+        {undo && undo.id === sync.run.id && (
+          <SyncUndo
+            id={undo.id}
+            label={t("syncUndo")}
+            question={syncUndoQuestion(undo, {
+              drops: t("syncUndoDrops"),
+              reopens: t("syncUndoReopens"),
+              hides: t("syncUndoHides"),
+              kept: t("syncUndoKept"),
+              leaves: t("syncUndoLeaves"),
+            })}
+            confirm={t("syncUndoYes")}
+            cancel={t("cancel")}
+          />
+        )}
       </div>
     </Card>
   );

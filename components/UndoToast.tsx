@@ -5,14 +5,17 @@ import { undoGiveUp, undoStaleDrop } from "@/app/actions";
 import { GAVE_UP_EVENT, type GaveUpDetail } from "./FollowUpActions";
 import { useI18n } from "./I18n";
 import { STALE_DROPPED_EVENT, type StaleDroppedDetail } from "./StaleDrop";
+import { redoLastSync } from "@/app/actions";
+import { SYNC_UNDONE_EVENT, type SyncUndoneDetail } from "./SyncUndo";
 
 const SHOW_MS = 8000;
 
-type Last = { text: string; undo: () => Promise<void> };
+type Last = { text: string; undo: () => Promise<unknown>; /** The button's text; default "Undo". */ label?: string };
 
 /**
  * A short-lived "<what happened> · Undo" above the tab bar, one per page: after "Give up" on a
  * waiting task, and after a drop (one task or all older than 30 days) in the weekly review.
+ * After "Undo this sync" on Today it offers "Redo" instead.
  */
 export function UndoToast() {
   const { t } = useI18n();
@@ -30,9 +33,15 @@ export function UndoToast() {
       const text = d.drops.length === 1 && d.title ? `${t("droppedOne")} ${d.title}` : t("droppedMany").replace("{n}", String(d.drops.length));
       setLast({ text, undo: () => undoStaleDrop(d.drops) });
     };
+    const syncUndone = (e: Event) => {
+      const d = (e as CustomEvent<SyncUndoneDetail>).detail;
+      setLast({ text: t("syncUndoneToast"), undo: () => redoLastSync(d.id), label: t("syncRedo") });
+    };
     window.addEventListener(GAVE_UP_EVENT, gaveUp);
     window.addEventListener(STALE_DROPPED_EVENT, dropped);
+    window.addEventListener(SYNC_UNDONE_EVENT, syncUndone);
     return () => {
+      window.removeEventListener(SYNC_UNDONE_EVENT, syncUndone);
       window.removeEventListener(GAVE_UP_EVENT, gaveUp);
       window.removeEventListener(STALE_DROPPED_EVENT, dropped);
     };
@@ -65,7 +74,7 @@ export function UndoToast() {
         }
         className="shrink-0 rounded-md px-2 py-1 font-medium text-accent hover:bg-ink/[0.06] pointer-coarse:py-2"
       >
-        {t("undoGiveUp")}
+        {last.label ?? t("undoGiveUp")}
       </button>
     </div>
   );

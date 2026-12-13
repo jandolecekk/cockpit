@@ -9,8 +9,10 @@ import {
   getTaskDetail,
   listProjects,
   markAllSeen,
+  redoSync,
   searchAll,
   startWork as startTaskWork,
+  undoSync,
   updateTask,
   type Task,
   type TaskStatus,
@@ -194,6 +196,25 @@ export async function dropAllStale(ids: number[]): Promise<StaleDrop[]> {
 export async function undoStaleDrop(drops: StaleDrop[]) {
   undoStaleDrops(drops);
   refresh();
+}
+
+// ----- undo the last sync (Today's "Last sync" card, lib/db.ts undoSync) -----
+
+/**
+ * "Undo this sync", after the confirmation. `id` is the run the card showed: if another sync has
+ * been recorded since, or the run is already undone, nothing happens (false).
+ */
+export async function undoLastSync(id: number): Promise<boolean> {
+  const done = undoSync(Number(id));
+  refresh();
+  return !!done;
+}
+
+/** "Redo" from the toast or the card: the undone run is in effect again, while it is still the last one. */
+export async function redoLastSync(id: number): Promise<boolean> {
+  const done = redoSync(Number(id));
+  refresh();
+  return !!done;
 }
 
 // ----- close the day (/close, lib/day-close.ts) -----
