@@ -16,6 +16,8 @@ import {
 import { parseQuickAdd } from "@/lib/parse";
 import { localDate } from "@/lib/config";
 import { addDays, fridayAhead } from "@/lib/dates";
+import { DROP_ALL_DAYS, type StaleDrop } from "@/lib/stale";
+import { dropAllStaleTasks, dropStaleTask, undoStaleDrops } from "@/lib/stale-tasks";
 import { FOLLOW_UP_ACTIONS, followUpPatch, undoGiveUpPatch, type FollowUpAction, type GiveUpUndo } from "@/lib/waiting";
 
 const refresh = () => revalidatePath("/", "layout");
@@ -151,5 +153,30 @@ export async function followUp(fd: FormData) {
 /** Undo "Give up" from the toast: back to waiting as it was, the "gave up" note removed. */
 export async function undoGiveUp(id: number, before: GiveUpUndo) {
   changeTask(id, (task) => undoGiveUpPatch(task, before));
+  refresh();
+}
+
+// ----- old and undated tasks (weekly review, lib/stale-tasks.ts) -----
+
+/** Drop one old undated task. Returns what it was before (for the Undo toast), or null when it no longer counts. */
+export async function dropStale(id: number): Promise<StaleDrop | null> {
+  const before = dropStaleTask(Number(id));
+  refresh();
+  return before;
+}
+
+/**
+ * "Drop all older than 30 days", after the confirmation in the weekly review. `ids` are the rows
+ * the page showed; only those that are still old and undated now are dropped.
+ */
+export async function dropAllStale(ids: number[]): Promise<StaleDrop[]> {
+  const dropped = dropAllStaleTasks(localDate(), DROP_ALL_DAYS, Array.isArray(ids) ? ids.map(Number) : []);
+  refresh();
+  return dropped;
+}
+
+/** Undo from the toast: each task back as it was before the drop. */
+export async function undoStaleDrop(drops: StaleDrop[]) {
+  undoStaleDrops(drops);
   refresh();
 }

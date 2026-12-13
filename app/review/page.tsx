@@ -9,6 +9,9 @@ import { listProjects } from "@/lib/db";
 import { locale, t } from "@/lib/i18n";
 import { capitalize } from "@/lib/format";
 import { TaskList } from "@/components/TaskRow";
+import { StaleTasks } from "@/components/StaleTasks";
+import { UndoToast } from "@/components/UndoToast";
+import { staleTasks } from "@/lib/stale-tasks";
 import { Empty, KIND_ICON, Markdown, PageTitle, ProjectChip, ProjectDot, SectionTitle } from "@/components/ui";
 
 const FIRST_ITEMS = 8;
@@ -216,6 +219,12 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           </section>
         );
       })}
+
+      {/* What sits without a date is a question for now, not for a past week. */}
+      {isCurrent && <StaleTasks tasks={staleTasks(today)} today={today} projectNames={Object.fromEntries(projects.map((p) => [p.slug, p.name]))} />}
+
+      {/* Outside the section: it must outlive the section when the last old task is dropped. */}
+      {isCurrent && <UndoToast />}
 
       {quiet.length > 0 && (
         <section className="flex flex-col gap-2">
