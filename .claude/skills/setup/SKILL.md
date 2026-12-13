@@ -35,6 +35,7 @@ Run and report in one short list:
 
 Detect first, then ask, showing your guesses as defaults:
 - **First name** for the greeting (guess from `git config user.name` or the OS user name).
+- **Their e-mail address(es)** as their calendar shows them (optional; guess from `git config user.email` only if it is not a noreply address). They go to `"userEmails"` in the config (`--emails`), so meeting prep never takes the user for an attendee of their own meetings.
 - **Language**: English or Czech (`en` / `cs`). Guess from the language they write in.
 - **Projects folder**: the folder with one subfolder per project. Look for likely candidates (`~/projects`, `~/code`, `~/dev`, `~/src`, `~/Developer`, `~/Projects`, `~/Claude`, `~/GitHub`) and for folders that hold many git repos or Claude Code sessions (`ls ~/.claude/projects` shows the folders where they used Claude Code, with `/` written as `-`). Offer the best 2–3 with how many subfolders each has. Tell them that Claude Code sessions in folders outside it still show up, as projects named after their folder; they can keep those out with the next question.
 - **Folders to keep out** (optional): private or unrelated folders, inside the projects folder or elsewhere (folder names).
@@ -50,7 +51,7 @@ Detect first, then ask, showing your guesses as defaults:
 
 ```bash
 cd <repo> && npm install --no-audit --no-fund
-cd <repo> && npm run setup -- --yes --name "<name>" --lang <en|cs> --root "<projects folder>" [--exclude "<folder>,<folder>"] [--calendar "<tool|off>"] [--meetings "<tool|off>"] [--chat "<tool|off>"] [--no-mcp] [--no-hook] [--no-app] [--no-notify] [--no-guard]
+cd <repo> && npm run setup -- --yes --name "<name>" --lang <en|cs> --root "<projects folder>" [--exclude "<folder>,<folder>"] [--emails "<address>,<address>"] [--calendar "<tool|off>"] [--meetings "<tool|off>"] [--chat "<tool|off>"] [--no-mcp] [--no-hook] [--no-app] [--no-notify] [--no-guard]
 ```
 
 Add a `--no-…` flag for every part they turned off. `--yes` turns on everything without a flag, notifications and the git guard included, so never leave out `--no-notify` or `--no-guard` for a part they did not choose. `--yes` accepts the defaults for everything else; the installer itself never overwrites an existing `cockpit.config.json` and skips what is already in place. Folders to keep out go in `--exclude` as folder names, not paths, so they are never turned into projects. If `cockpit.config.json` already existed, add them to its `"exclude"` list instead, before anything else runs.
@@ -74,12 +75,12 @@ If they want a Dock icon on macOS: `cd <repo> && npm run app:dock` (Google Chrom
 1. Look at what this session has: ToolSearch for each capability ("calendar events", "meeting notes transcript", "chat messages search"). Do not assume any product.
 2. Ask one question with what you found as the defaults: "Which tool do you use for your calendar, for meeting notes and for chat? (found: …; say 'none' to leave a source out)". A user may name a tool that is not connected yet.
 3. Write the answers to `"sources"` in `<repo>/cockpit.config.json` (edit the file; keep every other key). On a new install you can pass them to the installer instead: `--calendar "<tool>" --meetings "<tool>" --chat "<tool>"`, with `off` for a source they do not want.
-   - a tool they named → its name as they said it, e.g. `"meetings": "<their notetaker>"`. It is a hint: `/sync` looks for a connected tool that matches it and uses only that one.
+   - a tool they named → the name its tools carry (look at the tool names ToolSearch showed: for `mcp__acme_notes__list_meetings` write `"acme notes"`), e.g. `"meetings": "<their notetaker>"`. It is a hint: `/sync` looks for a connected tool that matches it and uses only that one, and a headless run keeps only allow-list tools whose name carries it.
    - "none" / they do not want it read → `false`.
    - "whatever is connected" or no preference → leave the key out.
 4. For each source that is on and connected, check it with one small read (today's events; meetings from today; a search for their own messages today). Approving these reads here also shows them what the sync will read.
 5. Tell them in one short list what is connected, what is missing and what is off. Missing tools are connected by them in Claude under **Settings → Connectors** (or as an MCP server in Claude Code); you never touch credentials.
-6. Headless runs (`scripts/run_sync.sh`, `scripts/run_backfill.sh`, cron) may only call tools on their allow list. `cd <repo> && npm run doctor` prints how many connector tools that is; the list of known ones is `KNOWN_TOOLS` in `<repo>/lib/sources.ts`. If the tool they use is not there, add its read-only tool names (list, search, get; as ToolSearch shows them, e.g. `mcp__<server>__<tool>`, or `mcp__<server>` for the whole server) to `"syncTools"` in the config. The scheduled task in the Claude desktop app (step 7) needs no list.
+6. Headless runs (`scripts/run_sync.sh`, `scripts/run_backfill.sh`, cron) may only call tools on their allow list. `cd <repo> && npm run doctor` prints how many connector tools that is and warns when a hinted source has none; the list of known ones is `KNOWN_TOOLS` in `<repo>/lib/sources.ts`. If the tool they use is not there, add its read-only tool names (list, search, get; as ToolSearch shows them, e.g. `mcp__<server>__<tool>`, or `mcp__<server>` for the whole server) to `"syncTools"` in the config. The scheduled task in the Claude desktop app (step 7) needs no list.
 
 ## 5. First sync
 

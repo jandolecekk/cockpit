@@ -13,9 +13,13 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 - Source links. Context items can carry a link to where they came from: the meeting's notes or recording page, the chat message, the pull request, the commit. The timeline, the weekly review, a task's "Why it's here" and meeting prep show "Open source"; until now only chat items whose reference happened to be a link had one. `/sync` and `/backfill` store the permalink when the source tool gives one (MCP: `push_context` takes `url`). Only `http(s)` links are stored and shown, and they open without a referrer.
 - A session's `claude --resume` command is now also in the task detail (for a task that came from a session), in the weekly review and in meeting prep, not only in the timeline and on the project page.
 - Your database gets the new `url` column on the first start after the update; nothing to do, and no existing item changes.
+- `"userEmails"` in the config: your own e-mail addresses, so a calendar event that lists them never counts you as an attendee. `npm run setup` takes `--emails`.
 
 **Changed**
 - `/sync` stores each meeting's attendees by full name (or e-mail address) instead of first names, and tags meeting notes with everyone who was present, so meeting prep can match them. Existing data keeps working: first names match when only one person has that name.
+- Attendees are stored one per line, so a name such as "Novak, Anna" stays one person. Events stored earlier are still read.
+- `"syncTools"` accepts only MCP names (`mcp__<server>` or `mcp__<server>__<tool>`) and a few built-in read tools; anything else is ignored and `npm run doctor` lists it. A hint in `"sources"` that names another product leaves the built-in connectors of that source off the headless allow list, and doctor warns when a hinted source has no tool a headless run may call.
+- The headless runners stop with a message when they cannot work out their tool list, instead of running without connectors.
 - The headless runners (`scripts/run_sync.sh`, `scripts/run_backfill.sh`) take their list of connector tools from `lib/sources.ts` and your `"syncTools"`. Nothing to do when you update: the same connectors as before are allowed, minus any source you switch off.
 
 ## 0.4.0 — 2026-12-13

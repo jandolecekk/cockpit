@@ -1,5 +1,8 @@
 {
   "userName": "Alex",
+  "userEmails": [
+    "alex@example.com"
+  ],
   "language": "en",
   "projectsRoot": "~/projects",
   "exclude": [],

@@ -8,6 +8,7 @@ import { addWorkdays } from "./dates.ts";
 import { isProjectColor, pickProjectColor, type ProjectColorName } from "./ui-format.ts";
 import { isProjectStatus, type ProjectEdit } from "./project-edit.ts";
 import { httpUrl, sessionIdOf, sourceUrl } from "./links.ts";
+import { joinAttendees } from "./events.ts";
 
 export type TaskStatus = "todo" | "doing" | "waiting" | "done" | "dropped";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "waiting", "done", "dropped"];
@@ -1131,7 +1132,7 @@ export function setEvents(
       hm(e.start),
       hm(e.end),
       e.title,
-      Array.isArray(e.attendees) ? e.attendees.join(", ") : n(e.attendees),
+      Array.isArray(e.attendees) ? joinAttendees(e.attendees) : n(e.attendees),
       n(e.location),
       n(e.source_ref),
     );

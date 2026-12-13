@@ -2,7 +2,7 @@
 // the git guard that keeps personal data out of commits and macOS notifications.
 //   npm run setup                 asks before every step
 //   npm run setup -- --yes        accepts the defaults (still never overwrites an existing config)
-// Flags: --name <n> --lang en|cs --root <dir> --exclude <folder,folder> --calendar <tool|off> --meetings <tool|off> --chat <tool|off> --no-seed --no-mcp --no-hook --no-app --no-guard --no-notify --protect-main
+// Flags: --name <n> --lang en|cs --root <dir> --exclude <folder,folder> --emails <you@example.com,…> --calendar <tool|off> --meetings <tool|off> --chat <tool|off> --no-seed --no-mcp --no-hook --no-app --no-guard --no-notify --protect-main
 // Every step is safe to re-run: it skips what is already in place.
 import fs from "node:fs";
 import os from "node:os";
@@ -88,7 +88,9 @@ if (fs.existsSync(configFile)) {
     const v = opt(key)?.trim();
     if (v) sources[key] = /^(off|false|none|no)$/i.test(v) ? false : v;
   }
-  const config = { userName, language: language === "cs" ? "cs" : "en", projectsRoot, exclude: (opt("exclude") ?? "").split(",").map((x) => x.trim()).filter(Boolean), timezone, sources, syncTools: [] as string[] };
+  // The user's own addresses: calendar events that list them do not count the user as an attendee.
+  const userEmails = (opt("emails") ?? "").split(",").map((x) => x.trim()).filter((x) => x.includes("@"));
+  const config = { userName, userEmails, language: language === "cs" ? "cs" : "en", projectsRoot, exclude: (opt("exclude") ?? "").split(",").map((x) => x.trim()).filter(Boolean), timezone, sources, syncTools: [] as string[] };
   fs.writeFileSync(configFile, JSON.stringify(config, null, 2) + "\n");
   ok(`written (timezone ${timezone}; add folders to "exclude" to keep them out)`);
 }

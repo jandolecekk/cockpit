@@ -152,8 +152,8 @@ At the start of every run `/sync` looks at the tools the session has and uses wh
 }
 ```
 
-- **A text** is a hint: the tool's or the MCP server's name, in your own words. `/sync` uses the connected tool that matches it and no other.
-- **`false`** switches the source off; it is never read.
+- **A text** is a hint: the tool's or the MCP server's name. `/sync` uses the connected tool that matches it and no other. For headless runs the hint also narrows the allow list: built-in defaults for that source stay only if their name carries the hint, so naming another product leaves them out (then add yours to `syncTools`; `npm run doctor` warns when a hinted source has no tool a headless run may call).
+- **`false`** (or the text `"off"`) switches the source off; it is never read.
 - **Left out** means automatic: every fitting tool that is connected (the same meeting found in two tools is stored once).
 
 **To plug in another tool:** connect it in Claude (or add its MCP server), put its name in `sources`, and run `/sync`. For the headless runners (`scripts/run_sync.sh`, `scripts/run_backfill.sh`, cron) also list its read-only tool names in `syncTools`, e.g. `["mcp__my-notes-mcp__list_notes", "mcp__my-notes-mcp__get_note"]` or `["mcp__my-notes-mcp"]` for the whole server: a headless run may only call tools on its allow list, which holds a few common connectors (`KNOWN_TOOLS` in [`lib/sources.ts`](lib/sources.ts)) plus yours. A sync started by the Claude desktop app's scheduled task or by hand in a session needs no list. `/setup` asks which tools you use and writes both settings; `npm run doctor` shows them.
@@ -174,7 +174,7 @@ For each of today's meetings, cockpit puts together a short prep from what it al
 
 Click a meeting in the day strip to see it. A meeting that starts within two hours (or is running) also gets a "Next meeting" card on Today. Nothing is shown for a meeting with nobody cockpit knows, and a part with nothing in it is left out. In a Claude Code session, "prep me for my next meeting" uses the same data (`get_meeting_prep`).
 
-The prep is only as good as what `/sync` stores: the calendar source must give attendees, and meeting notes must be tagged with the people who were there. Both are in the `/sync` skill; a person's e-mail address saved as an alias (People → the person, or `upsert_entity`) makes calendar addresses match.
+The prep is only as good as what `/sync` stores: the calendar source must give attendees, and meeting notes must be tagged with the people who were there. Both are in the `/sync` skill; a person's e-mail address saved as an alias (People → the person, or `upsert_entity`) makes calendar addresses match. An address matches only as an exact alias (or when it spells the person's full name); it is never matched by first name. Your own addresses go in `userEmails`. Items and tasks of projects in `exclude` are never shown.
 
 ## Use it from Claude Code
 
@@ -250,13 +250,14 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 | Key | Default | Meaning |
 |---|---|---|
 | `userName` | `there` | First name for the greeting |
+| `userEmails` | `[]` | Your own e-mail addresses. A calendar event that lists one of them does not count you as an attendee in meeting prep. An address that is just your name (`alex@…` for Alex) is recognised without it |
 | `language` | `en` | UI language: `en` or `cs` |
 | `projectsRoot` | `~/projects` | One folder per project |
 | `exclude` | `[]` | Folder names that never enter the cockpit |
 | `timezone` | system timezone | Used for "today", the calendar and the brief |
 | `backups` | `14` | Daily database backups to keep in `data/backups/`; `0` turns them off |
 | `sources` | `{}` | Which tool `/sync` reads `calendar`, `meetings` and `chat` with: a name as a hint, `false` for off, left out for any connected tool (see [Sources](#sources)) |
-| `syncTools` | `[]` | Tool names the headless `/sync` and `/backfill` runs may call besides the known connectors, e.g. `"mcp__my-notes-mcp__list_notes"` |
+| `syncTools` | `[]` | Tool names the headless `/sync` and `/backfill` runs may call besides the known connectors: `"mcp__<server>__<tool>"` or `"mcp__<server>"`, e.g. `"mcp__my-notes-mcp__list_notes"`. Anything else is ignored (doctor lists it) |
 | `notifications.enabled` | `false` | macOS notifications; `npm run notify:install` turns them on (see [Notifications](#notifications)) |
 | `notifications.newTasks` | `true` | Tasks Claude added or closed, and the "sync done" summary |
 | `notifications.morningAt` / `afternoonAt` | `"08:30"` / `"16:00"` | Morning summary with follow-ups, afternoon reminder; `null` turns one off |

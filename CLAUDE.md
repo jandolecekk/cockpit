@@ -10,7 +10,7 @@ Personal notes, status and private docs go in `CLAUDE.local.md` and `private/`; 
 - The engine (app, skills, scripts, hooks, schema) is shareable; the data is private. Never hard-code home paths, personal names or machine-specific values: read them from `cockpit.config.json` (see `lib/config.ts`).
 - Every context line carries its source. No source → leave it out. Never invent.
 - Folders listed in the config's `exclude` never enter the cockpit.
-- Sources are capabilities, not products: never hard-wire a calendar, meeting-notes or chat tool in skills, scripts or code. `/sync` discovers what is connected; `sources` in the config steers it (`lib/sources.ts`, README "Sources").
+- Sources are capabilities, not products. A named connector may appear in one place only: `KNOWN_TOOLS` in `lib/sources.ts`, as an optional default for headless runs that a hint or `false` in the config removes. Skills, scripts, the UI and other code never name a calendar, meeting-notes or chat tool as the way to do something (examples in a list of several are fine). `/sync` discovers what is connected; `sources` in the config steers it (README "Sources").
 - Stack: Next.js + Tailwind, SQLite via the built-in `node:sqlite` (Node 22.18+, no native deps), MCP server over stdio in the same repo. Keep the schema portable to Postgres.
 
 ## Layout

@@ -2,6 +2,7 @@
 // and what is open on both sides. Computed from what the cockpit already holds (no model call),
 // read-only. The matching and assembling are pure functions; getMeetingPrep runs the queries.
 import { getConfig, localDate, localHm } from "./config.ts";
+import { eventWindow, splitAttendees, toMin } from "./events.ts";
 import { getDb, listTasks, resumeFor, slugify, type CalEvent, type ContextItem, type Entity, type Task } from "./db.ts";
 import { sourceUrl } from "./links.ts";
 
@@ -49,16 +50,53 @@ type Person = Pick<Entity, "id" | "name" | "aliases" | "notes">;
 const tokens = (s: string) => s.trim().split(/\s+/).filter(Boolean);
 const firstToken = (s: string) => slugify(s).split("-")[0] || "";
 const aliasesOf = (p: Person) => (p.aliases || "").split(",").map((a) => a.trim()).filter(Boolean);
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** The text as a whole word or phrase (letters and digits around it do not count). */
-const wordRe = (s: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(s)}($|[^\\p{L}\\p{N}])`, "iu");
+/** The words of a text: runs of letters and digits, as written. */
+const wordsOf = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/** A text as " word word word ", lower case: a phrase is in it as a whole word when " phrase " is. */
+const padded = (words: string[]) => ` ${words.join(" ").toLowerCase()} `;
+const isMail = (s: string) => /^[^@\s]+@[^@\s]+$/.test(s);
 
-/** "Anna Novak, ben@example.com; Chloe" → the separate attendees. */
-export function splitAttendees(attendees: string | null | undefined): string[] {
-  return (attendees || "")
-    .split(/[,;\n]/)
-    .map((a) => a.trim())
-    .filter(Boolean);
+export { splitAttendees };
+
+// ---------- an index over the people, built once ----------
+
+type Index<P extends Person> = {
+  /** Slug of a full name → the person (the first with that name). */
+  byName: Map<string, P>;
+  /** Slug of an alias that is not an address → the person. */
+  byAlias: Map<string, P>;
+  /** Lower-cased e-mail alias → the person. */
+  byMail: Map<string, P>;
+  /** First-name slug → everyone with that first name. */
+  byFirst: Map<string, P[]>;
+  patterns: Map<number, { full: string[]; first: string | null }>;
+};
+const indexes = new WeakMap<object, Index<Person>>();
+
+/**
+ * Lookup tables over a list of people. Kept per list, so a page that prepares several meetings
+ * (and matches every task) walks the people once instead of once per person and event.
+ */
+function indexOf<P extends Person>(people: P[]): Index<P> {
+  const hit = indexes.get(people);
+  if (hit) return hit as unknown as Index<P>;
+  const ix: Index<P> = { byName: new Map(), byAlias: new Map(), byMail: new Map(), byFirst: new Map(), patterns: new Map() };
+  for (const p of people) {
+    const name = slugify(p.name);
+    if (name && !ix.byName.has(name)) ix.byName.set(name, p);
+    for (const a of aliasesOf(p)) {
+      if (a.includes("@")) {
+        if (!ix.byMail.has(a.toLowerCase())) ix.byMail.set(a.toLowerCase(), p);
+      } else {
+        const slug = slugify(a);
+        if (slug && !ix.byAlias.has(slug)) ix.byAlias.set(slug, p);
+      }
+    }
+    const first = firstToken(p.name);
+    if (first) ix.byFirst.set(first, [...(ix.byFirst.get(first) || []), p]);
+  }
+  indexes.set(people, ix as unknown as Index<Person>);
+  return ix;
 }
 
 /**
@@ -66,65 +104,124 @@ export function splitAttendees(attendees: string | null | undefined): string[] {
  * name, the address and the address read as a name ("anna novak").
  */
 export function attendeeCandidates(raw: string): string[] {
-  const out: string[] = [];
-  const angle = raw.match(/^(.*?)<([^>]+)>\s*$/);
-  const name = (angle ? angle[1] : raw).replace(/["']/g, "").trim();
-  const mail = (angle ? angle[2] : raw).trim();
-  if (name && !name.includes("@")) out.push(name);
-  if (/^[^@\s]+@[^@\s]+$/.test(mail)) {
-    out.push(mail);
-    const local = mail.split("@")[0].replace(/\+.*$/, "").replace(/[._-]+/g, " ").replace(/\d+/g, "").trim();
-    if (local) out.push(local);
-  }
+  const { name, mail, local } = parseAttendee(raw);
+  const out = [name, mail, local].filter((x): x is string => !!x);
   return out.length ? out : [raw.trim()];
 }
 
+function parseAttendee(raw: string): { name: string | null; mail: string | null; local: string | null } {
+  const angle = raw.match(/^(.*?)<([^>]+)>\s*$/);
+  const name = (angle ? angle[1] : raw).replace(/["']/g, "").trim();
+  const mail = (angle ? angle[2] : raw).trim();
+  const isAddress = isMail(mail);
+  const local = isAddress ? mail.split("@")[0].replace(/\+.*$/, "").replace(/[._-]+/g, " ").replace(/\d+/g, "").trim() : "";
+  return { name: name && !name.includes("@") ? name : null, mail: isAddress ? mail : null, local: local || null };
+}
+
 /**
- * The person a name stands for: the full name, an alias (an e-mail address kept as an alias
- * matches too), or a first name when exactly one person has it. Two full names that differ are
- * two people. Null when nobody or more than one person fits.
+ * The person a name stands for: the full name, an alias, or a first name when exactly one person
+ * has it. Two full names that differ are two people. An e-mail address matches only a person who
+ * has exactly that address as an alias: an address says nothing about a first name
+ * ("anna.svoboda@…" is not the one Anna the cockpit knows). `exact` switches the first-name
+ * reading off for any name. Null when nobody or more than one person fits.
  */
-export function matchPerson<P extends Person>(name: string, people: P[]): P | null {
-  const slug = slugify(name);
+export function matchPerson<P extends Person>(name: string, people: P[], opts: { exact?: boolean } = {}): P | null {
+  const ix = indexOf(people);
+  const text = name.trim();
+  if (text.includes("@")) return ix.byMail.get(text.toLowerCase()) ?? null;
+  const slug = slugify(text);
   if (!slug) return null;
-  const exact = people.find((p) => slugify(p.name) === slug) || people.find((p) => aliasesOf(p).some((a) => slugify(a) === slug));
-  if (exact) return exact;
-  const first = firstToken(name);
-  const same = people.filter((p) => firstToken(p.name) === first && (tokens(name).length === 1 || tokens(p.name).length === 1));
+  const exact = ix.byName.get(slug) || ix.byAlias.get(slug);
+  if (exact || opts.exact) return exact ?? null;
+  const same = (ix.byFirst.get(firstToken(text)) || []).filter((p) => tokens(text).length === 1 || tokens(p.name).length === 1);
   return same.length === 1 ? same[0] : null;
 }
 
 /** People named in a text (a meeting title): full names and aliases, and first names only one person has. */
 export function peopleInText<P extends Person>(text: string, people: P[]): P[] {
-  return people.filter((p) => personPatterns(p, people).some((re) => re.test(text)));
+  return people.filter((p) => mentions(text, p, people));
 }
 
-function personPatterns(p: Person, all: Person[]): RegExp[] {
-  const names = [p.name, ...aliasesOf(p).filter((a) => !a.includes("@"))];
-  const first = tokens(p.name)[0];
-  if (first && first.length >= 3 && all.filter((o) => firstToken(o.name) === firstToken(first)).length === 1) names.push(first);
-  return [...new Set(names)].filter((nm) => nm.length >= 3).map(wordRe);
+function patternsOf<P extends Person>(p: P, all: P[]) {
+  const ix = indexOf(all);
+  let pat = ix.patterns.get(p.id);
+  if (!pat) {
+    const names = [p.name, ...aliasesOf(p).filter((a) => !a.includes("@"))];
+    const first = tokens(p.name)[0];
+    const unique = !!first && first.length >= 3 && (ix.byFirst.get(firstToken(first)) || []).length === 1;
+    pat = {
+      full: [...new Set(names)].filter((nm) => nm.length >= 3).map((nm) => padded(wordsOf(nm))).filter((x) => x.trim()),
+      first: unique && tokens(p.name).length > 1 ? first : null,
+    };
+    ix.patterns.set(p.id, pat);
+  }
+  return pat;
 }
 
 /**
- * Who a meeting is with. Attendees are matched to people; the user's own name is left out. An
- * event without attendees falls back to the people named in its title ("1:1 with Anna").
+ * Does the text name this person? A full name or an alias counts as a whole word in any case. A
+ * first name that only this person has counts too; with `strict` (task titles, where "Mark the
+ * invoice as paid" must not find Mark) it has to be written as the name is, capital included, and
+ * not be the first word of the text.
+ */
+function mentions<P extends Person>(text: string, p: P, all: P[], strict = false): boolean {
+  const pat = patternsOf(p, all);
+  const { words, line } = readText(text);
+  if (pat.full.some((phrase) => line.includes(phrase))) return true;
+  if (!pat.first) return false;
+  if (!strict) return line.includes(` ${pat.first.toLowerCase()} `);
+  return words.some((w, i) => i > 0 && w === pat.first);
+}
+
+// The text being matched is read once, not once per person.
+let lastText: { text: string; words: string[]; line: string } | null = null;
+function readText(text: string) {
+  if (lastText?.text !== text) {
+    const words = wordsOf(text);
+    lastText = { text, words, line: padded(words) };
+  }
+  return lastText;
+}
+
+/** Who the user is, to leave them out of their own meetings. */
+export type Self = { name?: string; emails?: string[] };
+
+function isSelf(a: ReturnType<typeof parseAttendee>, raw: string, self: Self): boolean {
+  const full = self.name ? slugify(self.name) : "";
+  const first = self.name ? firstToken(self.name) : "";
+  const mine = (self.emails || []).map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (a.mail && mine.includes(a.mail.toLowerCase())) return true;
+  if (!full) return false;
+  if (slugify(a.name ?? (a.mail ? "" : raw)) === full) return true;
+  // An address with no display name: the part before @ is the user's name or first name.
+  const local = a.local ? slugify(a.local) : "";
+  return !!local && !a.name && (local === full || local === first);
+}
+
+/**
+ * Who a meeting is with. Each attendee is matched by display name first, then by address (an
+ * exact alias), then by the address read as a full name; the user is left out. An event without
+ * attendees falls back to the people named in its title ("1:1 with Anna").
  */
 export function matchEventPeople<P extends Person>(
   event: Pick<CalEvent, "title" | "attendees">,
   people: P[],
-  userName?: string,
+  self?: string | Self,
 ): { people: P[]; unmatched: string[] } {
-  const self = userName ? slugify(userName) : "";
+  const me: Self = typeof self === "string" ? { name: self } : (self ?? {});
   const found = new Map<number, P>();
   const unmatched: string[] = [];
   const attendees = splitAttendees(event.attendees);
   for (const raw of attendees) {
-    const candidates = attendeeCandidates(raw);
-    if (self && candidates.some((c) => slugify(c) === self)) continue;
-    const hit = candidates.map((c) => matchPerson(c, people)).find(Boolean);
+    const a = parseAttendee(raw);
+    if (isSelf(a, raw, me)) continue;
+    const hit =
+      (a.name ? matchPerson(a.name, people) : null) ||
+      (a.mail ? matchPerson(a.mail, people) : null) ||
+      (a.local ? matchPerson(a.local, people, { exact: true }) : null) ||
+      (!a.name && !a.mail ? matchPerson(raw, people) : null);
     if (hit) found.set(hit.id, hit);
-    else unmatched.push(candidates[0]);
+    else unmatched.push(a.name || a.mail || raw.trim());
   }
   if (!attendees.length) for (const p of peopleInText(event.title, people)) found.set(p.id, p);
   return { people: [...found.values()], unmatched: [...new Set(unmatched)] };
@@ -175,12 +272,12 @@ export function assemblePrep(input: {
     }));
 
   const refs = new Set(input.taggedRefs);
-  const patterns = people.flatMap((p) => personPatterns(p, allPeople));
+  const named = (text: string, strict = false) => people.some((p) => mentions(text, p, allPeople, strict));
   const fromThem = (t: Task) => !!t.source_ref && (refs.has(t.source_ref) || refs.has(t.source_ref.split("#")[0]));
   const waitsOnThem = (t: Task) => {
     if (t.status !== "waiting" || !t.waiting_on) return false;
     const who = matchPerson(t.waiting_on, allPeople);
-    return who ? ids.has(who.id) : patterns.some((re) => re.test(t.waiting_on!));
+    return who ? ids.has(who.id) : named(t.waiting_on);
   };
   const byDue = (a: Task, b: Task) => (a.due || "9999").localeCompare(b.due || "9999") || a.priority - b.priority || a.id - b.id;
   const slim = (t: Task): PrepTask => ({
@@ -195,7 +292,7 @@ export function assemblePrep(input: {
   });
   const open = people.length ? input.tasks.filter((t) => t.status === "todo" || t.status === "doing" || t.status === "waiting") : [];
   const waiting = open.filter(waitsOnThem).sort(byDue);
-  const mine = open.filter((t) => !waitsOnThem(t) && (patterns.some((re) => re.test(t.title)) || fromThem(t))).sort(byDue);
+  const mine = open.filter((t) => !waitsOnThem(t) && (named(t.title, true) || fromThem(t))).sort(byDue);
   return {
     event,
     people: people.map((p) => ({ id: p.id, name: p.name, notes: p.notes })),
@@ -220,9 +317,19 @@ function allPeople(): Entity[] {
   return getDb().prepare("SELECT * FROM entities WHERE kind = 'person'").all().map((r) => plain<Entity>(r));
 }
 
+/** The config's `exclude` as project slugs, lower case (a folder name and its slug both count). */
+function excludedProjects(): string[] {
+  const list = getConfig().exclude;
+  return [...new Set((Array.isArray(list) ? list : []).filter((x) => typeof x === "string" && x.trim()).flatMap((x) => [x.trim().toLowerCase(), slugify(x)]))].filter(Boolean);
+}
+
 function prepFor(event: CalEvent, persons: Entity[], tasks: Task[]): MeetingPrep {
   const db = getDb();
-  const { people, unmatched } = matchEventPeople(event, persons, getConfig().userName);
+  const cfg = getConfig();
+  const { people, unmatched } = matchEventPeople(event, persons, { name: cfg.userName, emails: cfg.userEmails });
+  // Projects (folders) the config keeps out of the cockpit never show in a prep either.
+  const hidden = excludedProjects();
+  const notHidden = hidden.length ? ` AND (c.project IS NULL OR LOWER(c.project) NOT IN (${hidden.map(() => "?").join(",")}))` : "";
   let items: (ContextItem & { entity_ids: number[] })[] = [];
   let taggedRefs: string[] = [];
   if (people.length) {
@@ -232,10 +339,10 @@ function prepFor(event: CalEvent, persons: Entity[], tasks: Task[]): MeetingPrep
       .prepare(
         `SELECT c.*, GROUP_CONCAT(ce.entity_id) AS entity_ids FROM context_items c
          JOIN context_entities ce ON ce.context_id = c.id
-         WHERE ce.entity_id IN (${marks}) AND c.kind IN (${PREP_KINDS.map(() => "?").join(",")})
+         WHERE ce.entity_id IN (${marks}) AND c.kind IN (${PREP_KINDS.map(() => "?").join(",")})${notHidden}
          GROUP BY c.id ORDER BY c.ts DESC LIMIT 20`,
       )
-      .all(...ids, ...PREP_KINDS)
+      .all(...ids, ...PREP_KINDS, ...hidden)
       .map((r) => {
         const row = plain<ContextItem & { entity_ids: string }>(r);
         return { ...row, entity_ids: String(row.entity_ids).split(",").map(Number) };
@@ -244,12 +351,13 @@ function prepFor(event: CalEvent, persons: Entity[], tasks: Task[]): MeetingPrep
       db
         .prepare(
           `SELECT DISTINCT c.source_ref FROM context_items c JOIN context_entities ce ON ce.context_id = c.id
-           WHERE ce.entity_id IN (${marks}) AND c.source_ref IS NOT NULL`,
+           WHERE ce.entity_id IN (${marks}) AND c.source_ref IS NOT NULL${notHidden}`,
         )
-        .all(...ids) as { source_ref: string }[]
+        .all(...ids, ...hidden) as { source_ref: string }[]
     ).map((r) => r.source_ref);
   }
-  const prep = assemblePrep({ event, people, unmatched, allPeople: persons, items, taggedRefs, tasks });
+  const shown = hidden.length ? tasks.filter((t) => !t.project || !hidden.includes(t.project.toLowerCase())) : tasks;
+  const prep = assemblePrep({ event, people, unmatched, allPeople: persons, items, taggedRefs, tasks: shown });
   for (const item of prep.lastTime) item.resume = item.kind === "session" ? resumeFor(item.source_ref, item.project) : null;
   return prep;
 }
@@ -259,16 +367,22 @@ export function getEvent(id: number): CalEvent | null {
   return row ? plain<CalEvent>(row) : null;
 }
 
-/** The meeting that is running or comes next: today's first that has not ended, else the first of a later day. */
+/**
+ * The meeting that is running or comes next: today's first that has not ended, else the first of a
+ * later day. An event without an end lasts 30 minutes and one that ends "before" it starts runs
+ * past midnight, as on Today (lib/events.ts).
+ */
 export function nextEvent(date: string = localDate(), hm: string = localHm()): CalEvent | null {
-  const row = getDb()
-    .prepare(
-      `SELECT * FROM events
-       WHERE date > ? OR (date = ? AND start IS NOT NULL AND COALESCE("end", start) > ?)
-       ORDER BY date, COALESCE(start, '') LIMIT 1`,
-    )
-    .get(date, date, hm);
-  return row ? plain<CalEvent>(row) : null;
+  const db = getDb();
+  const now = toMin(hm) ?? 0;
+  const today = db.prepare(`SELECT * FROM events WHERE date = ? AND start IS NOT NULL ORDER BY start, id`).all(date).map((r) => plain<CalEvent>(r));
+  const open = today.find((e) => {
+    const w = eventWindow(e);
+    return !!w && w.end > now;
+  });
+  if (open) return open;
+  const later = db.prepare(`SELECT * FROM events WHERE date > ? ORDER BY date, COALESCE(start, ''), id LIMIT 1`).get(date);
+  return later ? plain<CalEvent>(later) : null;
 }
 
 /** Prep for one event, by id or "next". Null when there is no such event. */

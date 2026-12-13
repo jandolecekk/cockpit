@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import type { CalEvent } from "@/lib/db";
 import type { MeetingPrep } from "@/lib/meeting-prep";
+import { attendeeLine } from "@/lib/events";
 import { useI18n } from "./I18n";
 import { nowMinutes, PrepBody, PrepPeople, toMin } from "./MeetingPrep";
 
@@ -125,7 +126,7 @@ export function DayStrip({
                   onKeyDown={(ev) => ev.key === "Escape" && setOpen(null)}
                   aria-expanded={shown}
                   aria-controls="day-strip-detail"
-                  title={`${fmt(s)}–${fmt(end)} ${e.title}${e.attendees ? `\n${e.attendees}` : ""}`}
+                  title={`${fmt(s)}–${fmt(end)} ${e.title}${e.attendees ? `\n${attendeeLine(e.attendees)}` : ""}`}
                   className={clsx(
                     "relative flex size-full cursor-pointer items-center overflow-hidden rounded-md text-left",
                     live ? "bg-accent-fill text-accent-ink" : past ? "bg-panel-3/50 text-ink-3" : "bg-accent-soft text-ink",
@@ -170,7 +171,7 @@ export function DayStrip({
                 {fmt(picked.s)}–{fmt(picked.end)}
               </span>
               <span className="font-medium">{picked.e.title}</span>
-              {!pickedPrep && picked.e.attendees && <span className="text-ink-3"> · {picked.e.attendees}</span>}
+              {!pickedPrep && picked.e.attendees && <span className="text-ink-3"> · {attendeeLine(picked.e.attendees)}</span>}
             </p>
             {pickedPrep && (
               <div className="flex flex-col gap-3 pt-2 pb-1.5">
