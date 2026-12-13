@@ -1,6 +1,7 @@
 // Read-only activity queries for the contribution heatmap and the weekly review.
 // Days are local dates (YYYY-MM-DD in the configured timezone); weeks start on Monday.
-import { getDb, type ContextItem, type Task, type TaskEvent } from "./db.ts";
+import { droppedFeedback, getDb, type ContextItem, type Task, type TaskEvent } from "./db.ts";
+import type { DropReason } from "./drop-reasons.ts";
 import { localDate } from "./config.ts";
 import { addDays } from "./dates.ts";
 
@@ -81,6 +82,25 @@ export function firstActivityDate(): string | null {
     .prepare("SELECT MIN(x) AS first FROM (SELECT MIN(ts) AS x FROM context_items UNION ALL SELECT MIN(created_at) FROM tasks)")
     .get() as { first: string | null } | undefined;
   return row?.first ? localDate(new Date(row.first)) : null;
+}
+
+/** How many of the week's dropped tasks carry each reason; `none` = dropped without one. */
+export type DropReasonStats = Record<DropReason | "none", number> & { total: number };
+
+/**
+ * The tasks Claude created that were dropped in the local week starting `monday` (and are still
+ * dropped), counted by the reason given: what /sync gets wrong, in the user's own words.
+ */
+export function dropReasonStats(monday: string): DropReasonStats {
+  const sunday = addDays(monday, 6);
+  const out: DropReasonStats = { done: 0, not_mine: 0, duplicate: 0, irrelevant: 0, none: 0, total: 0 };
+  for (const d of droppedFeedback({ since: before(monday), until: after(sunday), limit: 500 })) {
+    const day = localDate(new Date(d.dropped_at));
+    if (day < monday || day > sunday) continue;
+    out[d.reason ?? "none"]++;
+    out.total++;
+  }
+  return out;
 }
 
 export type TriageOutcome = "kept" | "dropped" | "done" | "planned";

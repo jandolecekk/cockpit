@@ -11,6 +11,7 @@ import { isProjectColor, pickProjectColor, type ProjectColorName } from "./ui-fo
 import { isProjectStatus, type ProjectEdit } from "./project-edit.ts";
 import { httpUrl, sessionIdOf, sourceUrl } from "./links.ts";
 import { joinAttendees } from "./events.ts";
+import { isDropReason, sourceKind, type DropReason } from "./drop-reasons.ts";
 
 export type TaskStatus = "todo" | "doing" | "waiting" | "done" | "dropped";
 export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "waiting", "done", "dropped"];
@@ -63,8 +64,9 @@ export type TaskEventKind =
   | "title"
   | "note"
   | "triage" // new_value: kept | dropped | done | planned, or no decision yet: opened (in the drawer) | seen (all marked seen at once)
-  | "follow_up"; // new_value: reply | nudge | giveup
-export const TASK_EVENT_KINDS: TaskEventKind[] = ["created", "status", "due", "project", "priority", "waiting_on", "title", "note", "triage", "follow_up"];
+  | "follow_up" // new_value: reply | nudge | giveup
+  | "drop_reason"; // new_value: done | not_mine | duplicate | irrelevant (lib/drop-reasons.ts); written with the drop or right after it
+export const TASK_EVENT_KINDS: TaskEventKind[] = ["created", "status", "due", "project", "priority", "waiting_on", "title", "note", "triage", "follow_up", "drop_reason"];
 /** One line of a task's history. Written with the change it records, never edited afterwards. */
 export type TaskEvent = {
   id: number;
@@ -76,7 +78,12 @@ export type TaskEvent = {
   new_value: string | null;
 };
 /** Options for a task write: who makes it (default "me") and an explicit triage or follow-up event to record with it. */
-export type TaskWrite = { actor?: TaskActor; event?: { kind: "triage" | "follow_up"; value: string } };
+export type TaskWrite = {
+  actor?: TaskActor;
+  event?: { kind: "triage" | "follow_up"; value: string };
+  /** Why the task is dropped: recorded only when the task is dropped after the write. */
+  dropReason?: DropReason;
+};
 
 export type ContextItem = {
   id: number;
@@ -846,6 +853,8 @@ function taskEventsOf(current: Task, next: Task, opts: TaskWrite): EventDraft[] 
     const added = after.startsWith(before) ? after.slice(before.length).trim() : "";
     out.push({ kind: "note", old: null, new: added ? added.slice(0, NOTE_CHARS) : null });
   }
+  // Last, so the reason always follows the drop it explains (droppedFeedback reads them in id order).
+  if (opts.dropReason && isDropReason(opts.dropReason) && next.status === "dropped") out.push({ kind: "drop_reason", old: null, new: opts.dropReason });
   return out;
 }
 
@@ -930,6 +939,67 @@ export function listRecentTaskEvents(o: { since?: string; kind?: TaskEventKind; 
   const sql = `SELECT e.*, t.title, t.project, t.source, t.created_by, t.status FROM task_events e JOIN tasks t ON t.id = e.task_id
     ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY e.ts DESC, e.id DESC LIMIT ?`;
   return plainAll(getDb().prepare(sql).all(...args, Math.max(1, Math.min(o.limit ?? 100, 500))));
+}
+
+/**
+ * Why dropped tasks were dropped, said after the drop: one reason for all of `ids` (a single drop,
+ * or all tasks of a bulk drop). Only tasks that are dropped now get the line; the others are left
+ * alone (the drop was undone meanwhile). A reason picked again replaces the earlier one for
+ * readers: the newest line after the drop counts. Returns how many tasks got it.
+ */
+export function recordDropReason(ids: number[], reason: DropReason, opts: { actor?: TaskActor } = {}): number {
+  if (!isDropReason(reason)) return 0;
+  const db = getDb();
+  return tx(db, () => {
+    let n = 0;
+    for (const id of [...new Set(ids)].filter((x) => Number.isInteger(x)).slice(0, 2000)) {
+      const task = getTask(id);
+      if (!task || task.status !== "dropped") continue;
+      // Only the history line: the task itself is not touched, so it does not read as changed
+      // again (notifications, the undo of a drop). Open windows refresh through changeStamp.
+      addTaskEvents(db, id, now(), opts.actor ?? "me", [{ kind: "drop_reason", old: null, new: reason }]);
+      n++;
+    }
+    return n;
+  });
+}
+
+export type DroppedTask = {
+  id: number;
+  title: string;
+  project: string | null;
+  source: string | null;
+  /** First word of the source: meeting, chat, session… (lib/drop-reasons.ts). */
+  source_kind: string | null;
+  created_by: string;
+  dropped_at: string;
+  dropped_by: TaskActor;
+  /** Null when no reason was given. */
+  reason: DropReason | null;
+};
+
+/**
+ * Tasks that are dropped now, newest drop first, each with the reason given for that drop (the
+ * newest "drop_reason" line after the last change to dropped), or null. By default the tasks
+ * Claude created: what the user threw away and why is what /sync learns from.
+ */
+export function droppedFeedback(o: { since?: string; until?: string; limit?: number; createdBy?: "claude" | "me" | "any" } = {}): DroppedTask[] {
+  const where = ["t.status = 'dropped'"];
+  const args: (string | number)[] = [];
+  const by = o.createdBy ?? "claude";
+  if (by !== "any") where.push("t.created_by = ?"), args.push(by);
+  if (o.since) where.push("d.ts >= ?"), args.push(toIso(o.since) ?? o.since);
+  if (o.until) where.push("d.ts < ?"), args.push(toIso(o.until) ?? o.until);
+  const sql = `SELECT t.id, t.title, t.project, t.source, t.created_by, d.ts AS dropped_at, d.actor AS dropped_by,
+      (SELECT r.new_value FROM task_events r WHERE r.task_id = t.id AND r.kind = 'drop_reason' AND r.id > d.id ORDER BY r.id DESC LIMIT 1) AS reason
+    FROM tasks t JOIN task_events d ON d.id = (
+      SELECT MAX(e.id) FROM task_events e WHERE e.task_id = t.id AND e.kind = 'status' AND e.new_value = 'dropped')
+    WHERE ${where.join(" AND ")} ORDER BY d.ts DESC, d.id DESC LIMIT ?`;
+  return plainAll<Omit<DroppedTask, "source_kind">>(getDb().prepare(sql).all(...args, Math.max(1, Math.min(o.limit ?? 20, 500)))).map((r) => ({
+    ...r,
+    source_kind: sourceKind(r.source),
+    reason: isDropReason(r.reason) ? r.reason : null,
+  }));
 }
 
 // ---------- context ----------
@@ -1759,7 +1829,7 @@ export function changeTask(
 
 /**
  * A short string that changes whenever something the pages show changes: tasks, context and its
- * tags, projects, people and topics, meetings, briefs, sync runs and sessions, and the date (so
+ * tags, the reasons given for drops, projects, people and topics, meetings, briefs, sync runs and sessions, and the date (so
  * Today turns over at midnight). The open app polls it (app/api/changes) and refreshes only when
  * it differs, so a task Claude adds over MCP shows up without reloading. app_state is left out on
  * purpose (notifications write there and are not shown), except the context revision (editing a
@@ -1772,6 +1842,7 @@ export function changeStamp(): string {
     .prepare(
       `SELECT
         (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') FROM tasks) AS tasks,
+        (SELECT COUNT(*) FROM task_events WHERE kind = 'drop_reason') AS dropReasons,
         (SELECT COUNT(*) || '.' || COALESCE(MAX(id), 0) || '.' || COALESCE(MAX(ts), '') FROM context_items) AS context,
         (SELECT COUNT(*) FROM context_entities) || '.' || (SELECT COUNT(*) FROM context_projects) AS tags,
         (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') || '.' || COALESCE(MAX(last_activity), '') FROM projects) AS projects,
