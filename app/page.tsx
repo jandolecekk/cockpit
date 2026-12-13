@@ -8,6 +8,7 @@ import { followUpDue } from "@/lib/waiting";
 import { briefLead, capitalize, daysSince, greeting, longDate, relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { keepAll } from "./actions";
+import { CloseDayPrompt } from "@/components/CloseDay";
 import { Card, Empty, Markdown, PageTitle, Pill, SectionTitle } from "@/components/ui";
 import { projectColor, todayEmptyText } from "@/lib/ui-format";
 import { DayStrip } from "@/components/DayStrip";
@@ -67,6 +68,7 @@ export default async function TodayPage() {
           {greeting()}, {getConfig().userName}
         </PageTitle>
         {lead && <p className="mt-2 text-[15px] leading-[22px] text-ink-2">{lead}</p>}
+        <CloseDayPrompt />
       </header>
 
       <div className="-mt-3">

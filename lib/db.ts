@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cockpitHome, getConfig, localDate } from "./config.ts";
 import { addWorkdays } from "./dates.ts";
+import { DAY_CLOSED_KEY } from "./day-close.ts";
 import { isProjectColor, pickProjectColor, type ProjectColorName } from "./ui-format.ts";
 import { isProjectStatus, type ProjectEdit } from "./project-edit.ts";
 
@@ -1457,9 +1458,10 @@ export function changeTask(
  * tags, projects, people and topics, meetings, briefs, sync runs and sessions, and the date (so
  * Today turns over at midnight). The open app polls it (app/api/changes) and refreshes only when
  * it differs, so a task Claude adds over MCP shows up without reloading. app_state is left out on
- * purpose (notifications write there and are not shown), except the context revision: editing a
+ * purpose (notifications write there and are not shown), except the context revision (editing a
  * context item in place or swapping its tags changes no count, id or newest timestamp, so those
- * writes bump it (bumpContextRev).
+ * writes bump it, bumpContextRev) and the "day closed" mark, so closing the day in one window
+ * reaches the others.
  */
 export function changeStamp(): string {
   const row = getDb()
@@ -1474,7 +1476,8 @@ export function changeStamp(): string {
         (SELECT COUNT(*) || '.' || COALESCE(MAX(created_at), '') FROM briefs) AS briefs,
         (SELECT COALESCE(MAX(id), 0) FROM sync_runs) AS syncs,
         (SELECT COUNT(*) || '.' || COALESCE(MAX(updated_at), '') FROM sessions) AS sessions,
-        (SELECT COALESCE(MAX(value), '0') FROM app_state WHERE key = '${CONTEXT_REV}') AS contextRev`,
+        (SELECT COALESCE(MAX(value), '0') FROM app_state WHERE key = '${CONTEXT_REV}') AS contextRev,
+        (SELECT COALESCE(MAX(value), '') FROM app_state WHERE key = '${DAY_CLOSED_KEY}') AS dayClosed`,
     )
     .get() as Record<string, string | number>;
   return [localDate(), ...Object.values(row)].join("|");

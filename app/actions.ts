@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import {
   createTask,
   changeTask,
@@ -18,6 +19,8 @@ import { localDate } from "@/lib/config";
 import { addDays, fridayAhead } from "@/lib/dates";
 import { DROP_ALL_DAYS, type StaleDrop } from "@/lib/stale";
 import { dropAllStaleTasks, dropStaleTask, undoStaleDrops } from "@/lib/stale-tasks";
+import { CARRY_ACTIONS, type CarryAction } from "@/lib/day-close";
+import { carryAllTomorrow, carryOver, closeDate, closeDay } from "@/lib/day-close-db";
 import { FOLLOW_UP_ACTIONS, followUpPatch, undoGiveUpPatch, type FollowUpAction, type GiveUpUndo } from "@/lib/waiting";
 
 const refresh = () => revalidatePath("/", "layout");
@@ -179,4 +182,32 @@ export async function dropAllStale(ids: number[]): Promise<StaleDrop[]> {
 export async function undoStaleDrop(drops: StaleDrop[]) {
   undoStaleDrops(drops);
   refresh();
+}
+
+// ----- close the day (/close, lib/day-close.ts) -----
+
+/** One carry-over button on a task left over today: tomorrow, a picked date, no date, or drop. */
+export async function carryTask(fd: FormData) {
+  const action = String(fd.get("action")) as CarryAction;
+  if (!CARRY_ACTIONS.includes(action)) return;
+  carryOver(idOf(fd), action, closeDate(), String(fd.get("date") || "") || null);
+  refresh();
+}
+
+/** The date picker of a left-over task (a client component). */
+export async function carryToDate(id: number, date: string) {
+  carryOver(id, "date", closeDate(), date);
+  refresh();
+}
+
+export async function carryAll() {
+  carryAllTomorrow();
+  refresh();
+}
+
+/** Step 3: remember that the day is closed, keep the optional note (an emptied line removes it), and go back to Today. */
+export async function closeTheDay(fd: FormData) {
+  closeDay(closeDate(), fd.get("note"));
+  refresh();
+  redirect("/");
 }
