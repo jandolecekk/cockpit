@@ -41,7 +41,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
 - **Timeline**: every context item with its source: an "Open source" link to the meeting notes, message, pull request or commit when the source tool gives one, and a one-click `claude --resume` command for a session.
 - **Meeting prep**: before a meeting, who it is with, what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
-- **MCP server** with 21 tools, so any Claude Code session can use the cockpit.
+- **MCP server** with 22 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
 - **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review and, if you turn it on, an evening nudge to close the day. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
@@ -72,6 +72,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 Claude may create tasks, but you decide which ones stay. New tasks show up under **New from Claude** until you keep or drop them. The server also guards what Claude can do:
 - Tasks are never deleted; dropping one sets its status to `dropped`.
 - A dropped task is never created again, and duplicates are caught.
+- **Triage that learns.** When you drop a task, a note at the foot of the window asks why: already done, not mine, duplicate or not relevant. One click, or the keys 1 to 4; skip it and nothing is lost, the task is dropped either way. The reason is kept in the task's history, the weekly review counts the week's dropped tasks from Claude by reason, and the next `/sync` reads the recent ones before it creates tasks: it leaves out what resembles a task you dropped as a duplicate, not yours or not relevant, and looks harder for proof that work is finished after "already done".
 - Claude closes a task only with evidence (a commit, a message, a session), and at most 10 per session.
 
 ## Requirements
@@ -183,7 +184,7 @@ Once the MCP server is registered for your user, any session can use the cockpit
 
 > "What's on today?" · "Add a task to website: ship the pricing page, due Friday" · "What did we decide about the pricing calculator?" · "What's going on with Anna?" · "Mark the Stripe task done, it shipped in a1b2c3d"
 
-Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `record_sync`.
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `get_triage_feedback`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `record_sync`.
 
 ### How Claude creates tasks
 
@@ -191,7 +192,7 @@ When you tell Claude "create a task ..." in a session, it creates the task right
 
 The `/sync` and `/backfill` runs and scheduled tasks never ask: they set a due date or project only when a source proves it (a meeting says "by Friday", the session was in that project) and leave the rest blank for you to fill in during triage.
 
-Claude never creates the same task twice (it updates the existing one) and never brings back, on its own, a task you dropped. It closes a task only with evidence, such as the commit or message that proves it is done, and at most 10 per session. Nothing is deleted: a task you don't want is dropped.
+Claude never creates the same task twice (it updates the existing one) and never brings back, on its own, a task you dropped. It closes a task only with evidence, such as the commit or message that proves it is done, and at most 10 per session. Nothing is deleted: a task you don't want is dropped. When Claude drops one for you it can record why (`update_task` with `reason`), and `get_triage_feedback` gives it the tasks it created that you dropped in the last 30 days, with the reason, so it does not create the like again.
 
 The server tells Claude these rules itself (MCP `instructions`), and every tool carries MCP annotations: read-only tools are marked `readOnlyHint`, and only `set_events`, `tag_context` and `merge_entities`, which replace or remove rows, are marked destructive. Clients that honour these hints can ask for fewer permissions; to skip the prompts entirely, allow the tools in `~/.claude/settings.json`, e.g. `"permissions": { "allow": ["mcp__cockpit__get_today", "mcp__cockpit__list_tasks"] }`, or `"mcp__cockpit"` for all of them.
 

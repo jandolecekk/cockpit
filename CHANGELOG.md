@@ -3,6 +3,11 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**New**
+- Triage that learns. When you drop a task (at triage, in the task drawer, when closing the day, in the weekly review's "Old and undated" or by giving up on a waiting task), the note at the foot of the window asks why: already done, not mine, duplicate or not relevant. One click or the keys 1–4; it is optional and the task is dropped at once either way, and "Drop all older than 30 days" takes one reason for all. The reason shows in the task's history ("Dropped: duplicate"), the weekly review counts the week's dropped tasks from Claude by reason, and the next `/sync` reads what you dropped in the last 30 days before it creates tasks: nothing that resembles a duplicate, someone else's task or one you found not relevant, and a harder look for proof that work is finished after "already done". Claude can record a reason too (`update_task` with `reason`) and read them with the new `get_triage_feedback` tool. No change to the database: your 0.5.1 data works as it is.
+
 ## 0.5.1 — 2026-12-13
 
 **Improved**
