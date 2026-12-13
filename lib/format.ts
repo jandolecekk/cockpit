@@ -1,38 +1,15 @@
 import { getConfig, localDate } from "./config.ts";
-import { lang, locale, t } from "./i18n.ts";
+import { locale, t } from "./i18n.ts";
+import { dayCount, daysBetween, dueInfo, relativeTime, shortDate, type DueTone } from "./ui-format.ts";
 
 const DAY = 24 * 3600 * 1000;
 
-function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / DAY);
-}
-
-export function dueLabel(due: string | null): { text: string; tone: "danger" | "warn" | "muted" } | null {
-  if (!due) return null;
-  const today = localDate();
-  const diff = daysBetween(today, due);
-  if (diff < 0) {
-    const d = -diff;
-    return { text: `${t("overdue")} ${d} ${lang() === "cs" ? "d" : "d"}`, tone: "danger" };
-  }
-  if (diff === 0) return { text: t("dueTodayShort"), tone: "warn" };
-  if (diff === 1) return { text: t("tomorrow"), tone: "muted" };
-  return {
-    text: new Date(due + "T12:00:00").toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "numeric" }),
-    tone: "muted",
-  };
+export function dueLabel(due: string | null): { text: string; tone: DueTone; title: string } | null {
+  return dueInfo(due, localDate(), locale(), { overdue: t("overdue"), today: t("dueTodayShort"), tomorrow: t("tomorrow") });
 }
 
 export function relTime(iso: string | null): string {
-  if (!iso) return "–";
-  const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
-  const diff = (Date.parse(iso) - Date.now()) / 1000;
-  const abs = Math.abs(diff);
-  if (abs < 60) return rtf.format(Math.round(diff), "second");
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
-  if (abs < 86400 * 7) return rtf.format(Math.round(diff / 86400), "day");
-  return new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short", timeZone: getConfig().timezone });
+  return relativeTime(iso, locale(), (i) => localDate(new Date(i)));
 }
 
 export function longDate(d: Date = new Date()): string {
@@ -79,26 +56,31 @@ export function daysSince(iso: string | null): number {
 }
 
 /**
- * Age tag for a task row. "created": open tasks carried for 2+ days ("since Mon", warn after a
- * week). "updated": waiting-on items by days without change (warn 4+, danger 14+).
+ * Age tag for a task row. "created": open tasks carried for 2+ days ("since 9 Dec", warn after a
+ * week). "updated": waiting-on items by days without change ("waiting 8 days", warn 4+, danger 14+).
  */
 export function ageLabel(
   iso: string | null,
   mode: "created" | "updated",
-): { text: string; tone: "muted" | "warn" | "danger"; days: number } | null {
+): { text: string; tone: "muted" | "warn" | "danger"; days: number; title: string } | null {
+  if (!iso) return null;
   const days = daysSince(iso);
   if (mode === "updated") {
     if (days < 1) return null;
-    return { text: `${days} d`, tone: days >= 14 ? "danger" : days >= 4 ? "warn" : "muted", days };
+    return {
+      text: `${t("waitingFor")} ${dayCount(days, locale())}`,
+      title: `${t("waitingDays")} ${dayCount(days, locale())}`,
+      tone: days >= 14 ? "danger" : days >= 4 ? "warn" : "muted",
+      days,
+    };
   }
-  if (days < 2 || !iso) return null;
-  const d = new Date(iso);
-  const tz = getConfig().timezone;
-  const when =
-    days < 7
-      ? d.toLocaleDateString(locale(), { weekday: "short", timeZone: tz })
-      : d.toLocaleDateString(locale(), { day: "numeric", month: "numeric", timeZone: tz });
-  return { text: `${t("since")} ${when}`, tone: days >= 7 ? "warn" : "muted", days };
+  if (days < 2) return null;
+  return {
+    text: `${t("since")} ${shortDate(localDate(new Date(iso)), locale())}`,
+    title: `${t("openFor")} ${dayCount(days, locale())}`,
+    tone: days >= 7 ? "warn" : "muted",
+    days,
+  };
 }
 
 /** "2 h 30 min" style duration. */

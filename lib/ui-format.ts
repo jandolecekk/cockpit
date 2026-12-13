@@ -13,24 +13,49 @@ export function daysBetween(a: string, b: string): number {
 
 export type DueTone = "danger" | "warn" | "muted";
 
+const isCs = (locale: string) => locale.startsWith("cs");
+
+/** "1 day" / "3 days"; cs "1 den" / "3 dny" / "5 dní". */
+export function dayCount(n: number, locale: string): string {
+  if (isCs(locale)) return `${n} ${n === 1 ? "den" : n >= 2 && n <= 4 ? "dny" : "dní"}`;
+  return `${n} ${n === 1 ? "day" : "days"}`;
+}
+
+/** The one short date format: en "1 Dec", cs "1. 12.". Takes YYYY-MM-DD; no timezone shift. */
+export function shortDate(date: string, locale: string): string {
+  const opts: Intl.DateTimeFormatOptions = isCs(locale)
+    ? { day: "numeric", month: "numeric", timeZone: "UTC" }
+    : { day: "numeric", month: "short", timeZone: "UTC" };
+  return new Date(date.slice(0, 10) + "T12:00:00Z").toLocaleDateString(locale, opts);
+}
+
+/** Long form for tooltips: en "Wednesday 16 December", cs "středa 16. prosince". */
+export function fullDate(date: string, locale: string): string {
+  return new Date(date.slice(0, 10) + "T12:00:00Z").toLocaleDateString(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+}
+
 export function dueInfo(
   due: string | null,
   today: string,
   locale: string,
   words: { overdue: string; today: string; tomorrow: string },
-): { text: string; tone: DueTone } | null {
+): { text: string; tone: DueTone; title: string } | null {
   if (!due) return null;
   const diff = daysBetween(today, due);
-  if (diff < 0) return { text: `${words.overdue} ${-diff} d`, tone: "danger" };
-  if (diff === 0) return { text: words.today, tone: "warn" };
-  if (diff === 1) return { text: words.tomorrow, tone: "muted" };
-  return {
-    text: new Date(due + "T12:00:00").toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "numeric" }),
-    tone: "muted",
-  };
+  const title = fullDate(due, locale);
+  if (diff < 0) return { text: `${dayCount(-diff, locale)} ${words.overdue}`, tone: "danger", title };
+  if (diff === 0) return { text: words.today, tone: "warn", title };
+  if (diff === 1) return { text: words.tomorrow, tone: "muted", title };
+  return { text: shortDate(due, locale), tone: "muted", title };
 }
 
-export function relativeTime(iso: string | null, locale: string): string {
+/** "3 hours ago" up to a week, then the short date. dateOf maps the instant to a local YYYY-MM-DD. */
+export function relativeTime(iso: string | null, locale: string, dateOf?: (iso: string) => string): string {
   if (!iso) return "–";
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const diff = (Date.parse(iso) - Date.now()) / 1000;
@@ -39,7 +64,7 @@ export function relativeTime(iso: string | null, locale: string): string {
   if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
   if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
   if (abs < 86400 * 7) return rtf.format(Math.round(diff / 86400), "day");
-  return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short" });
+  return shortDate(dateOf ? dateOf(iso) : new Date(iso).toLocaleDateString("sv-SE"), locale);
 }
 
 /** Eleven OKLCH hues spread around the wheel, so neighbouring projects don't land on the same colour. */

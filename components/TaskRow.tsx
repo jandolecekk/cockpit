@@ -6,6 +6,7 @@ import { projectColor } from "@/lib/ui-format";
 import { t } from "@/lib/i18n";
 import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
 import { TaskOpen } from "./TaskOpen";
+import { NewDot, PriorityFlag } from "./ui";
 
 /** Compact one-line task row: checkbox · title · meta. Everything else lives in the drawer. */
 export function TaskRow({
@@ -30,6 +31,8 @@ export function TaskRow({
   const due = dueLabel(task.due);
   const aged = age ? ageLabel(age === "created" ? task.created_at : task.updated_at, age) : null;
   const done = task.status === "done" || task.status === "dropped";
+  // An age and a date together ("waiting 8 days · 16 Dec") leave no room for the title in a narrow column: put them under it.
+  const twoLine = !!aged && !!due && !done;
   const projectName = task.project ? projectNames?.[task.project] || task.project : null;
   const btn =
     "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9 pointer-coarse:px-3";
@@ -68,14 +71,13 @@ export function TaskRow({
           triage ? "@max-3xl:flex-wrap" : plan && "pointer-coarse:flex-wrap",
         )}
       >
-        <TaskOpen id={task.id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded py-2.5">
+        <TaskOpen
+          id={task.id}
+          className={clsx("flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded py-2.5", twoLine && "@max-sm:flex-wrap @max-sm:gap-y-0.5")}
+        >
           <span className="flex min-w-0 flex-col gap-0.5">
             <span title={task.title} className={clsx("min-w-0 truncate text-[14px] leading-5", done ? "text-ink-3 line-through" : "text-ink")}>
-              {task.priority === 1 && !done && (
-                <span className="mr-1.5 font-semibold text-danger" aria-label={t("priorityHigh")}>
-                  !!!
-                </span>
-              )}
+              {task.priority === 1 && !done && <PriorityFlag label={t("priorityHighLabel")} />}
               {task.title}
             </span>
             {triage && task.source && (
@@ -84,10 +86,15 @@ export function TaskRow({
               </span>
             )}
           </span>
-          {task.reviewed === 0 && !triage && <span title={t("newBadge")} className="size-2 shrink-0 rounded-full bg-accent" />}
+          {task.reviewed === 0 && !triage && <NewDot label={t("newHint")} />}
           {task.notes && <StickyNote className="size-3.5 shrink-0 text-ink-3" aria-label={t("notes")} />}
 
-          <span className="ml-auto flex shrink-0 items-center gap-3 pl-2 text-[12px] text-ink-3">
+          <span
+            className={clsx(
+              "ml-auto flex shrink-0 items-center gap-3 pl-2 text-[12px] text-ink-3",
+              twoLine && "@max-sm:ml-0 @max-sm:basis-full @max-sm:pl-0",
+            )}
+          >
             {task.waiting_on && (
               <span className="hidden max-w-28 items-center gap-1 truncate @lg:inline-flex">
                 <Hourglass className="size-3 shrink-0" aria-hidden />
@@ -102,7 +109,7 @@ export function TaskRow({
             )}
             {aged && !done && (
               <span
-                title={age === "updated" ? `${t("waitingDays")} ${aged.days} d` : undefined}
+                title={aged.title}
                 className={clsx(
                   "whitespace-nowrap tabular-nums",
                   aged.tone === "danger" && "font-medium text-danger",
@@ -114,6 +121,7 @@ export function TaskRow({
             )}
             {due && !done && (
               <span
+                title={due.title}
                 className={clsx(
                   "text-right whitespace-nowrap tabular-nums @md:min-w-14",
                   due.tone === "danger" && "font-medium text-danger",
