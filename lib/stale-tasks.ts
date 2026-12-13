@@ -78,6 +78,8 @@ export function undoStaleDrops(drops: StaleDrop[]): number {
     });
     if (!restored) continue;
     n++;
+    // The task's history keeps both steps (dropped, back) at the time they happened; only the task's
+    // own last-change time goes back, which no history line reads.
     // The time comes back from the browser: keep it only when it is a real time in the past.
     const at = typeof d.updated_at === "string" ? Date.parse(d.updated_at) : NaN;
     if (!Number.isNaN(at) && at < Date.now()) db.prepare("UPDATE tasks SET updated_at = ? WHERE id = ?").run(new Date(at).toISOString(), d.id);

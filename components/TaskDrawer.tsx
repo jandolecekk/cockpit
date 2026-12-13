@@ -624,7 +624,8 @@ export function TaskDrawer() {
                 </p>
                 <SourceActions
                   url={data!.link}
-                  resume={data!.resume}
+                  // The session a task came from can also be one opened for it: its command is listed above then.
+                  resume={data!.resume && data!.sessions.some((s) => data!.resume!.endsWith(` ${s.id}`)) ? null : data!.resume}
                   labels={{ open: t("openSource"), resume: t("resume"), copied: t("copied") }}
                   className="mt-1.5"
                 />
