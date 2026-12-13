@@ -284,7 +284,7 @@ function TimeField({
           onChange={(e) => e.target.value && onChange(e.target.value)}
           aria-label={`${t("setTimeOf")} ${title}`}
           aria-invalid={invalid || undefined}
-          className={clsx(field, "h-8 w-auto shrink-0 tabular-nums pointer-coarse:h-10")}
+          className={clsx(field, "h-8 w-auto! shrink-0 tabular-nums pointer-coarse:h-10")}
         />
       </div>
       {hint && <p className={hintText}>{hint}</p>}
@@ -530,7 +530,7 @@ export function SettingsForm({ view }: { view: SettingsView }) {
                   }}
                   aria-label={t(i === 0 ? "setQuietFrom" : "setQuietTo")}
                   aria-invalid={invalid("notifications.quietHours") || undefined}
-                  className={clsx(field, "h-8 w-auto tabular-nums pointer-coarse:h-10")}
+                  className={clsx(field, "h-8 w-auto! tabular-nums pointer-coarse:h-10")}
                 />
               ))}
             </span>
