@@ -16,6 +16,8 @@ export type CockpitConfig = {
   guard?: { block?: string[]; allow?: string[] };
   /** macOS notifications (scripts/notify.ts, run by a launchd agent). Off unless enabled. */
   notifications?: Partial<NotifyConfig>;
+  /** Once a day, ask GitHub whether a newer release exists and say so in the sidebar (lib/release-check.ts). Default on. */
+  updateCheck?: boolean;
   /** Host names the app answers besides localhost, 127.0.0.1 and [::1] (proxy.ts, lib/host-check.ts). */
   allowedHosts?: string[];
 };

@@ -7,11 +7,14 @@ import { ContextSwitcher, Nav } from "@/components/Nav";
 import { I18nProvider } from "@/components/I18n";
 import { TaskDrawer } from "@/components/TaskDrawer";
 import { CommandPalette } from "@/components/CommandPalette";
+import { Version } from "@/components/Version";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { changeStamp, listProjects, listTasks } from "@/lib/db";
 import { getConfig, localDate } from "@/lib/config";
 import { dictionary, lang, locale, t } from "@/lib/i18n";
 import { projectColorCss } from "@/lib/ui-format";
+import { VERSION } from "@/lib/version";
+import { availableUpdate } from "@/lib/release-check";
 
 export const metadata: Metadata = { title: "Cockpit", appleWebApp: { capable: true, title: "Cockpit" } };
 export const dynamic = "force-dynamic";
@@ -27,6 +30,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const fresh = listTasks({ newOnly: true }).length;
   const all = listProjects({ includeDone: true });
   const projects = all.map((p) => ({ slug: p.slug, name: p.name }));
+  const version = { current: VERSION, update: availableUpdate(VERSION) };
   const active = all.filter((p) => p.status === "active").map((p) => ({ slug: p.slug, name: p.name, count: p.open_tasks }));
   return (
     <html lang={lang()} data-theme={theme === "system" ? undefined : theme}>
@@ -58,6 +62,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               projectsTitle={t("navProjects")}
               projects={active}
               theme={theme}
+              version={version}
             />
             <main className="min-w-0 flex-1 px-5 pt-6 pb-28 sm:px-8 lg:px-10 lg:pt-8 lg:pb-12">
               <div className="mx-auto max-w-[1180px]">
@@ -65,6 +70,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   labels={{ "/projects": t("projects"), "/people": t("people"), "/graph": t("graph"), "/timeline": t("timeline") }}
                 />
                 {children}
+                {/* Phones and tablets have no sidebar: the version sits at the foot of the page. */}
+                <Version {...version} className="mt-12 text-center lg:hidden" />
               </div>
             </main>
           </div>

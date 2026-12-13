@@ -110,6 +110,8 @@ npm run update
 
 It pulls the latest version from GitHub, installs dependencies if they changed, rebuilds and restarts the always-on app, lists what is new and runs `npm run doctor`. Your data (`data/`, `cockpit.config.json`) is never touched. If the cockpit's code changed, restart your open Claude Code sessions so they load the new MCP server. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
+The version you run is at the foot of the sidebar (at the bottom of the page on a phone). Once a day the app asks GitHub for the latest release of the repository in `package.json` (a fork checks its own), and when it is newer, a link next to the version says so. The check runs in the background, fails silently when you are offline, sends nothing about you and is off in the demo; `"updateCheck": false` in `cockpit.config.json` turns it off.
+
 ## Fill it
 
 1. **First sync:** open Claude Code in the cockpit folder and run `/sync`. The first run reads the last 24 hours; later runs read everything since the previous sync.
@@ -220,6 +222,7 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 | `notifications.quietHours` | `["20:00", "07:00"]` | Nothing shows in between; `null` for none |
 | `notifications.weekends` | `false` | Scheduled summaries on weekends too |
 | `notifications.url` | `"http://localhost:3333"` | What a click opens |
+| `updateCheck` | `true` | Once a day, look up the latest release on GitHub and show "x.y.z available" next to the version (see [Update](#update)) |
 | `allowedHosts` | `[]` | Host names the app answers besides `localhost`, `127.0.0.1` and `[::1]` (see [Privacy](#privacy)) |
 | `guard.block` / `guard.allow` | `[]` | Extra terms the git guard blocks, and texts it lets through (see [Before you commit / push](#before-you-commit--push)) |
 
@@ -254,6 +257,7 @@ Environment variables:
 - Your data stays in `data/cockpit.db` on your machine. `data/`, `logs/`, `cockpit.config.json`, `CLAUDE.local.md` and `private/` are git-ignored.
 - The collector only reads: session transcripts, git logs and `CLAUDE.md` files. It skips folders listed in `exclude`.
 - During `/sync`, the text it reads goes to Claude like in any other Claude Code session, under your Claude plan's terms.
+- The app's only request to the internet is the daily update check: a plain GET of cockpit's latest release from the GitHub API, with nothing about you in it. `"updateCheck": false` turns it off.
 - The app binds to `127.0.0.1` and answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]` on its own port, so a web page cannot reach it through DNS rebinding. A request that changes something from a browser page must come from the app itself (its `Origin`). To open it under another name, e.g. one on your own network, add that name to `allowedHosts` in the config file. The MCP server runs over stdio, so only your own Claude Code sessions can reach it.
 
 ## Troubleshooting
