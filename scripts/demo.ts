@@ -14,7 +14,7 @@ process.env.COCKPIT_CONFIG = path.join(home, "data", "demo.config.json");
 fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(
   process.env.COCKPIT_CONFIG,
-  JSON.stringify({ userName: "Alex", language: process.env.COCKPIT_DEMO_LANG || "en", projectsRoot: "~/projects", exclude: [], updateCheck: false }, null, 2) + "\n",
+  JSON.stringify({ userName: "Alex", language: process.env.COCKPIT_DEMO_LANG || "en", projectsRoot: "~/projects", exclude: [], updateCheck: false, closeDayFrom: "00:00" }, null, 2) + "\n",
 );
 for (const f of [file, `${file}-wal`, `${file}-shm`]) fs.rmSync(f, { force: true });
 
@@ -142,7 +142,7 @@ for (const [i, it] of items.entries()) {
   });
 }
 
-type T = { title: string; project: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; reviewed?: boolean; doneDaysAgo?: number; dropDaysAgo?: number; createdDaysAgo: number; notes?: string };
+type T = { title: string; project?: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; reviewed?: boolean; doneDaysAgo?: number; dropDaysAgo?: number; createdDaysAgo: number; notes?: string };
 const tasks: T[] = [
   { title: "Send interview feedback for candidate C", project: "hiring", priority: 1, due: 0, source: "meeting Final interview: candidate C", createdDaysAgo: 1 },
   { title: "Vote on Chloe's two hero copy options", project: "website", source: "slack #website / Chloe Martin", createdDaysAgo: 1 },
@@ -151,11 +151,27 @@ const tasks: T[] = [
   { title: "Ship the pricing page to staging", project: "website", priority: 1, due: 1, source: "session website", reviewed: true, createdDaysAgo: 6 },
   { title: "Review of the allowlist fix", project: "data-pipeline", status: "waiting", waiting_on: "Ben Carter", source: "commit pipeline: column allowlist", reviewed: true, createdDaysAgo: 3 },
   { title: "Final hero copy", project: "website", status: "waiting", waiting_on: "Chloe Martin", due: -2, source: "slack #website", reviewed: true, createdDaysAgo: 8 },
+  // Old and undated, for the weekly review's section and Today's hint; two are past 30 days.
+  { title: "Archive the old trial cohort exports", project: "data-pipeline", priority: 3, source: "session data-pipeline", reviewed: true, createdDaysAgo: 41 },
+  { title: "Ask legal about the testimonial wording", project: "onboarding", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 34 },
+  { title: "Compare two scheduling tools for interviews", project: "hiring", source: "meeting Hiring sync", reviewed: true, createdDaysAgo: 22 },
+  { title: "Document the currency rounding rule", project: "pricing-calc", source: "session pricing-calc", reviewed: true, createdDaysAgo: 18 },
   { title: "Write email 4 (case study)", project: "onboarding", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 12 },
   { title: "Add the pipeline runbook to the wiki", project: "data-pipeline", priority: 3, source: "session data-pipeline", reviewed: true, createdDaysAgo: 15 },
   { title: "Accessibility pass on the nav", project: "website", source: "session website", reviewed: true, createdDaysAgo: 9 },
   { title: "Rename the staging bucket", project: "data-pipeline", source: "session data-pipeline", reviewed: true, createdDaysAgo: 2, dropDaysAgo: 1 },
   { title: "Reply to the conference invite", project: "hiring", source: "slack DM Eva Horvat", reviewed: true, createdDaysAgo: 3, dropDaysAgo: 2 },
+  // One project with most of the open work, so Today's "By project" view has something to fold.
+  { title: "Check the pricing page in Safari", project: "website", due: -1, source: "session website", reviewed: true, createdDaysAgo: 5 },
+  { title: "Fix the mobile menu overlap", project: "website", due: 0, source: "session website", reviewed: true, createdDaysAgo: 3 },
+  { title: "Redirects from the old URLs", project: "website", priority: 1, source: "session website", reviewed: true, createdDaysAgo: 4 },
+  { title: "Compress the hero video", project: "website", source: "session website", reviewed: true, createdDaysAgo: 6 },
+  { title: "Add Open Graph images", project: "website", source: "session website", reviewed: true, createdDaysAgo: 5 },
+  { title: "Sitemap and robots.txt", project: "website", source: "session website", reviewed: true, createdDaysAgo: 5 },
+  { title: "Cookie banner copy", project: "website", source: "slack #website", reviewed: true, createdDaysAgo: 3 },
+  { title: "Footer links audit", project: "website", source: "session website", reviewed: true, createdDaysAgo: 2 },
+  { title: "Design the 404 page", project: "website", priority: 3, source: "session website", reviewed: true, createdDaysAgo: 6 },
+  { title: "Renew the domain", source: "email registrar reminder", reviewed: true, createdDaysAgo: 4 },
   { title: "Shorten the take-home to 2 hours", project: "hiring", status: "done", source: "meeting Hiring sync", reviewed: true, createdDaysAgo: 10, doneDaysAgo: 8 },
   { title: "Retries and alerting for the nightly job", project: "data-pipeline", status: "done", source: "meeting Pipeline kickoff", reviewed: true, createdDaysAgo: 30, doneDaysAgo: 17 },
   { title: "Launch emails 1–3 for 10% of trials", project: "onboarding", status: "done", source: "meeting Onboarding sequence review", reviewed: true, createdDaysAgo: 28, doneDaysAgo: 14 },
@@ -226,6 +242,21 @@ for (let i = 0; i < 18; i++) {
   const done = at(1 + Math.floor(rand() * 50));
   raw.prepare("UPDATE tasks SET status = 'done', reviewed = 1, created_at = ?, done_at = ?, updated_at = ? WHERE id = ?").run(done, done, done, task.id);
   hist(task.id, done, "claude", "status", "todo", "done");
+}
+
+// Finished today, for step 1 of "Close the day" (the demo config offers it at any hour).
+for (const [title, project] of [["Reply to the two candidates", "hiring"], ["Fix the broken link in email 2", "onboarding"], ["Merge the allowlist fix", "data-pipeline"]]) {
+  const { task } = db.createTask({ title, project, source: "session", created_by: "claude", allow_similar: true });
+  const done = new Date(now - 3600e3).toISOString();
+  raw.prepare("UPDATE tasks SET status = 'done', reviewed = 1, created_at = ?, done_at = ?, updated_at = ? WHERE id = ?").run(at(2), done, done, task.id);
+  hist(task.id, at(1, 9), "me", "triage", null, "kept");
+  hist(task.id, done, "me", "status", "todo", "done");
+}
+// Due today and yesterday and still open, for step 2.
+for (const [title, project, due] of [["Book the room for the hiring debrief", "hiring", 0], ["Send the staging link to Chloe", "website", 0], ["Check the nightly job's alert channel", "data-pipeline", -1]] as const) {
+  const { task } = db.createTask({ title, project, due: localDate(new Date(now + due * DAY)), source: "session", created_by: "claude", allow_similar: true });
+  raw.prepare("UPDATE tasks SET reviewed = 1, created_at = ?, updated_at = ? WHERE id = ?").run(at(3), at(3), task.id);
+  hist(task.id, at(2, 9), "me", "triage", null, "planned");
 }
 
 const today = localDate();

@@ -1,22 +1,42 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { undoGiveUp } from "@/app/actions";
+import { undoGiveUp, undoStaleDrop } from "@/app/actions";
 import { GAVE_UP_EVENT, type GaveUpDetail } from "./FollowUpActions";
 import { useI18n } from "./I18n";
+import { STALE_DROPPED_EVENT, type StaleDroppedDetail } from "./StaleDrop";
 
 const SHOW_MS = 8000;
 
-/** After "Give up": a short-lived "Gave up: <task> · Undo" above the tab bar. One per page. */
+type Last = { text: string; undo: () => Promise<void> };
+
+/**
+ * A short-lived "<what happened> · Undo" above the tab bar, one per page: after "Give up" on a
+ * waiting task, and after a drop (one task or all older than 30 days) in the weekly review.
+ */
 export function UndoToast() {
   const { t } = useI18n();
-  const [last, setLast] = useState<GaveUpDetail | null>(null);
+  const [last, setLast] = useState<Last | null>(null);
   const [pending, start] = useTransition();
 
   useEffect(() => {
-    const on = (e: Event) => setLast((e as CustomEvent<GaveUpDetail>).detail);
-    window.addEventListener(GAVE_UP_EVENT, on);
-    return () => window.removeEventListener(GAVE_UP_EVENT, on);
+    const gaveUp = (e: Event) => {
+      const d = (e as CustomEvent<GaveUpDetail>).detail;
+      setLast({ text: `${t("gaveUp")} ${d.title}`, undo: () => undoGiveUp(d.id, d.before) });
+    };
+    const dropped = (e: Event) => {
+      const d = (e as CustomEvent<StaleDroppedDetail>).detail;
+      if (!d.drops.length) return;
+      const text = d.drops.length === 1 && d.title ? `${t("droppedOne")} ${d.title}` : t("droppedMany").replace("{n}", String(d.drops.length));
+      setLast({ text, undo: () => undoStaleDrop(d.drops) });
+    };
+    window.addEventListener(GAVE_UP_EVENT, gaveUp);
+    window.addEventListener(STALE_DROPPED_EVENT, dropped);
+    return () => {
+      window.removeEventListener(GAVE_UP_EVENT, gaveUp);
+      window.removeEventListener(STALE_DROPPED_EVENT, dropped);
+    };
+    // Once: the dictionary does not change while the page is open.
   }, []);
 
   useEffect(() => {
@@ -32,14 +52,14 @@ export function UndoToast() {
       className="glass fixed inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+64px)] z-40 mx-auto flex max-w-md items-center gap-3 rounded-xl px-4 py-2.5 text-[13px] text-ink shadow-lg lg:bottom-6"
     >
       <span className="min-w-0 flex-1 truncate">
-        {t("gaveUp")} {last.title}
+        {last.text}
       </span>
       <button
         type="button"
         disabled={pending}
         onClick={() =>
           start(async () => {
-            await undoGiveUp(last.id, last.before);
+            await last.undo();
             setLast(null);
           })
         }

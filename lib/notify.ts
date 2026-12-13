@@ -11,10 +11,12 @@
 //   afternoon    what is still due today
 //   sync-missing working days: the morning /sync has not run
 //   weekly       Fridays: the week in numbers, opens the weekly review
+//   close-day    evening nudge to close the day (off by default; skipped once the day is closed)
 import { getConfig, localDate, localHm, notifyConfig, type NotifyConfig } from "./config.ts";
 import { addDays, mondayOf } from "./dates.ts";
 import * as db from "./db.ts";
 import type { Task } from "./db.ts";
+import { closeDate, dayClosed, doneToday, leftToday } from "./day-close-db.ts";
 
 export type NotifyKind =
   | "sync"
@@ -25,7 +27,8 @@ export type NotifyKind =
   | "due"
   | "afternoon"
   | "sync-missing"
-  | "weekly";
+  | "weekly"
+  | "close-day";
 
 export type Note = { kind: NotifyKind; title: string; subtitle?: string; body: string; path: string };
 export type Plan = { notes: Note[]; state: Record<string, string> };
@@ -74,6 +77,9 @@ const TEXT = {
     weekly: "Your week in the cockpit",
     weeklyBody: (done: number, added: number, open: number) =>
       `${done} done · ${added} added · ${open} open. Open the weekly review.`,
+    closeDay: "Close the day",
+    closeDayBody: (done: number, left: number) =>
+      `${done} done today${left ? ` · ${left} still due: move ${left === 1 ? "it" : "them"} or let ${left === 1 ? "it" : "them"} go` : ""}. Two minutes.`,
     more: (n: number) => `and ${n} more`,
   },
   cs: {
@@ -101,6 +107,8 @@ const TEXT = {
     weekly: "Tvůj týden v cockpitu",
     weeklyBody: (done: number, added: number, open: number) =>
       `Hotovo ${done} · přidáno ${added} · otevřeno ${open}. Otevři týdenní přehled.`,
+    closeDay: "Uzavři den",
+    closeDayBody: (done: number, left: number) => `Dnes hotovo ${done}${left ? ` · zbývá ${left}: přesuň, nebo pusť` : ""}. Dvě minuty.`,
     more: (n: number) => `a ${n} ${pl(n, "další", "další", "dalších")}`,
   },
 };
@@ -325,6 +333,14 @@ export function planNotifications(now: Date = new Date(), cfg: NotifyConfig = no
     notes.push({ kind: "weekly", title: L.weekly, body: L.weeklyBody(done, added, open), path: "/review" });
   }
 
+  if (isDue("close-day", cfg.closeDayAt)) {
+    sent("close-day");
+    // The day being closed: before 04:00 that is still yesterday, as on the page.
+    const day = closeDate(now);
+    if (!dayClosed(day))
+      notes.push({ kind: "close-day", title: L.closeDay, body: L.closeDayBody(doneToday(day).length, leftToday(day).length), path: "/close" });
+  }
+
   if (dueChanged) state[KEY.due] = JSON.stringify({ date: today, ids: [...dueSeen] });
   return { notes, state };
 }
@@ -356,5 +372,6 @@ export function sampleNotes(): Note[] {
     { kind: "afternoon", title: L.afternoon(2), body: bullets(titles.slice(0, 2)), path: "/" },
     { kind: "sync-missing", title: L.syncMissing, body: L.syncLast(shortDate(new Date(Date.now() - 864e5).toISOString())), path: "/" },
     { kind: "weekly", title: L.weekly, body: L.weeklyBody(12, 9, 23), path: "/review" },
+    { kind: "close-day", title: L.closeDay, body: L.closeDayBody(5, 2), path: "/close" },
   ];
 }

@@ -163,5 +163,5 @@ test("turned off, new tasks are skipped for good, not held back", () => {
 });
 
 test("there is an example of every kind", () => {
-  assert.equal(new Set(sampleNotes().map((n) => n.kind)).size, 9);
+  assert.equal(new Set(sampleNotes().map((n) => n.kind)).size, 10);
 });

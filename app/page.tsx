@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
 import { getSyncActivity, getToday, latestTaskSessions, listProjects, listSessions, type SessionRow, type Task } from "@/lib/db";
 import { InProgress } from "@/components/InProgress";
@@ -8,21 +9,29 @@ import { followUpDue } from "@/lib/waiting";
 import { briefLead, capitalize, daysSince, greeting, longDate, relTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { keepAll } from "./actions";
+import { CloseDayPrompt } from "@/components/CloseDay";
 import { Card, Empty, Markdown, PageTitle, Pill, SectionTitle } from "@/components/ui";
-import { projectColor } from "@/lib/ui-format";
+import { projectColor, todayEmptyText } from "@/lib/ui-format";
 import { DayStrip } from "@/components/DayStrip";
 import { TaskList } from "@/components/TaskRow";
+import { GroupedTasks } from "@/components/GroupedTasks";
+import { TodayViewSwitch } from "@/components/TodayViewSwitch";
+import { TODAY_VIEW_COOKIE, UP_NEXT_LIMIT, capByProject, parseTodayView } from "@/lib/today-view";
 import { TaskOpen } from "@/components/TaskOpen";
 import { TriageKeys } from "@/components/TriageKeys";
 import { QuickAdd } from "@/components/QuickAdd";
 import { UndoToast } from "@/components/UndoToast";
+import { StaleHint } from "@/components/StaleTasks";
+import { staleTasks } from "@/lib/stale-tasks";
 
 /**
  * Today, in the order of a morning: what Claude added (triage), what is on today, the day's
  * meetings, who I'm waiting on, what the last sync did, and where each project stands.
  * See docs/prior-art.md, "UI: the Today page".
  */
-export default function TodayPage() {
+export default async function TodayPage() {
+  // List or by project, remembered per browser (components/TodayViewSwitch.tsx).
+  const view = parseTodayView((await cookies()).get(TODAY_VIEW_COOKIE)?.value);
   const d = getToday();
   const allProjects = listProjects({ includeDone: true });
   const names = Object.fromEntries(allProjects.map((p) => [p.slug, p.name]));
@@ -41,7 +50,8 @@ export default function TodayPage() {
   const todayList = dueSorted.filter((x) => seen(x) && x.status !== "doing");
   // Not planned yet, most important and oldest first (getToday sorts), with Today / Tomorrow / By Friday.
   const laterTodo = d.later.filter(seen);
-  const upNext = laterTodo.slice(0, 8);
+  // A shortlist in both views: the top few in the flat list, a few of each project by project.
+  const upNextShown = view === "list" ? Math.min(laterTodo.length, UP_NEXT_LIMIT) : capByProject(laterTodo).shown;
   const overdue = d.open.filter((x) => x.due && x.due < d.date && x.status !== "waiting");
   const waiting = d.waiting; // follow-ups due first
   const followUps = waiting.filter((x) => followUpDue(x, d.date)).length;
@@ -62,6 +72,7 @@ export default function TodayPage() {
           {greeting()}, {getConfig().userName}
         </PageTitle>
         {lead && <p className="mt-2 text-[15px] leading-[22px] text-ink-2">{lead}</p>}
+        <CloseDayPrompt />
       </header>
 
       <div className="-mt-3">
@@ -92,17 +103,20 @@ export default function TodayPage() {
 
           {firstRun && <GetStarted />}
 
-          <Card title={t("today")} count={inProgress.length + todayList.length}>
+          <Card
+            title={t("today")}
+            count={inProgress.length + todayList.length}
+            action={todayList.length + laterTodo.length > 0 ? <TodayViewSwitch initial={view} /> : undefined}
+          >
+            {/* In progress stays one flat group in both views; List / By project lays out the rest. */}
             <InProgress tasks={inProgress} sessions={taskSessions} projectNames={names} />
             {todayList.length ? (
-              <TaskList tasks={todayList} projectNames={names} age="created" />
+              <GroupedTasks view={view} tasks={todayList} projectNames={names} age="created" />
             ) : inProgress.length ? null : (
               <Empty>
-                {firstRun && !d.open.length
-                  ? t("nothingYet")
-                  : d.fresh.length
-                    ? t("allClear")
-                    : `${t("allClear")} ${t("triageDone")}`}
+                {todayEmptyText({ synced: !firstRun, open: d.open.length, fresh: d.fresh.length })
+                  .map((k) => t(k))
+                  .join(" ")}
               </Empty>
             )}
             <div className="mt-2">
@@ -110,7 +124,7 @@ export default function TodayPage() {
             </div>
           </Card>
 
-          {upNext.length > 0 && (
+          {laterTodo.length > 0 && (
             <Card
               title={t("upNext")}
               count={laterTodo.length}
@@ -121,16 +135,18 @@ export default function TodayPage() {
               }
             >
               <TriageKeys>
-                <TaskList tasks={upNext} projectNames={names} plan={plan} age="created" />
+                <GroupedTasks view={view} tasks={view === "list" ? laterTodo.slice(0, UP_NEXT_LIMIT) : laterTodo} shortlist projectNames={names} plan={plan} age="created" />
               </TriageKeys>
-              {laterTodo.length > upNext.length && (
+              {laterTodo.length > upNextShown && (
                 <p className="pt-2 text-[12px] text-ink-3">
-                  + {laterTodo.length - upNext.length} {t("moreInTasks")}
+                  + {laterTodo.length - upNextShown} {t("moreInTasks")}
                 </p>
               )}
               <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("planKeys")}</p>
             </Card>
           )}
+
+          <StaleHint count={staleTasks(d.date).length} />
 
           {d.brief && (
             <details className="group">

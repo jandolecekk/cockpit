@@ -6,12 +6,32 @@ Versions follow [semantic versioning](https://semver.org): a new minor version a
 ## Unreleased
 
 **New**
+- `git config cockpit.requireDatabase true` makes the guard refuse a commit or push when it finds no usable database, instead of warning. `npm run setup` sets it when it enables the guard (re-run setup to get it in an existing clone); `npm run doctor` shows it. Clones that never ran setup and CI keep the warning.
+- Today: a "List / By project" switch for the Today and Up next lists. By project puts the tasks under their project (colour, name, count), projects with the most urgent task first and "No project" last; a long group in Today shows its first five tasks and "Show N more", and Up next shows up to three tasks of each project (twelve in all), the rest in All tasks. The choice is remembered in the browser, and the keys (J/K, T, S, W) work across the groups.
+- Weekly review: "Old and undated" lists open tasks with no due date that nobody touched for more than a week, longest untouched first under their project. Plan each one for today, tomorrow or by Friday, or drop it (it is kept as dropped, with a note); "Drop all older than 30 days" asks first and says how many. Every drop can be undone right after. Today shows one quiet line linking there once five or more such tasks have piled up.
+- Close the day: an evening page (`/close`) in three short steps. See what got done today; for each task that was due and is still open choose Tomorrow (Monday on a Friday, unless notifications run on weekends), a date, no date or Drop (keys S, P, U, X, or "All to tomorrow"); add an optional line about the day, which is kept on the timeline and in the weekly review. From 16:00 Today offers it (`"closeDayFrom"` in `cockpit.config.json` changes the hour, `null` hides it), the command palette always has it, and Today shows "Day closed" afterwards. Nothing is required and every change is saved at once. A close after midnight, before 04:00, still counts for the day before.
+- Notifications: an optional evening nudge to close the day. It is off by default; set `"closeDayAt": "17:30"` under `notifications` to turn it on. It keeps to the quiet hours and stays silent once the day is closed.
 - Task history: every task keeps a record of what happened to it (created, status, due date, project, priority, waiting on, triage, follow-ups, notes) and who did it: you, Claude or the sync. The task detail shows it at the bottom, newest first. Existing tasks start with a single "Created" line; the database is updated on the first start, nothing to do.
 - Weekly review: how you triaged the week's new tasks (kept, planned, already done, dropped) and what share of the tasks Claude created you dropped, a signal that `/sync` creates tasks you don't want.
 - Work on a task with Claude: the task detail has "Work on it with Claude". It copies (and shows) a command that opens Claude Code in the task's project folder and moves the task to in progress. The command holds only the task's number: Claude reads the task over MCP (new read-only tool `get_task`), keeps its status in the cockpit and closes it with evidence when the work is finished. For bash and zsh.
 - A session opened this way is linked to its task: the task detail lists "Sessions on this task", and Today starts with an "In progress" group showing each task's last session line and its resume command.
 - Another coding agent instead of Claude Code: set `"agent": { "command": "<cli> {prompt}", "name": "<name>" }` in `cockpit.config.json` (`{prompt}` on its own, without quotes; `npm run doctor` checks it).
 - MCP: `get_task_history` (read-only), for one task or across tasks. `/sync` may read what you dropped last week to avoid creating the same kind of task again.
+
+**Fixed**
+- Git guard in a git worktree: it looked for your database and config inside the worktree, found none and checked no names or projects, with only a faint note. It now reads both from the main checkout on its own, so commits from a worktree (for example a Claude Code session working in one) are checked like any other. The repo's own name is no longer flagged there.
+- Git guard after you rename a project in the app: the former name stays blocked. Renames made before this update, and names changed by `/sync` or over MCP, are not recorded; add such a name to `guard.block` in `cockpit.config.json`.
+- A commit or push that could not check names because no usable database was found now says so in a clear warning. A database file without cockpit's tables counts as none. `npm run doctor` shows which databases the guard reads, or that it finds none.
+- `COCKPIT_DB` and `COCKPIT_CONFIG` no longer replace the guard's own database and config: it reads them in addition, so an empty database named there cannot hide your real names. Every config found is read.
+- The guard's own-project exception follows the main checkout only, so a worktree folder named after one of your projects no longer lets that project's name through.
+- A `cockpit.config.json` that is not valid JSON now refuses the commit or push instead of being ignored (its `exclude` and `guard.block` would not be checked); `npm run guard` reports it loudly.
+- The guard never reads a database or config that git tracks, and takes `guard.allow` only from the main checkout's config and `COCKPIT_CONFIG`: a branch or a worktree cannot bring its own list of names to let through. A database that only a worktree has does not count as your cockpit database.
+- The guard no longer finds `cockpit.config.json` through `COCKPIT_HOME`. To point it at a config elsewhere, set `COCKPIT_CONFIG`.
+- Today no longer says "All clear. All new tasks triaged." before the first sync has run: it says that nothing has been synced yet.
+- Graph on a phone: long names wrap onto two lines, the first view fits every label inside the frame, and the layout is taller than wide on a narrow screen.
+- Person and topic chips are 36px tall on a touch screen, and the back link on a project or person page has a larger tap area.
+- A zero count next to a project on the Week page was too faint to read; it now has the same contrast as other secondary text.
+- Two navigation labels read by screen readers were English in the Czech interface.
 
 ## 0.4.0 — 2026-12-13
 

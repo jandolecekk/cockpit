@@ -171,6 +171,16 @@ else if (await confirm("Enable it for this clone (git config core.hooksPath scri
   run("git", ["config", "core.hooksPath", "scripts/git-hooks"], { quiet: true });
   ok("enabled: pre-commit, commit-msg and pre-push now run scripts/guard.ts");
 } else skip("skipped; enable later with: git config core.hooksPath scripts/git-hooks");
+// With the guard on, a commit that cannot check names must not go through: without a database
+// the guard knows no names. An explicit choice (true or false) is kept.
+if (gitDir.ok && !flag("no-guard") && run("git", ["config", "--get", "core.hooksPath"], { quiet: true }).out === "scripts/git-hooks") {
+  if (run("git", ["config", "--get", "cockpit.requireDatabase"], { quiet: true }).out) skip("cockpit.requireDatabase is already set, keeping it");
+  else {
+    (await import("../lib/db.ts")).getDb(); // creates the database when no step above did
+    run("git", ["config", "cockpit.requireDatabase", "true"], { quiet: true });
+    ok("commits and pushes are refused when the guard finds no cockpit database (undo: git config --unset cockpit.requireDatabase)");
+  }
+}
 const protectedBranches = run("git", ["config", "--get-all", "cockpit.protectedBranch"], { quiet: true }).out;
 if (gitDir.ok && !flag("no-guard")) {
   if (protectedBranches.split("\n").includes("main")) skip("direct pushes to main are already blocked");
