@@ -37,7 +37,7 @@ fs.existsSync(root) ? pass(`projects root ${tilde(root)}`) : fail(`projects root
 // Sources: what /sync reads the calendar, meeting notes and chat with (lib/sources.ts). Whether a
 // tool is connected is known only inside a Claude session, so this shows the settings and checks their shape.
 {
-  const { describeSources, SOURCE_KEYS, headlessTools } = await import("../lib/sources.ts");
+  const { describeSources, SOURCE_KEYS, headlessTools, checkSyncTools, unservedHints } = await import("../lib/sources.ts");
   const raw: unknown = cfg.sources;
   const bad =
     raw === undefined
@@ -49,8 +49,20 @@ fs.existsSync(root) ? pass(`projects root ${tilde(root)}`) : fail(`projects root
             .map(([k]) => `sources.${k}`);
   if (bad.length) note(`config: ${bad.join(", ")} not understood and ignored`, 'use "sources": { "calendar": "<tool name>" | false, "meetings": …, "chat": … } (README, Sources)');
   if (!Array.isArray(cfg.syncTools)) note('config: "syncTools" is not a list and is ignored', 'use "syncTools": ["mcp__<server>__<tool>", …]');
+  const refused = checkSyncTools().rejected;
+  if (refused.length) note(`config: "syncTools" entries ignored: ${refused.join(", ")}`, 'only MCP names ("mcp__<server>" or "mcp__<server>__<tool>") and built-in read tools are accepted');
   pass(`sources: ${describeSources().join(", ")}`);
-  pass(`headless sync may call ${headlessTools().length} connector tool(s)${Array.isArray(cfg.syncTools) && cfg.syncTools.length ? `, ${cfg.syncTools.length} of them from "syncTools"` : ""}`);
+  for (const { source, hint } of unservedHints())
+    note(
+      `sources.${source} "${hint}": no tool a headless sync may call carries that name, so scripts/run_sync.sh cannot read it`,
+      `add the tool's read-only names to "syncTools", e.g. "mcp__<server>__<tool>" (a sync run inside the Claude app is not affected)`,
+    );
+  if (cfg.userEmails !== undefined && !(Array.isArray(cfg.userEmails) && cfg.userEmails.every((e: unknown) => typeof e === "string" && e.includes("@"))))
+    note('config: "userEmails" is not a list of addresses and is ignored', 'use "userEmails": ["you@example.com"]');
+  else if (!cfg.userEmails?.length) note("no \"userEmails\" in the config", "optional: list your own addresses so meeting prep never takes you for an attendee");
+
+  const own = checkSyncTools().tools.length;
+  pass(`headless sync may call ${headlessTools().length} connector tool(s)${own ? `, ${own} of them from "syncTools"` : ""}`);
 }
 
 const db = await import("../lib/db.ts");
