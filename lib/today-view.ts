@@ -10,6 +10,10 @@ export const TODAY_VIEW_COOKIE = "cockpit-today-view";
 export const GROUP_LIMIT = 5;
 /** Rows "Up next" shows in the flat list; the rest is one click away in All tasks. */
 export const UP_NEXT_LIMIT = 8;
+/** By project, "Up next" shows this many rows of each project… */
+export const UP_NEXT_GROUP_LIMIT = 3;
+/** …and this many rows in all. Up next is a shortlist in both views, never the whole backlog. */
+export const UP_NEXT_PROJECT_TOTAL = 12;
 
 export function parseTodayView(value: string | undefined | null): TodayView {
   return value === "project" ? "project" : "list";
@@ -50,4 +54,34 @@ export function groupByProject<T extends { project: string | null }>(tasks: T[],
  */
 export function hiddenCount(total: number, limit: number): number {
   return total > limit + 1 ? total - limit : 0;
+}
+
+export type CappedGroup<T> = {
+  slug: string | null;
+  /** The rows shown: the group's first ones. */
+  tasks: T[];
+  /** How many tasks the project has in the list, shown or not. */
+  total: number;
+};
+
+/**
+ * "Up next" by project as a shortlist: the groups of groupByProject, each cut to its first
+ * `perGroup` rows, filled in group order until `total` rows are shown. A group that gets no row
+ * is left out. `shown` is the number of rows, so the page can say how many more wait in All tasks.
+ */
+export function capByProject<T extends { project: string | null }>(
+  tasks: T[],
+  perGroup = UP_NEXT_GROUP_LIMIT,
+  total = UP_NEXT_PROJECT_TOTAL,
+): { groups: CappedGroup<T>[]; shown: number } {
+  const groups: CappedGroup<T>[] = [];
+  let shown = 0;
+  for (const g of groupByProject(tasks)) {
+    const take = Math.max(0, Math.min(perGroup, total - shown));
+    if (!take) break;
+    const rows = g.tasks.slice(0, take);
+    groups.push({ slug: g.slug, tasks: rows, total: g.tasks.length });
+    shown += rows.length;
+  }
+  return { groups, shown };
 }

@@ -14,7 +14,7 @@ import { DayStrip } from "@/components/DayStrip";
 import { TaskList } from "@/components/TaskRow";
 import { GroupedTasks } from "@/components/GroupedTasks";
 import { TodayViewSwitch } from "@/components/TodayViewSwitch";
-import { TODAY_VIEW_COOKIE, UP_NEXT_LIMIT, parseTodayView } from "@/lib/today-view";
+import { TODAY_VIEW_COOKIE, UP_NEXT_LIMIT, capByProject, parseTodayView } from "@/lib/today-view";
 import { TaskOpen } from "@/components/TaskOpen";
 import { TriageKeys } from "@/components/TriageKeys";
 import { QuickAdd } from "@/components/QuickAdd";
@@ -43,8 +43,8 @@ export default async function TodayPage() {
   const todayList = [...dueSorted, ...d.doing].filter(seen);
   // Not planned yet, most important and oldest first (getToday sorts), with Today / Tomorrow / By Friday.
   const laterTodo = d.later.filter(seen);
-  // The flat list shows the top few; by project every group folds on its own.
-  const upNext = view === "list" ? laterTodo.slice(0, UP_NEXT_LIMIT) : laterTodo;
+  // A shortlist in both views: the top few in the flat list, a few of each project by project.
+  const upNextShown = view === "list" ? Math.min(laterTodo.length, UP_NEXT_LIMIT) : capByProject(laterTodo).shown;
   const overdue = d.open.filter((x) => x.due && x.due < d.date && x.status !== "waiting");
   const waiting = d.waiting; // follow-ups due first
   const followUps = waiting.filter((x) => followUpDue(x, d.date)).length;
@@ -116,7 +116,7 @@ export default async function TodayPage() {
             </div>
           </Card>
 
-          {upNext.length > 0 && (
+          {laterTodo.length > 0 && (
             <Card
               title={t("upNext")}
               count={laterTodo.length}
@@ -127,11 +127,11 @@ export default async function TodayPage() {
               }
             >
               <TriageKeys>
-                <GroupedTasks view={view} tasks={upNext} projectNames={names} plan={plan} age="created" />
+                <GroupedTasks view={view} tasks={view === "list" ? laterTodo.slice(0, UP_NEXT_LIMIT) : laterTodo} shortlist projectNames={names} plan={plan} age="created" />
               </TriageKeys>
-              {laterTodo.length > upNext.length && (
+              {laterTodo.length > upNextShown && (
                 <p className="pt-2 text-[12px] text-ink-3">
-                  + {laterTodo.length - upNext.length} {t("moreInTasks")}
+                  + {laterTodo.length - upNextShown} {t("moreInTasks")}
                 </p>
               )}
               <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("planKeys")}</p>

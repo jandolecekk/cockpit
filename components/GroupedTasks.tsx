@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Task } from "@/lib/db";
 import { t } from "@/lib/i18n";
-import { GROUP_LIMIT, groupByProject, type TodayView } from "@/lib/today-view";
+import { GROUP_LIMIT, capByProject, groupByProject, type TodayView } from "@/lib/today-view";
 import { ShowMore } from "./ShowMore";
 import { TaskList, TaskRow } from "./TaskRow";
 import { ProjectDot } from "./ui";
@@ -12,10 +12,14 @@ type RowProps = Omit<React.ComponentProps<typeof TaskRow>, "task" | "showProject
  * Today's task lists in the chosen view. "list": the flat list as it is. "project": the same
  * tasks under their project (colour, name, count), projects in the order of their most urgent
  * task, "No project" last; a long group folds to its first rows with "Show N more".
+ * `shortlist` (Up next): a few rows of each project and a total limit instead of folding
+ * (capByProject); the header still counts all of the project's tasks, the rest is in All tasks.
  */
-export function GroupedTasks({ tasks, view, ...row }: { tasks: Task[]; view: TodayView } & RowProps) {
+export function GroupedTasks({ tasks, view, shortlist, ...row }: { tasks: Task[]; view: TodayView; shortlist?: boolean } & RowProps) {
   if (view === "list") return <TaskList tasks={tasks} {...row} />;
-  const groups = groupByProject(tasks, GROUP_LIMIT);
+  const groups = shortlist
+    ? capByProject(tasks).groups.map((g) => ({ ...g, hidden: 0 }))
+    : groupByProject(tasks, GROUP_LIMIT).map((g) => ({ ...g, total: g.tasks.length }));
   return (
     <div className="flex flex-col gap-3">
       {groups.map((g) => {
@@ -33,7 +37,7 @@ export function GroupedTasks({ tasks, view, ...row }: { tasks: Task[]; view: Tod
               ) : (
                 <span className="pl-[30px]">{name}</span>
               )}
-              <span className="font-normal text-ink-3 tabular-nums">{g.tasks.length}</span>
+              <span className="font-normal text-ink-3 tabular-nums">{g.total}</span>
             </h3>
             <ShowMore
               limit={g.hidden ? GROUP_LIMIT : g.tasks.length}

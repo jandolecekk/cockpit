@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GROUP_LIMIT, groupByProject, hiddenCount, parseTodayView } from "../lib/today-view.ts";
+import { GROUP_LIMIT, UP_NEXT_GROUP_LIMIT, UP_NEXT_PROJECT_TOTAL, capByProject, groupByProject, hiddenCount, parseTodayView } from "../lib/today-view.ts";
 
 const task = (id: number, project: string | null) => ({ id, project });
 
@@ -50,4 +50,31 @@ test("grouping does not change the list it was given", () => {
   const copy = structuredClone(list);
   groupByProject(list);
   assert.deepEqual(list, copy);
+});
+
+test("Up next by project is a shortlist: three rows a project, twelve in all", () => {
+  assert.equal(UP_NEXT_GROUP_LIMIT, 3);
+  assert.equal(UP_NEXT_PROJECT_TOTAL, 12);
+  // 40 tasks of one project and a few others, most urgent first.
+  const backlog = [task(1, "website"), task(2, "hiring"), ...Array.from({ length: 39 }, (_, i) => task(10 + i, "website")), task(90, null), task(91, "hiring")];
+  const { groups, shown } = capByProject(backlog);
+  assert.deepEqual(groups.map((g) => [g.slug, g.tasks.map((t) => t.id), g.total]), [
+    ["website", [1, 10, 11], 40],
+    ["hiring", [2, 91], 2],
+    [null, [90], 1],
+  ]);
+  assert.equal(shown, 6);
+  assert.equal(backlog.length - shown, 37); // what "+ N more in All tasks" says
+});
+
+test("the total limit stops the shortlist; groups that get no row are left out", () => {
+  const backlog = ["a", "b", "c", "d", "e", "f"].flatMap((p, i) => Array.from({ length: 4 }, (_, j) => task(i * 10 + j, p)));
+  const { groups, shown } = capByProject(backlog);
+  assert.deepEqual(groups.map((g) => g.slug), ["a", "b", "c", "d"]);
+  assert.equal(shown, 12);
+  const tight = capByProject(backlog, 3, 5);
+  assert.deepEqual(tight.groups.map((g) => g.tasks.length), [3, 2]);
+  assert.equal(tight.shown, 5);
+  assert.deepEqual(capByProject([]), { groups: [], shown: 0 });
+  assert.deepEqual(capByProject(backlog, 3, 0), { groups: [], shown: 0 });
 });
