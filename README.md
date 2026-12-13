@@ -380,12 +380,16 @@ Your data is yours to take along. **Settings → Export** downloads it, and `npm
 - **Markdown** (`cockpit-YYYY-MM-DD.md`): a readable snapshot. Each project with its status, where you left off and the next step, its open tasks as `- [ ]` and what was done in the last 30 days as `- [x]`; tasks without a project at the end.
 
 ```bash
-npm run export                                    # JSON to standard output
-npm run export -- --format csv --out tasks.csv
-npm run export -- --format md --dropped --out snapshot.md
+npm run export -- --format csv --out tasks.csv    # written to the folder you run npm in
+npm run export -- --format md --dropped --out ~/Desktop/snapshot.md
+npm run -s export > ~/Desktop/cockpit.json        # standard output: -s keeps npm's own lines out of the file
 ```
 
-CSV and Markdown include done tasks and leave dropped ones out; `--no-done` and `--dropped` change that (`done=0` and `dropped=1` on `/api/export`). Context hidden by an undone sync is left out, as everywhere in the app. Only the database is read: nothing from `cockpit.config.json` goes into an export, and the download is answered only to the app itself on this machine, like every other request.
+Prefer `--out`: the file is written readable by you only, and a relative name means the folder you ran `npm` in, never the repository. Files under the download names (`cockpit-*.json`, `.csv`, `.md`) are git-ignored, in case one lands in the cockpit folder anyway.
+
+CSV and Markdown include done tasks and leave dropped ones out; `--no-done` and `--dropped` change that (`done=0` and `dropped=1` on `/api/export`). Context hidden by an undone sync is left out, as everywhere in the app. Only the database is read: nothing from `cockpit.config.json` goes into an export. The download is answered like every other request of the app: only under `localhost`, `127.0.0.1` or `[::1]` on the app's port, plus any name you put in `allowedHosts`, so with `allowedHosts` set, the devices that can open the app under those names can download the export too.
+
+The JSON holds everything, including local paths such as each project's folder. Read it before you share it.
 
 ## Uninstall
 
