@@ -6,6 +6,7 @@ import { Activity, ExternalLink } from "lucide-react";
 import type { CalEvent } from "@/lib/db";
 import type { MeetingPrep, PrepTask } from "@/lib/meeting-prep";
 import { httpUrl } from "@/lib/links";
+import { eventWindow, toMin } from "@/lib/events";
 import { dateIn, shortDate } from "@/lib/ui-format";
 import { useI18n } from "./I18n";
 import { EntityChip } from "./EntityBits";
@@ -15,11 +16,7 @@ import { KIND_ICON, SectionTitle } from "./ui";
 /** The Today card shows a meeting that starts within this many minutes, or is running. */
 const SOON_MIN = 120;
 
-export const toMin = (hhmm: string | null) => {
-  if (!hhmm) return null;
-  const [h, m] = hhmm.split(":").map(Number);
-  return Number.isFinite(h) ? h * 60 + (m || 0) : null;
-};
+export { toMin };
 
 export function nowMinutes(timezone: string) {
   const s = new Date().toLocaleTimeString("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false });
@@ -155,10 +152,10 @@ export function NextMeeting({
 
   const next = events
     .map((e) => {
-      const s = toMin(e.start);
-      return s === null ? null : { e, s, end: Math.max(toMin(e.end) ?? s + 30, s + 15) };
+      const w = eventWindow(e);
+      return w && preps[e.id] ? { e, s: w.start, end: w.end } : null;
     })
-    .filter((x): x is { e: CalEvent; s: number; end: number } => !!x && !!preps[x.e.id])
+    .filter((x): x is { e: CalEvent; s: number; end: number } => !!x)
     .filter((x) => x.end > now && x.s - now <= SOON_MIN)
     .sort((a, b) => a.s - b.s)[0];
   if (!next) return null;

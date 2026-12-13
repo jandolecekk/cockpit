@@ -4,6 +4,8 @@ import path from "node:path";
 
 export type CockpitConfig = {
   userName: string;
+  /** The user's own e-mail addresses, so calendar events that list them do not count the user as an attendee (meeting prep). */
+  userEmails?: string[];
   projectsRoot: string;
   exclude: string[];
   timezone: string;
