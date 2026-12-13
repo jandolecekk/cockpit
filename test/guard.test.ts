@@ -124,3 +124,48 @@ test("history blocks a private file anywhere in the past", () => {
   assert.equal(r.blocked, true);
   assert.match(r.out, /private file/);
 });
+
+// pre-push after a rebase: the old remote tip is not an ancestor of the new one, so only commits
+// the remote does not have yet are checked, not what was merged into the base in between.
+function pushRebased(newCommit: { author: string; committer?: string }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "guard-push-"));
+  const run = (args: string[], env: Record<string, string> = {}) =>
+    spawnSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } }).stdout.trim();
+  const commit = (file: string, author: string, committer = author) => {
+    fs.writeFileSync(path.join(dir, file), "hello\n");
+    run(["add", file]);
+    run(["commit", "-q", "--no-verify", "-m", "change"], {
+      GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: author, GIT_COMMITTER_NAME: "C", GIT_COMMITTER_EMAIL: committer,
+    });
+    return run(["rev-parse", "HEAD"]);
+  };
+  run(["init", "-q", "-b", "main"]);
+  commit("README.md", NOREPLY);
+  run(["switch", "-q", "-c", "feature"]);
+  const oldTip = commit("a.ts", NOREPLY);
+  run(["update-ref", "refs/remotes/origin/feature", oldTip]);
+  run(["switch", "-q", "main"]);
+  const merged = commit("b.ts", NOREPLY, "noreply@github.com"); // a merge made on github.com
+  run(["update-ref", "refs/remotes/origin/main", merged]);
+  run(["switch", "-q", "-C", "feature", "main"]); // the rebased branch
+  commit("a.ts", NOREPLY);
+  const newTip = commit("c.ts", newCommit.author, newCommit.committer ?? newCommit.author);
+  const r = spawnSync(process.execPath, ["--no-warnings", path.join(REPO, "scripts", "guard.ts"), "pre-push", "origin"], {
+    input: `refs/heads/feature ${newTip} refs/heads/feature ${oldTip}\n`,
+    env: { ...process.env, COCKPIT_DB: db, COCKPIT_CONFIG: cfg, GIT_DIR: path.join(dir, ".git") },
+    encoding: "utf8",
+  });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { blocked: r.status !== 0, out: r.stdout + r.stderr };
+}
+
+test("pre-push of a rebased branch skips what the remote already has", () => {
+  const r = pushRebased({ author: NOREPLY });
+  assert.equal(r.blocked, false, r.out);
+});
+
+test("pre-push of a rebased branch still blocks a work e-mail on a new commit", () => {
+  const r = pushRebased({ author: "zora" + "@" + "moonbase.io" });
+  assert.equal(r.blocked, true);
+  assert.match(r.out, /author e-mail is not a noreply address/);
+});

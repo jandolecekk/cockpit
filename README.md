@@ -35,7 +35,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
   - due today, up next (plan a task for today, tomorrow or by Friday with one key) and the last sync,
   - waiting on, with a follow-up date (3 working days after you park a task, unless you set one).
 - **Tasks**: a kanban board with drag and drop, and a task drawer with the source and context of every task. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches.
-- **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project.
+- **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page.
 - **Week**: a weekly review per project.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
 - **Timeline**: every context item with its source.
@@ -223,6 +223,7 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 | `notifications.weekends` | `false` | Scheduled summaries on weekends too |
 | `notifications.url` | `"http://localhost:3333"` | What a click opens |
 | `updateCheck` | `true` | Once a day, look up the latest release on GitHub and show "x.y.z available" next to the version (see [Update](#update)) |
+| `allowedHosts` | `[]` | Host names the app answers besides `localhost`, `127.0.0.1` and `[::1]` (see [Privacy](#privacy)) |
 | `guard.block` / `guard.allow` | `[]` | Extra terms the git guard blocks, and texts it lets through (see [Before you commit / push](#before-you-commit--push)) |
 
 Environment variables:
@@ -257,7 +258,7 @@ Environment variables:
 - The collector only reads: session transcripts, git logs and `CLAUDE.md` files. It skips folders listed in `exclude`.
 - During `/sync`, the text it reads goes to Claude like in any other Claude Code session, under your Claude plan's terms.
 - The app's only request to the internet is the daily update check: a plain GET of cockpit's latest release from the GitHub API, with nothing about you in it. `"updateCheck": false` turns it off.
-- The app binds to `127.0.0.1`. The MCP server runs over stdio, so only your own Claude Code sessions can reach it.
+- The app binds to `127.0.0.1` and answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]` on its own port, so a web page cannot reach it through DNS rebinding. A request that changes something from a browser page must come from the app itself (its `Origin`). To open it under another name, e.g. one on your own network, add that name to `allowedHosts` in the config file. The MCP server runs over stdio, so only your own Claude Code sessions can reach it.
 
 ## Troubleshooting
 

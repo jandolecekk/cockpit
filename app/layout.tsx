@@ -8,9 +8,11 @@ import { I18nProvider } from "@/components/I18n";
 import { TaskDrawer } from "@/components/TaskDrawer";
 import { CommandPalette } from "@/components/CommandPalette";
 import { Version } from "@/components/Version";
-import { listProjects, listTasks } from "@/lib/db";
+import { LiveRefresh } from "@/components/LiveRefresh";
+import { changeStamp, listProjects, listTasks } from "@/lib/db";
 import { getConfig, localDate } from "@/lib/config";
 import { dictionary, lang, locale, t } from "@/lib/i18n";
+import { projectColorCss } from "@/lib/ui-format";
 import { VERSION } from "@/lib/version";
 import { availableUpdate } from "@/lib/release-check";
 
@@ -33,6 +35,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={lang()} data-theme={theme === "system" ? undefined : theme}>
       <body className="min-h-screen font-sans text-[14px]">
+        {/* Each project's stored colour as a CSS variable: projectColor(slug) reads it anywhere, server or client. */}
+        <style dangerouslySetInnerHTML={{ __html: projectColorCss(all) }} />
         <I18nProvider dict={dictionary()} locale={locale()} today={localDate()} timezone={getConfig().timezone}>
           <div className="flex min-h-screen">
             <Nav
@@ -75,6 +79,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <TaskDrawer />
             <CommandPalette projects={projects} />
           </Suspense>
+          <LiveRefresh stamp={changeStamp()} />
         </I18nProvider>
       </body>
     </html>

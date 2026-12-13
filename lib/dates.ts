@@ -53,3 +53,30 @@ export function missedWorkdays(lastSync: string, today: string): number {
   }
   return n;
 }
+
+/**
+ * Drop whole leading weeks before the first day with data, keeping at least `minWeeks` columns.
+ * `days` is contiguous and starts on a Monday (see the heatmap); the result does too.
+ */
+export function trimLeadingWeeks<T>(days: T[], hasData: (d: T) => boolean, minWeeks = 8): T[] {
+  const weeks = Math.ceil(days.length / 7);
+  const first = days.findIndex(hasData);
+  const firstWeek = first === -1 ? weeks : Math.floor(first / 7);
+  const drop = Math.max(0, Math.min(firstWeek, weeks - minWeeks));
+  return days.slice(drop * 7);
+}
+
+/**
+ * Due-date shortcuts for a task: today, tomorrow and Friday. Friday is this week's; from Friday on
+ * it is next week's. It is left out when it is the same day as tomorrow (on a Thursday), so no two
+ * shortcuts ever stand for one date.
+ */
+export function dueShortcuts(today: string): { key: "today" | "tomorrow" | "friday"; date: string }[] {
+  const tomorrow = addDays(today, 1);
+  const friday = fridayAhead(today) ?? addDays(mondayOf(today), 11);
+  return [
+    { key: "today", date: today },
+    { key: "tomorrow", date: tomorrow },
+    ...(friday === tomorrow ? [] : [{ key: "friday" as const, date: friday }]),
+  ];
+}

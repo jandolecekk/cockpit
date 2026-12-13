@@ -1,6 +1,6 @@
 import Link from "next/link";
 import clsx from "clsx";
-import { ChevronRight, KanbanSquare, List } from "lucide-react";
+import { ChevronRight, Flag, KanbanSquare, List } from "lucide-react";
 import { listProjects, listTasks, type Task } from "@/lib/db";
 import { projectColor } from "@/lib/ui-format";
 import { t, type Key } from "@/lib/i18n";
@@ -8,6 +8,10 @@ import { Board } from "@/components/Board";
 import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
 import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
+import { TriageKeys } from "@/components/TriageKeys";
+import { UndoToast } from "@/components/UndoToast";
+import { localDate } from "@/lib/config";
+import { followUpDue } from "@/lib/waiting";
 
 type Params = { project?: string; view?: string; group?: string; done?: string };
 
@@ -17,6 +21,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const view = sp.view === "board" ? "board" : "list";
   const group = sp.group === "project" ? "project" : "status";
   const showDone = sp.done === "1";
+  const today = localDate();
   const projects = listProjects();
   const names = Object.fromEntries(listProjects({ includeDone: true }).map((p) => [p.slug, p.name]));
   const weekAgo = new Date(Date.now() - 7 * 86400 * 1000).toISOString();
@@ -26,6 +31,9 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     .filter((x) => x.status === "done")
     .sort((a, b) => (b.done_at || b.updated_at).localeCompare(a.done_at || a.updated_at));
   const withTasks = projects.filter((p) => p.open_tasks > 0);
+  // The legend explains only the marks that are on the page.
+  const hasNew = open.some((x) => x.reviewed === 0);
+  const hasHigh = open.some((x) => x.priority === 1);
 
   const href = (patch: Partial<Params>) => {
     const q = new URLSearchParams();
@@ -67,7 +75,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   // Capsule filter: the chosen one filled with the accent.
   const tag = (active: boolean) =>
     clsx(
-      "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors",
+      "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors pointer-coarse:h-9",
       active ? "bg-accent-fill text-accent-ink" : "bg-panel-2 text-ink-2 hover:bg-panel-3 hover:text-ink",
     );
 
@@ -116,6 +124,24 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             );
           })}
         </nav>
+        {(hasNew || hasHigh) && (
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] leading-4 text-ink-3">
+            {hasNew && (
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="size-2 shrink-0 rounded-full bg-accent" />
+                {t("newHint")}
+              </span>
+            )}
+            {hasHigh && (
+              <span className="inline-flex items-center">
+                <span aria-hidden className="mr-1.5 inline-flex text-danger">
+                  <Flag className="size-3.5 fill-current" />
+                </span>
+                {t("priorityHighLabel")}
+              </span>
+            )}
+          </p>
+        )}
       </header>
 
       {view === "board" ? (
@@ -130,8 +156,17 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                   {g.title}
                 </SectionTitle>
               </summary>
-              {g.tasks.length ? (
-                <TaskList tasks={g.tasks} projectNames={names} showProject={group === "status" && !project} />
+              {g.key === "waiting" && g.tasks.some((x) => followUpDue(x, today)) ? (
+                // The Waiting section: follow-ups whose date has come get the actions and the keys.
+                <>
+                  <TriageKeys>
+                    <TaskList tasks={g.tasks} projectNames={names} showProject={!project} waiting={{ today }} />
+                  </TriageKeys>
+                  <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("followUpKeys")}</p>
+                </>
+              ) : g.tasks.length ? (
+                // Grouped by project, a due follow-up still gets its buttons, but no keys in a mixed list.
+                <TaskList tasks={g.tasks} projectNames={names} showProject={group === "status" && !project} waiting={{ today }} />
               ) : (
                 <Empty>{t("nothing")}</Empty>
               )}
@@ -141,7 +176,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             <section>
               <header className="flex min-h-8 items-baseline gap-2 pb-1">
                 <SectionTitle count={done.length}>{t("recentlyDone")}</SectionTitle>
-                <Link href={href({ done: showDone ? undefined : "1" })} className="ml-auto text-[13px] text-accent hover:underline">
+                <Link href={href({ done: showDone ? undefined : "1" })} className="ml-auto text-[13px] text-accent hover:underline pointer-coarse:py-2.5">
                   {showDone ? t("hideDone") : t("showDone")}
                 </Link>
               </header>
@@ -150,6 +185,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           )}
         </div>
       )}
+      <UndoToast />
     </div>
   );
 }

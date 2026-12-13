@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import clsx from "clsx";
 import {
+  Flag,
   GitCommitHorizontal,
   Mail,
   MessageSquare,
@@ -13,6 +14,20 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { projectColor } from "@/lib/ui-format";
+
+/** High priority: a small red flag before the title. The label is read out and shown as a tooltip. */
+export function PriorityFlag({ label, className }: { label: string; className?: string }) {
+  return (
+    <span role="img" aria-label={label} title={label} className={clsx("mr-1.5 inline-block align-[-2px] text-danger", className)}>
+      <Flag className="size-3.5 fill-current" strokeWidth={2} aria-hidden />
+    </span>
+  );
+}
+
+/** A task Claude created that has not been triaged yet: the accent dot, explained to pointer and screen reader. */
+export function NewDot({ label, className }: { label: string; className?: string }) {
+  return <span role="img" aria-label={label} title={label} className={clsx("size-2 shrink-0 rounded-full bg-accent", className)} />;
+}
 
 /** Small count next to a title or tab. */
 export function Counter({ children, tone = "muted" }: { children: React.ReactNode; tone?: "muted" | "accent" }) {

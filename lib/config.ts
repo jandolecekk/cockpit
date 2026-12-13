@@ -18,6 +18,8 @@ export type CockpitConfig = {
   notifications?: Partial<NotifyConfig>;
   /** Once a day, ask GitHub whether a newer release exists and say so in the sidebar (lib/release-check.ts). Default on. */
   updateCheck?: boolean;
+  /** Host names the app answers besides localhost, 127.0.0.1 and [::1] (proxy.ts, lib/host-check.ts). */
+  allowedHosts?: string[];
 };
 
 /** Times are HH:MM in the configured timezone; null turns that notification off. */

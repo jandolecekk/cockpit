@@ -3,9 +3,13 @@ import { Check, Hourglass, StickyNote } from "lucide-react";
 import type { Task } from "@/lib/db";
 import { ageLabel, dueLabel } from "@/lib/format";
 import { projectColor } from "@/lib/ui-format";
-import { t } from "@/lib/i18n";
+import { locale, t } from "@/lib/i18n";
 import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
+import { followUpDue } from "@/lib/waiting";
+import { fmtDate } from "@/lib/dates";
+import { FollowUpActions } from "./FollowUpActions";
 import { TaskOpen } from "./TaskOpen";
+import { NewDot, PriorityFlag } from "./ui";
 
 /** Compact one-line task row: checkbox · title · meta. Everything else lives in the drawer. */
 export function TaskRow({
@@ -15,6 +19,7 @@ export function TaskRow({
   triage = false,
   plan,
   age,
+  waiting,
 }: {
   task: Task;
   projectNames?: Record<string, string>;
@@ -25,14 +30,19 @@ export function TaskRow({
   plan?: { week: boolean };
   /** Age tag: "created" = carried since, "updated" = days without change (waiting-on). */
   age?: "created" | "updated";
+  /** Waiting-on row: once the follow-up date has come, Got a reply / Nudge again / Give up. */
+  waiting?: { today: string };
 }) {
-  const keys = triage || !!plan;
+  const followUpNow = !!waiting && followUpDue(task, waiting.today);
+  const keys = triage || !!plan || followUpNow;
   const due = dueLabel(task.due);
   const aged = age ? ageLabel(age === "created" ? task.created_at : task.updated_at, age) : null;
   const done = task.status === "done" || task.status === "dropped";
+  // An age and a date together ("waiting 8 days · 16 Dec") leave no room for the title in a narrow column: put them under it.
+  const twoLine = !!aged && !!due && !done;
   const projectName = task.project ? projectNames?.[task.project] || task.project : null;
   const btn =
-    "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9 pointer-coarse:px-3";
+    "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9 pointer-coarse:px-3 @max-md:pointer-coarse:px-2";
   const secondary = clsx(btn, "bg-panel text-ink-2 shadow-btn ring-1 ring-line-strong/60 ring-inset hover:bg-panel-3 hover:text-ink");
   return (
     <li
@@ -65,17 +75,16 @@ export function TaskRow({
       <div
         className={clsx(
           "flex min-w-0 flex-1 items-center gap-x-3 border-b border-line [li:last-child>&]:border-transparent",
-          triage ? "@max-3xl:flex-wrap" : plan && "pointer-coarse:flex-wrap",
+          triage || followUpNow ? "@max-3xl:flex-wrap" : plan && "pointer-coarse:flex-wrap",
         )}
       >
-        <TaskOpen id={task.id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded py-2.5">
+        <TaskOpen
+          id={task.id}
+          className={clsx("flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded py-2.5", twoLine && "@max-sm:flex-wrap @max-sm:gap-y-0.5")}
+        >
           <span className="flex min-w-0 flex-col gap-0.5">
             <span title={task.title} className={clsx("min-w-0 truncate text-[14px] leading-5", done ? "text-ink-3 line-through" : "text-ink")}>
-              {task.priority === 1 && !done && (
-                <span className="mr-1.5 font-semibold text-danger" aria-label={t("priorityHigh")}>
-                  !!!
-                </span>
-              )}
+              {task.priority === 1 && !done && <PriorityFlag label={t("priorityHighLabel")} />}
               {task.title}
             </span>
             {triage && task.source && (
@@ -84,10 +93,15 @@ export function TaskRow({
               </span>
             )}
           </span>
-          {task.reviewed === 0 && !triage && <span title={t("newBadge")} className="size-2 shrink-0 rounded-full bg-accent" />}
+          {task.reviewed === 0 && !triage && <NewDot label={t("newHint")} />}
           {task.notes && <StickyNote className="size-3.5 shrink-0 text-ink-3" aria-label={t("notes")} />}
 
-          <span className="ml-auto flex shrink-0 items-center gap-3 pl-2 text-[12px] text-ink-3">
+          <span
+            className={clsx(
+              "ml-auto flex shrink-0 items-center gap-3 pl-2 text-[12px] text-ink-3",
+              twoLine && "@max-sm:ml-0 @max-sm:basis-full @max-sm:pl-0",
+            )}
+          >
             {task.waiting_on && (
               <span className="hidden max-w-28 items-center gap-1 truncate @lg:inline-flex">
                 <Hourglass className="size-3 shrink-0" aria-hidden />
@@ -102,7 +116,7 @@ export function TaskRow({
             )}
             {aged && !done && (
               <span
-                title={age === "updated" ? `${t("waitingDays")} ${aged.days} d` : undefined}
+                title={aged.title}
                 className={clsx(
                   "whitespace-nowrap tabular-nums",
                   aged.tone === "danger" && "font-medium text-danger",
@@ -112,8 +126,20 @@ export function TaskRow({
                 {aged.text}
               </span>
             )}
-            {due && !done && (
+            {followUpNow && due ? (
+              // The follow-up date has come: say so instead of the date.
               <span
+                title={`${t("followUpDate")}: ${fmtDate(task.due!, locale(), { weekday: "long", day: "numeric", month: "long" })}`}
+                className={clsx(
+                  "text-right font-medium whitespace-nowrap @md:min-w-14",
+                  due.tone === "danger" ? "text-danger" : "text-warn",
+                )}
+              >
+                {t("followUpNow")}
+              </span>
+            ) : due && !done && (
+              <span
+                title={due.title}
                 className={clsx(
                   "text-right whitespace-nowrap tabular-nums @md:min-w-14",
                   due.tone === "danger" && "font-medium text-danger",
@@ -128,7 +154,8 @@ export function TaskRow({
 
         {triage && (
           // Labelled buttons, keys in the tooltip. On a narrow row they move under the title.
-          <div className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:pb-2.5">
+          // On a phone the four fit one line with tighter padding; a longer language wraps instead of overflowing.
+          <div className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:flex-wrap @max-3xl:pb-2.5 @max-md:gap-1">
             <form action={keepTask}>
               <input type="hidden" name="id" value={task.id} />
               <button data-act="keep" title={`${t("keep")} (E)`} className={clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110")}>
@@ -161,12 +188,23 @@ export function TaskRow({
           </div>
         )}
 
+        {followUpNow && (
+          // As in triage: on a narrow row under the title, wrapping on a phone instead of overflowing.
+          <FollowUpActions
+            task={{ id: task.id, title: task.title, due: task.due, waiting_on: task.waiting_on }}
+            className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:flex-wrap @max-3xl:pb-2.5 @max-md:gap-1"
+            primary={clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110")}
+            secondary={secondary}
+            quiet={clsx(btn, "text-ink-3 hover:bg-panel-3 hover:text-danger")}
+          />
+        )}
+
         {plan && (
           // With a mouse: at the row's right edge on hover or keyboard focus. On touch: always, under the title.
           <div
             className={clsx(
               "flex shrink-0 items-center gap-1.5",
-              "pointer-coarse:-mt-1 pointer-coarse:basis-full pointer-coarse:pb-2.5",
+              "pointer-coarse:-mt-1 pointer-coarse:basis-full pointer-coarse:flex-wrap pointer-coarse:pb-2.5",
               "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:right-2 pointer-fine:-translate-y-1/2 pointer-fine:rounded-md pointer-fine:bg-panel-2 pointer-fine:pl-3 pointer-fine:opacity-0",
               "pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 pointer-fine:group-focus:pointer-events-auto pointer-fine:group-focus:opacity-100 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100",
             )}
@@ -200,6 +238,7 @@ export function TaskList({
   triage,
   plan,
   age,
+  waiting,
 }: {
   tasks: Task[];
   projectNames?: Record<string, string>;
@@ -207,11 +246,12 @@ export function TaskList({
   triage?: boolean;
   plan?: { week: boolean };
   age?: "created" | "updated";
+  waiting?: { today: string };
 }) {
   return (
     <ul className="flex flex-col">
       {tasks.map((task) => (
-        <TaskRow key={task.id} task={task} projectNames={projectNames} showProject={showProject} triage={triage} plan={plan} age={age} />
+        <TaskRow key={task.id} task={task} projectNames={projectNames} showProject={showProject} triage={triage} plan={plan} age={age} waiting={waiting} />
       ))}
     </ul>
   );
