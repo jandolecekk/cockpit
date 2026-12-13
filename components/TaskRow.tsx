@@ -3,9 +3,11 @@ import { Check, Hourglass, StickyNote } from "lucide-react";
 import type { Task } from "@/lib/db";
 import { ageLabel, dueLabel } from "@/lib/format";
 import { projectColor } from "@/lib/ui-format";
-import { t } from "@/lib/i18n";
-import { doneAtTriage, dropTask, followUp, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
+import { locale, t } from "@/lib/i18n";
+import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
 import { followUpDue } from "@/lib/waiting";
+import { fmtDate } from "@/lib/dates";
+import { FollowUpActions } from "./FollowUpActions";
 import { TaskOpen } from "./TaskOpen";
 
 /** Compact one-line task row: checkbox · title · meta. Everything else lives in the drawer. */
@@ -120,7 +122,7 @@ export function TaskRow({
             {followUpNow && due ? (
               // The follow-up date has come: say so instead of the date.
               <span
-                title={`${t("followUpDate")}: ${task.due}`}
+                title={`${t("followUpDate")}: ${fmtDate(task.due!, locale(), { weekday: "long", day: "numeric", month: "long" })}`}
                 className={clsx(
                   "text-right font-medium whitespace-nowrap @md:min-w-14",
                   due.tone === "danger" ? "text-danger" : "text-warn",
@@ -178,24 +180,14 @@ export function TaskRow({
         )}
 
         {followUpNow && (
-          // As in triage: labelled buttons, keys in the tooltip; on a narrow row under the title.
-          <div className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:pb-2.5">
-            {(
-              [
-                ["reply", t("gotReply"), "R", clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110")],
-                ["nudge", t("nudgeAgain"), "N", secondary],
-                ["giveup", t("giveUp"), "G", clsx(btn, "text-ink-3 hover:bg-panel-3 hover:text-danger")],
-              ] as const
-            ).map(([action, label, key, cls]) => (
-              <form key={action} action={followUp}>
-                <input type="hidden" name="id" value={task.id} />
-                <input type="hidden" name="action" value={action} />
-                <button data-act={action} title={`${label} (${key})`} aria-label={`${label}: ${task.title}`} className={cls}>
-                  {label}
-                </button>
-              </form>
-            ))}
-          </div>
+          // As in triage: on a narrow row under the title, wrapping on a phone instead of overflowing.
+          <FollowUpActions
+            task={{ id: task.id, title: task.title, due: task.due, waiting_on: task.waiting_on }}
+            className="flex shrink-0 items-center gap-1.5 @max-3xl:-mt-1 @max-3xl:basis-full @max-3xl:flex-wrap @max-3xl:pb-2.5 @max-md:gap-1"
+            primary={clsx(btn, "bg-accent-fill text-accent-ink hover:brightness-110")}
+            secondary={secondary}
+            quiet={clsx(btn, "text-ink-3 hover:bg-panel-3 hover:text-danger")}
+          />
         )}
 
         {plan && (

@@ -9,6 +9,7 @@ import { QuickAdd } from "@/components/QuickAdd";
 import { TaskList } from "@/components/TaskRow";
 import { Empty, PageTitle, ProjectDot, SectionTitle } from "@/components/ui";
 import { TriageKeys } from "@/components/TriageKeys";
+import { UndoToast } from "@/components/UndoToast";
 import { localDate } from "@/lib/config";
 import { followUpDue } from "@/lib/waiting";
 
@@ -134,16 +135,17 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                   {g.title}
                 </SectionTitle>
               </summary>
-              {g.tasks.length && g.tasks.some((x) => followUpDue(x, today)) ? (
-                // Waiting tasks whose follow-up date has come get the follow-up actions and keys.
+              {g.key === "waiting" && g.tasks.some((x) => followUpDue(x, today)) ? (
+                // The Waiting section: follow-ups whose date has come get the actions and the keys.
                 <>
                   <TriageKeys>
-                    <TaskList tasks={g.tasks} projectNames={names} showProject={group === "status" && !project} waiting={{ today }} />
+                    <TaskList tasks={g.tasks} projectNames={names} showProject={!project} waiting={{ today }} />
                   </TriageKeys>
                   <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("followUpKeys")}</p>
                 </>
               ) : g.tasks.length ? (
-                <TaskList tasks={g.tasks} projectNames={names} showProject={group === "status" && !project} />
+                // Grouped by project, a due follow-up still gets its buttons, but no keys in a mixed list.
+                <TaskList tasks={g.tasks} projectNames={names} showProject={group === "status" && !project} waiting={{ today }} />
               ) : (
                 <Empty>{t("nothing")}</Empty>
               )}
@@ -162,6 +164,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           )}
         </div>
       )}
+      <UndoToast />
     </div>
   );
 }

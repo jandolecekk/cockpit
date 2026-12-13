@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { tempCockpit } from "./helpers.ts";
 
-tempCockpit();
+const { db: dbFile } = tempCockpit();
 const db = await import("../lib/db.ts");
-const { followUpDue, followUpPatch, NUDGE_WORKDAYS } = await import("../lib/waiting.ts");
+const { followUpDue, followUpPatch, undoGiveUpPatch, NUDGE_WORKDAYS } = await import("../lib/waiting.ts");
+const keys = await import("../lib/keys.ts");
 const { addWorkdays } = await import("../lib/dates.ts");
 
 const FRIDAY = "2026-12-11";
@@ -66,4 +68,54 @@ test("give up: dropped (never deleted), noted with who did not answer", () => {
 test("a task without notes or a name still gets a clean note", () => {
   const patch = followUpPatch({ status: "waiting", due: FRIDAY, waiting_on: null, notes: null }, "reply", FRIDAY);
   assert.equal(patch.notes, `[reply ${FRIDAY}] got a reply`);
+});
+
+test("give up can be undone: waiting again as before, the note line removed", () => {
+  const task = park("Venue quote");
+  const before = { due: task.due, waiting_on: task.waiting_on };
+  const dropped = db.changeTask(task.id, (x) => followUpPatch(x, "giveup", FRIDAY))!;
+  assert.equal(dropped.status, "dropped");
+  const back = db.changeTask(task.id, (x) => undoGiveUpPatch(x, before))!;
+  assert.equal(back.status, "waiting");
+  assert.equal(back.waiting_on, "Chloe Martin");
+  assert.equal(back.due, "2026-12-09");
+  assert.equal(back.notes, "Asked for the final copy.");
+});
+
+test("an old undo does nothing once the task changed again", () => {
+  const task = park("Badge order");
+  const before = { due: task.due, waiting_on: task.waiting_on };
+  db.changeTask(task.id, (x) => followUpPatch(x, "giveup", FRIDAY));
+  db.updateTask(task.id, { status: "todo" }); // reopened by hand
+  assert.equal(undoGiveUpPatch(db.getTask(task.id)!, before), null);
+  assert.equal(db.changeTask(task.id, (x) => undoGiveUpPatch(x, before))!.status, "todo");
+});
+
+test("undo keeps only a real date and a short name from the browser", () => {
+  const patch = undoGiveUpPatch(
+    { status: "dropped", due: null, waiting_on: null, notes: `[dropped ${FRIDAY}] gave up: no reply` },
+    { due: "not a date", waiting_on: "x".repeat(500) },
+  )!;
+  assert.equal(patch.due, null);
+  assert.equal(patch.waiting_on!.length, 200);
+  assert.equal(patch.notes, null);
+});
+
+test("a follow-up keeps a note written by another process just before it (one transaction)", () => {
+  const task = park("Catering menu");
+  // The MCP server is another process with its own connection to the same file.
+  const other = new DatabaseSync(dbFile);
+  other.prepare("UPDATE tasks SET notes = notes || char(10) || ? WHERE id = ?").run("[note from Claude] she replied in Slack", task.id);
+  other.close();
+  const after = db.changeTask(task.id, (x) => followUpPatch(x, "reply", FRIDAY))!;
+  assert.match(after.notes!, /she replied in Slack\n\[reply 2026-12-11\]/);
+});
+
+test("the g prefix: pending for a second, then over", () => {
+  keys.startGoPrefix(1000);
+  assert.equal(keys.goPending(1500), true);
+  assert.equal(keys.goPending(2000), false);
+  keys.startGoPrefix(3000);
+  keys.endGoPrefix();
+  assert.equal(keys.goPending(3001), false);
 });

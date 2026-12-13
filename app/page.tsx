@@ -14,6 +14,7 @@ import { TaskList } from "@/components/TaskRow";
 import { TaskOpen } from "@/components/TaskOpen";
 import { TriageKeys } from "@/components/TriageKeys";
 import { QuickAdd } from "@/components/QuickAdd";
+import { UndoToast } from "@/components/UndoToast";
 
 /**
  * Today, in the order of a morning: what Claude added (triage), what is on today, the day's
@@ -154,6 +155,7 @@ export default function TodayPage() {
             ) : (
               <Empty>{t("nothing")}</Empty>
             )}
+            <UndoToast />
             {followUps > 0 && <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{t("followUpKeys")}</p>}
             {waiting.length > 0 && <p className="pt-2 text-[12px] leading-4 text-ink-3">{t("followUpHint")}</p>}
           </Card>

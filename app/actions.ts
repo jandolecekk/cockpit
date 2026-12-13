@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   createTask,
+  changeTask,
   getTask,
   getTaskDetail,
   listProjects,
@@ -15,7 +16,7 @@ import {
 import { parseQuickAdd } from "@/lib/parse";
 import { localDate } from "@/lib/config";
 import { addDays, fridayAhead } from "@/lib/dates";
-import { FOLLOW_UP_ACTIONS, followUpPatch, type FollowUpAction } from "@/lib/waiting";
+import { FOLLOW_UP_ACTIONS, followUpPatch, undoGiveUpPatch, type FollowUpAction, type GiveUpUndo } from "@/lib/waiting";
 
 const refresh = () => revalidatePath("/", "layout");
 const idOf = (fd: FormData) => Number(fd.get("id"));
@@ -139,10 +140,16 @@ export async function search(q: string) {
 }
 
 /** Follow-up quick actions on a waiting task: got a reply, nudge again, give up (lib/waiting.ts). */
+// Read and write in one transaction (changeTask), so a note the MCP server adds at the same time is kept.
 export async function followUp(fd: FormData) {
-  const task = getTask(idOf(fd));
   const action = String(fd.get("action")) as FollowUpAction;
-  if (!task || task.status !== "waiting" || !FOLLOW_UP_ACTIONS.includes(action)) return;
-  updateTask(task.id, followUpPatch(task, action, localDate()));
+  if (!FOLLOW_UP_ACTIONS.includes(action)) return;
+  changeTask(idOf(fd), (task) => (task.status === "waiting" ? followUpPatch(task, action, localDate()) : null));
+  refresh();
+}
+
+/** Undo "Give up" from the toast: back to waiting as it was, the "gave up" note removed. */
+export async function undoGiveUp(id: number, before: GiveUpUndo) {
+  changeTask(id, (task) => undoGiveUpPatch(task, before));
   refresh();
 }
