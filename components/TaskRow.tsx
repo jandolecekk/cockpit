@@ -4,10 +4,11 @@ import type { Task } from "@/lib/db";
 import { ageLabel, dueLabel } from "@/lib/format";
 import { projectColor } from "@/lib/ui-format";
 import { locale, t } from "@/lib/i18n";
-import { doneAtTriage, dropStale, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
+import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
 import { followUpDue } from "@/lib/waiting";
 import { fmtDate } from "@/lib/dates";
 import { FollowUpActions } from "./FollowUpActions";
+import { StaleDropButton } from "./StaleDrop";
 import { TaskOpen } from "./TaskOpen";
 import { NewDot, PriorityFlag } from "./ui";
 
@@ -28,15 +29,16 @@ export function TaskRow({
   triage?: boolean;
   /** Planning row (not planned yet): Today / Tomorrow / By Friday. week: offer "by Friday" (Monday–Thursday). drop: also Drop, with a note (old undated tasks in the weekly review). */
   plan?: { week: boolean; drop?: boolean };
-  /** Age tag: "created" = carried since, "updated" = days without change (waiting-on). */
-  age?: "created" | "updated";
+  /** Age tag: "created" = carried since, "updated" = days without change (waiting-on), "idle" = "no change for N days" (old and undated). */
+  age?: "created" | "updated" | "idle";
   /** Waiting-on row: once the follow-up date has come, Got a reply / Nudge again / Give up. */
   waiting?: { today: string };
 }) {
   const followUpNow = !!waiting && followUpDue(task, waiting.today);
   const keys = triage || !!plan || followUpNow;
   const due = dueLabel(task.due);
-  const aged = age ? ageLabel(age === "created" ? task.created_at : task.updated_at, age) : null;
+  const lastTouch = task.updated_at > task.created_at ? task.updated_at : task.created_at;
+  const aged = age ? ageLabel(age === "created" ? task.created_at : age === "idle" ? lastTouch : task.updated_at, age) : null;
   const done = task.status === "done" || task.status === "dropped";
   // An age and a date together ("waiting 8 days · 16 Dec") leave no room for the title in a narrow column: put them under it.
   const twoLine = !!aged && !!due && !done;
@@ -225,17 +227,12 @@ export function TaskRow({
               </form>
             ))}
             {plan.drop && (
-              <form action={dropStale}>
-                <input type="hidden" name="id" value={task.id} />
-                <button
-                  data-act="drop"
-                  title={`${t("drop")} (X)`}
-                  aria-label={`${t("drop")}: ${task.title}`}
-                  className={clsx(btn, "text-ink-3 hover:bg-panel-3 hover:text-danger")}
-                >
-                  {t("drop")}
-                </button>
-              </form>
+              <StaleDropButton
+                id={task.id}
+                title={task.title}
+                label={t("drop")}
+                className={clsx(btn, "text-ink-3 hover:bg-panel-3 hover:text-danger")}
+              />
             )}
           </div>
         )}
@@ -258,7 +255,7 @@ export function TaskList({
   showProject?: boolean;
   triage?: boolean;
   plan?: { week: boolean; drop?: boolean };
-  age?: "created" | "updated";
+  age?: "created" | "updated" | "idle";
   waiting?: { today: string };
 }) {
   return (

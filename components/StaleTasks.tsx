@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { dropAllStale } from "@/app/actions";
 import { fridayAhead } from "@/lib/dates";
 import { t } from "@/lib/i18n";
 import { DROP_ALL_DAYS, groupStale, staleHintCount } from "@/lib/stale";
 import type { StaleTask } from "@/lib/stale-tasks";
-import { ConfirmAction } from "./ConfirmAction";
+import { DropAllStale } from "./StaleDrop";
 import { TaskRow } from "./TaskRow";
 import { TriageKeys } from "./TriageKeys";
 import { ProjectDot, SectionTitle } from "./ui";
@@ -12,13 +11,13 @@ import { ProjectDot, SectionTitle } from "./ui";
 const fill = (text: string, n: number) => text.replace("{n}", String(n));
 
 /**
- * Weekly review, "Old and undated": open tasks with no due date for more than a week, oldest
- * first under their project. Each row plans (Today / Tomorrow / By Friday) or drops; "Drop all
+ * Weekly review, "Old and undated": open tasks with no due date that nobody touched for more
+ * than a week, longest untouched first under their project. Each row plans (Today / Tomorrow / By Friday) or drops; "Drop all
  * older than 30 days" asks first, with the count. Renders nothing when there are none.
  */
 export function StaleTasks({ tasks, today, projectNames }: { tasks: StaleTask[]; today: string; projectNames: Record<string, string> }) {
   if (!tasks.length) return null;
-  const veryOld = tasks.filter((x) => x.age > DROP_ALL_DAYS).length;
+  const veryOld = tasks.filter((x) => x.age > DROP_ALL_DAYS);
   const plan = { week: fridayAhead(today) !== null, drop: true };
   return (
     <section id="stale" className="scroll-mt-20" aria-labelledby="stale-title">
@@ -26,14 +25,14 @@ export function StaleTasks({ tasks, today, projectNames }: { tasks: StaleTask[];
         <SectionTitle count={tasks.length}>
           <span id="stale-title">{t("staleTitle")}</span>
         </SectionTitle>
-        {veryOld > 0 && (
+        {veryOld.length > 0 && (
           <div className="sm:ml-auto">
-            <ConfirmAction
-              label={`${t("staleDropAll")} (${veryOld})`}
-              question={fill(t("staleDropAllConfirm"), veryOld)}
-              confirm={fill(t("staleDropAllYes"), veryOld)}
+            <DropAllStale
+              ids={veryOld.map((x) => x.id)}
+              label={`${t("staleDropAll")} (${veryOld.length})`}
+              question={fill(t("staleDropAllConfirm"), veryOld.length)}
+              confirm={fill(t("staleDropAllYes"), veryOld.length)}
               cancel={t("cancel")}
-              action={dropAllStale}
             />
           </div>
         )}
@@ -60,7 +59,7 @@ export function StaleTasks({ tasks, today, projectNames }: { tasks: StaleTask[];
                 </h3>
                 <ul className="flex flex-col">
                   {g.tasks.map((task) => (
-                    <TaskRow key={task.id} task={task} showProject={false} plan={plan} age="created" />
+                    <TaskRow key={task.id} task={task} showProject={false} plan={plan} age="idle" />
                   ))}
                 </ul>
               </section>

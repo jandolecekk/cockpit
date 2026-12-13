@@ -6,7 +6,9 @@ import { quietButton } from "./styles";
 
 /**
  * A button that asks before it acts, in place: the first click swaps it for the question with a
- * labelled confirm and Cancel (Esc cancels too). For actions that touch many rows at once.
+ * labelled confirm and Cancel (Esc cancels too). Cancel has the focus, so Enter or Space held a
+ * moment too long never confirms, and a repeating key on the confirm button is ignored. For
+ * actions that touch many rows at once.
  */
 export function ConfirmAction({
   label,
@@ -41,8 +43,8 @@ export function ConfirmAction({
       <div className="flex items-center gap-1.5">
         <button
           type="button"
-          autoFocus
           disabled={busy}
+          onKeyDown={(e) => e.repeat && e.preventDefault()}
           onClick={() =>
             start(async () => {
               await action();
@@ -53,7 +55,7 @@ export function ConfirmAction({
         >
           {confirm}
         </button>
-        <button type="button" disabled={busy} onClick={() => setAsking(false)} className={quietButton}>
+        <button type="button" autoFocus disabled={busy} onClick={() => setAsking(false)} className={quietButton}>
           {cancel}
         </button>
       </div>
