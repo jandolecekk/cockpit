@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DEFAULT_AGENT_COMMAND, DEFAULT_AGENT_NAME } from "./agent.ts";
 
 export type CockpitConfig = {
   userName: string;
@@ -20,6 +21,11 @@ export type CockpitConfig = {
   updateCheck?: boolean;
   /** Host names the app answers besides localhost, 127.0.0.1 and [::1] (proxy.ts, lib/host-check.ts). */
   allowedHosts?: string[];
+  /**
+   * The coding agent "Work on it" opens on a task. command: what to run in the project's folder,
+   * with {prompt} where the task's prompt goes (default "claude {prompt}"); name: how the button calls it.
+   */
+  agent?: { command?: string; name?: string };
 };
 
 /** Times are HH:MM in the configured timezone; null turns that notification off. */
@@ -60,6 +66,13 @@ export const NOTIFY_DEFAULTS: NotifyConfig = {
 
 export function notifyConfig(): NotifyConfig {
   return { ...NOTIFY_DEFAULTS, ...(getConfig().notifications ?? {}) };
+}
+
+/** The agent settings with their defaults filled in (lib/agent.ts). */
+export function agentConfig(): { command: string; name: string } {
+  const a = getConfig().agent ?? {};
+  const text = (v: unknown, fallback: string) => (typeof v === "string" && v.trim() ? v.trim() : fallback);
+  return { command: text(a.command, DEFAULT_AGENT_COMMAND), name: text(a.name, DEFAULT_AGENT_NAME) };
 }
 
 const DEFAULTS: CockpitConfig = {

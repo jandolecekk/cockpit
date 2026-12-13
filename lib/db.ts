@@ -3,7 +3,8 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
-import { cockpitHome, getConfig, localDate } from "./config.ts";
+import { agentConfig, cockpitHome, getConfig, localDate } from "./config.ts";
+import { agentCommand, shellDir, shellQuote, taskPrompt } from "./agent.ts";
 import { addWorkdays } from "./dates.ts";
 import { isProjectColor, pickProjectColor, type ProjectColorName } from "./ui-format.ts";
 import { isProjectStatus, type ProjectEdit } from "./project-edit.ts";
@@ -132,6 +133,8 @@ export type SessionRow = {
   turns: number;
   started_at: string;
   updated_at: string;
+  /** The cockpit task the session was opened for ("Work on it"), when its opening prompt named one. */
+  task_id: number | null;
 };
 
 export type SyncRun = { id: number; started_at: string; window_start: string | null; window_end: string; summary: string | null };
@@ -236,7 +239,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   last_message TEXT,
   turns INTEGER NOT NULL DEFAULT 0,
   started_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  task_id INTEGER
 );
 CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project, updated_at);
 CREATE TABLE IF NOT EXISTS task_events (
@@ -324,6 +328,24 @@ function migrate(db: DatabaseSync) {
   }
   migrateProjectColors(db);
   migrateTaskHistory(db);
+  migrateSessionTask(db);
+}
+
+/**
+ * Sessions linked to a task (0.5.0): add sessions.task_id to databases created before it.
+ * The index is made here, not in the schema, because it needs the column.
+ */
+function migrateSessionTask(db: DatabaseSync) {
+  const has = () => (db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).some((c) => c.name === "task_id");
+  if (!has()) {
+    try {
+      db.exec("ALTER TABLE sessions ADD COLUMN task_id INTEGER");
+    } catch (e) {
+      // Another process (the app, the MCP server, a hook) may have added it just now.
+      if (!has()) throw e;
+    }
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS sessions_task ON sessions(task_id, updated_at)");
 }
 
 /**
@@ -1407,26 +1429,31 @@ export function recordSessionTurn(r: {
   dirty_files?: number | null;
   unpushed?: number | null;
   last_message?: string | null;
+  /** The task named in the session's opening prompt; kept only if that task exists. */
+  task_id?: number | null;
   at?: string;
 }): SessionRow {
   const db = getDb();
   const at = r.at || now();
+  const taskId = r.task_id && getTask(r.task_id) ? r.task_id : null;
   const msg = r.last_message?.trim() ? r.last_message.trim().slice(0, MESSAGE_CHARS) : null;
   db.prepare(
-    `INSERT INTO sessions (id, project, cwd, branch, dirty_files, unpushed, last_message, turns, started_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `INSERT INTO sessions (id, project, cwd, branch, dirty_files, unpushed, last_message, turns, started_at, updated_at, task_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET project = excluded.project, cwd = excluded.cwd, branch = excluded.branch,
        dirty_files = excluded.dirty_files, unpushed = excluded.unpushed,
        last_message = COALESCE(excluded.last_message, sessions.last_message),
-       turns = sessions.turns + 1, updated_at = excluded.updated_at`,
-  ).run(r.id, n(r.project), r.cwd, n(r.branch), r.dirty_files ?? null, r.unpushed ?? null, msg, at, at);
+       turns = sessions.turns + 1, updated_at = excluded.updated_at,
+       task_id = COALESCE(excluded.task_id, sessions.task_id)`,
+  ).run(r.id, n(r.project), r.cwd, n(r.branch), r.dirty_files ?? null, r.unpushed ?? null, msg, at, at, taskId);
   return plain<SessionRow>(db.prepare(`SELECT * FROM sessions WHERE id = ?`).get(r.id))!;
 }
 
 /** The latest sessions, newest first; per project, or the newest one of each project (latestPerProject). */
-export function listSessions(o: { project?: string; exceptId?: string; since?: string; limit?: number; latestPerProject?: boolean } = {}): SessionRow[] {
+export function listSessions(o: { project?: string; task?: number; exceptId?: string; since?: string; limit?: number; latestPerProject?: boolean } = {}): SessionRow[] {
   const where: string[] = [];
   const args: (string | number)[] = [];
+  if (o.task) where.push("task_id = ?"), args.push(o.task);
   if (o.project) where.push("project = ?"), args.push(o.project);
   if (o.exceptId) where.push("id <> ?"), args.push(o.exceptId);
   if (o.since) where.push("updated_at >= ?"), args.push(o.since);
@@ -1440,10 +1467,34 @@ export function listSessions(o: { project?: string; exceptId?: string; since?: s
 export function resumeCommand(sessionId: string, project?: string | null): string {
   const s = getDb().prepare(`SELECT cwd FROM sessions WHERE id = ?`).get(sessionId) as { cwd: string } | undefined;
   const dir = s?.cwd || (project ? getProject(project)?.folder : null);
-  // Single quotes keep the shell from expanding anything; a leading ~/ stays outside them so it still expands.
-  const quote = (x: string) => `'${x.replace(/'/g, `'\\''`)}'`;
-  const shellDir = dir ? (dir.startsWith("~/") ? `~/${quote(dir.slice(2))}` : quote(dir)) : null;
-  return `${shellDir ? `cd ${shellDir} && ` : ""}claude --resume ${sessionId}`;
+  // The session id goes through the same quoting as the folder (lib/agent.ts): ids are UUIDs, but nothing here relies on it.
+  const id = /^[\w-]+$/.test(sessionId) ? sessionId : shellQuote(sessionId);
+  return `${dir ? `cd ${shellDir(dir)} && ` : ""}claude --resume ${id}`;
+}
+
+export type TaskSession = SessionRow & { resume: string };
+
+/** The newest session linked to each of the given tasks, with its resume command. */
+export function latestTaskSessions(taskIds: number[]): Record<number, TaskSession> {
+  const out: Record<number, TaskSession> = {};
+  if (!taskIds.length) return out;
+  const rows = plainAll<SessionRow>(
+    getDb()
+      .prepare(`SELECT * FROM sessions WHERE task_id IN (${taskIds.map(() => "?").join(",")}) ORDER BY updated_at DESC`)
+      .all(...taskIds),
+  );
+  for (const s of rows) if (s.task_id !== null && !out[s.task_id]) out[s.task_id] = { ...s, resume: resumeCommand(s.id) };
+  return out;
+}
+
+/**
+ * "Work on it": the command that opens the agent on a task in its project's folder, with the
+ * task as the opening prompt. Without a folder the command has no cd (hasFolder says so).
+ */
+export function workCommand(task: Task, project: Project | null = task.project ? getProject(task.project) : null) {
+  const agent = agentConfig();
+  const folder = project?.folder || null;
+  return { command: agentCommand(agent.command, taskPrompt(task, project), folder), hasFolder: !!folder, agent: agent.name };
 }
 
 // ---------- task detail & search (UI) ----------
@@ -1476,7 +1527,8 @@ export function getTaskDetail(id: number) {
     const e = findEntity("person", task.waiting_on);
     if (e) people.set(e.id, { id: e.id, kind: e.kind, name: e.name });
   }
-  return { task, project, source, recent, entities: [...people.values()], tags, history: listTaskEvents(id) };
+  const sessions: TaskSession[] = listSessions({ task: id, limit: 5 }).map((s) => ({ ...s, resume: resumeCommand(s.id) }));
+  return { task, project, source, recent, entities: [...people.values()], tags, history: listTaskEvents(id), sessions, work: workCommand(task, project) };
 }
 
 export type SearchHit = {
