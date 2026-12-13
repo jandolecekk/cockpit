@@ -3,6 +3,17 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**Improved**
+- Settings: leaving the page with unsaved changes asks first. Closing or reloading the tab shows the browser's warning; a click in the sidebar, a page picked in the ⌘K palette or a `G` key shows "Stay / Leave without saving" in the save bar. Nothing asks after a save or when nothing changed. The browser's Back button is not held.
+- Tasks: the page is lighter. The filter now gets one short line of text per task (title, who you wait on and the first 300 characters of the notes) instead of up to 2,000 characters of notes, and the board no longer carries the notes at all. The filter finds the same tasks unless the word is only deep in long notes; the ⌘K search still reads all of them.
+- Tasks: "Show dropped" opens faster with a long list: what "Restore" brings each task back to is read for all rows at once.
+
+**Fixed**
+- ⌘K no longer opens the search behind an open dialog (the shortcuts sheet, the project and people editors), where it could not be used; over the task drawer it works as before.
+- `?` no longer opens the shortcuts sheet on top of another dialog or the ⌘K palette.
+
 ## 0.7.0 — 2026-12-13
 
 **New**
