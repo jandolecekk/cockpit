@@ -3,6 +3,11 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**New**
+- Undo the last sync. When a `/sync` goes wrong (a catch-up that creates a pile of tasks for work you already finished), "Undo this sync" on Today's Last sync card takes it back in one step: the tasks Claude created in that run are dropped, the tasks it closed are open again, and the context it added disappears from the timeline, projects, people, the graph, search and meeting prep. It tells you the counts and asks first. Nothing is deleted, and a task you already edited, triaged or finished stays as it is. Where projects left off, the brief and the calendar stay too: the next sync rewrites them, and it covers the undone period again without bringing the dropped tasks back. "Redo" in the toast, and on the card until the next sync, puts everything back. It works for syncs run after this update with the current `/sync` skill; earlier syncs show no button. Claude cannot undo a sync on its own.
+
 ## 0.5.1 — 2026-12-13
 
 **Improved**

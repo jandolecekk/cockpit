@@ -312,6 +312,12 @@ raw.prepare("UPDATE tasks SET created_at = ?, updated_at = ? WHERE reviewed = 0"
 raw.prepare("UPDATE task_events SET actor = 'sync', ts = (SELECT created_at FROM tasks WHERE tasks.id = task_id) WHERE kind = 'created'").run();
 // The sync wrote the brief too, so its time agrees with "Synced 2 hours ago".
 raw.prepare("UPDATE briefs SET created_at = ?").run(inSync);
-db.recordSync({ window_start: at(1, 7), window_end: syncEnd, summary: "17 context items, 3 new tasks, brief written" });
+// The last sync is a linked run (begin_sync … record_sync): what it wrote carries its id, so
+// Today offers "Undo this sync" on it.
+const run = db.beginSync();
+raw.prepare("UPDATE context_items SET sync_id = ? WHERE created_at = ?").run(run.id, inSync);
+raw.prepare("UPDATE tasks SET sync_id = ? WHERE reviewed = 0").run(run.id);
+raw.prepare("UPDATE task_events SET sync_id = ? WHERE kind = 'created' AND task_id IN (SELECT id FROM tasks WHERE sync_id = ?)").run(run.id, run.id);
+db.recordSync({ window_start: at(1, 7), window_end: syncEnd, summary: "17 context items, 3 new tasks, brief written", sync_id: run.id });
 
 console.log(`demo data written to ${path.relative(process.cwd(), file) || file}`);

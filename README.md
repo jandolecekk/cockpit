@@ -33,6 +33,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
   - the morning brief and today's meetings on a timeline,
   - **New from Claude**: tasks Claude created, waiting for you to keep, snooze, mark as already done or drop, with keyboard shortcuts,
   - due today, up next (plan a task for today, tomorrow or by Friday with one key) and the last sync, as one list or grouped by project,
+  - **Undo this sync** on the last sync, for a run that went wrong: it drops the tasks Claude created, reopens the ones it closed and hides the context it added (nothing is deleted, and tasks you already changed stay), with Redo right after,
   - waiting on, with a follow-up date (3 working days after you park a task, unless you set one).
 - **Tasks**: a kanban board with drag and drop, and a task drawer with the source and context of every task. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches.
 - **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page.
@@ -183,7 +184,7 @@ Once the MCP server is registered for your user, any session can use the cockpit
 
 > "What's on today?" · "Add a task to website: ship the pricing page, due Friday" · "What did we decide about the pricing calculator?" · "What's going on with Anna?" · "Mark the Stripe task done, it shipped in a1b2c3d"
 
-Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `record_sync`.
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `begin_sync`, `record_sync`.
 
 ### How Claude creates tasks
 
