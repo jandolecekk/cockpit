@@ -16,6 +16,7 @@ import path from "node:path";
 import { DEFAULT_AGENT_COMMAND, DEFAULT_AGENT_NAME, agentTemplateProblem } from "./agent.ts";
 import { CONFIG_DEFAULTS, NOTIFY_DEFAULTS, configPath, reloadConfig } from "./config.ts";
 import { CLOSE_DAY_FROM, timeSettingProblem } from "./day-close.ts";
+import { WORKDAY_DEFAULT, workdayOf, workdayProblem, type Workday } from "./day-load.ts";
 import { LANGUAGES, type Language } from "./i18n.ts";
 import { BUILTIN_SYNC_TOOLS, SOURCE_KEYS, checkSyncTools, sourceSettings } from "./sources.ts";
 
@@ -36,6 +37,8 @@ export type SettingsValues = {
   projectsRoot: string;
   exclude: string[];
   closeDayFrom: TimeOrOff;
+  /** Start and end, HH:MM, the end after the start (lib/day-load.ts). */
+  workday: Workday;
   "notifications.enabled": boolean;
   "notifications.newTasks": boolean;
   "notifications.dueChanges": boolean;
@@ -79,6 +82,7 @@ export const SETTINGS_FIELDS: SettingsField[] = [
   "projectsRoot",
   "exclude",
   "closeDayFrom",
+  "workday",
   "notifications.enabled",
   "notifications.newTasks",
   "notifications.dueChanges",
@@ -116,6 +120,7 @@ export type SettingsError =
   | "tooMany"
   | "badChars"
   | "badTime"
+  | "badWorkday"
   | "badTimezone"
   | "badLanguage"
   | "badEmail"
@@ -213,6 +218,14 @@ function parseField(field: SettingsField, v: unknown): Parsed<SettingsValues[Set
   if ((FLAG_FIELDS as readonly string[]).includes(field)) return typeof v === "boolean" ? { value: v } : { error: "badInput" };
   if ((SOURCE_FIELDS as readonly string[]).includes(field)) return parseSource(v);
   if (field === "language") return (LANGUAGES as readonly unknown[]).includes(v) ? { value: v as Language } : { error: "badLanguage" };
+  if (field === "workday") {
+    // Both times, always: a working day is one value, and the end must come after the start.
+    if (!v || typeof v !== "object" || Array.isArray(v)) return { error: "badInput" };
+    const { start, end } = v as Record<string, unknown>;
+    if (!isTime(start) || !isTime(end)) return { error: "badTime" };
+    const value = { start: padTime(start), end: padTime(end) };
+    return workdayProblem(value) ? { error: "badWorkday" } : { value };
+  }
   if (field === "notifications.quietHours") {
     if (v === null) return { value: null };
     return Array.isArray(v) && v.length === 2 && isTime(v[0]) && isTime(v[1]) ? { value: [padTime(v[0]), padTime(v[1])] } : { error: "badTime" };
@@ -250,6 +263,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 function defaultOf(field: SettingsField): unknown {
   if (field === "language") return CONFIG_DEFAULTS.language;
   if (field === "closeDayFrom") return CLOSE_DAY_FROM;
+  if (field === "workday") return WORKDAY_DEFAULT;
   if (field === "backups") return CONFIG_DEFAULTS.backups;
   if (field === "updateCheck") return true;
   if (field.startsWith("notifications.")) return NOTIFY_DEFAULTS[field.slice("notifications.".length) as keyof typeof NOTIFY_DEFAULTS];
@@ -396,6 +410,8 @@ export function settingsValues(file: Json): SettingsValues {
     projectsRoot: text(file.projectsRoot),
     exclude: list(file.exclude),
     closeDayFrom: time(file.closeDayFrom, CLOSE_DAY_FROM),
+    // An unusable working day shows (and works) as the default, as the app reads it.
+    workday: workdayOf(file.workday),
     "notifications.enabled": flag(n.enabled, NOTIFY_DEFAULTS.enabled),
     "notifications.newTasks": flag(n.newTasks, NOTIFY_DEFAULTS.newTasks),
     "notifications.dueChanges": flag(n.dueChanges, NOTIFY_DEFAULTS.dueChanges),

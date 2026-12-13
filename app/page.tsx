@@ -6,7 +6,7 @@ import { getSyncActivity, getToday, latestTaskSessions, listProjects, listSessio
 import { SyncRedo, SyncUndo } from "@/components/SyncUndo";
 import { syncUndoQuestion, syncUndoneText } from "@/lib/sync-undo";
 import { InProgress } from "@/components/InProgress";
-import { getConfig, localDate, localTime } from "@/lib/config";
+import { getConfig, localDate, localTime, workdayConfig } from "@/lib/config";
 import { fridayAhead, missedWorkdays } from "@/lib/dates";
 import { followUpDue } from "@/lib/waiting";
 import { briefLead, capitalize, daysSince, greeting, longDate, relTime } from "@/lib/format";
@@ -22,7 +22,8 @@ import { getDayPreps } from "@/lib/meeting-prep";
 import { TaskList } from "@/components/TaskRow";
 import { GroupedTasks } from "@/components/GroupedTasks";
 import { TodayViewSwitch } from "@/components/TodayViewSwitch";
-import { TODAY_VIEW_COOKIE, UP_NEXT_LIMIT, capByProject, parseTodayView } from "@/lib/today-view";
+import { TODAY_VIEW_COOKIE, UP_NEXT_LIMIT, capByProject, isTodayTask, parseTodayView } from "@/lib/today-view";
+import { DayLoad } from "@/components/DayLoad";
 import { TaskOpen } from "@/components/TaskOpen";
 import { TriageKeys } from "@/components/TriageKeys";
 import { QuickAdd } from "@/components/QuickAdd";
@@ -59,9 +60,10 @@ export default async function TodayPage() {
   // New tasks are triaged in their own section first, so they don't repeat in the lists below.
   const seen = (x: Task) => x.reviewed !== 0;
   // In progress leads the Today list, each task with the session opened for it; the rest follows.
-  const inProgress = d.open.filter((x) => x.status === "doing" && seen(x));
+  // Both come from one rule (isTodayTask), which the day load under the strip counts too.
+  const inProgress = d.open.filter((x) => isTodayTask(x, d.date) && x.status === "doing");
   const taskSessions = latestTaskSessions(inProgress.map((x) => x.id));
-  const todayList = dueSorted.filter((x) => seen(x) && x.status !== "doing");
+  const todayList = dueSorted.filter((x) => isTodayTask(x, d.date) && x.status !== "doing");
   // Not planned yet, most important and oldest first (getToday sorts), with Today / Tomorrow / By Friday.
   const laterTodo = d.later.filter(seen);
   // A shortlist in both views: the top few in the flat list, a few of each project by project.
@@ -91,6 +93,13 @@ export default async function TodayPage() {
 
       <div className="-mt-3">
         <DayStrip events={d.events} now={nowMin} timezone={timezone} preps={preps} />
+        <DayLoad
+          date={d.date}
+          events={d.events.map((e) => ({ start: e.start, end: e.end }))}
+          tasks={inProgress.length + todayList.length}
+          workday={workdayConfig()}
+          now={{ date: localDate(), min: nowMin }}
+        />
       </div>
 
       {/* On a narrow screen the next meeting comes before the lists; on a wide one it leads the side column. */}

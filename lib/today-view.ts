@@ -19,6 +19,16 @@ export function parseTodayView(value: string | undefined | null): TodayView {
   return value === "project" ? "project" : "list";
 }
 
+/**
+ * Whether an open task is on the Today card: in progress, or due today or overdue and not waiting
+ * on someone. New tasks (not reviewed yet) are triaged in their own section first, so they are
+ * not counted here. The page's lists and the day load (lib/day-load.ts) both use this one rule.
+ */
+export function isTodayTask(task: { status: string; due: string | null; reviewed: number }, date: string): boolean {
+  if (task.reviewed === 0 || task.status === "waiting") return false;
+  return task.status === "doing" || (task.status === "todo" && !!task.due && task.due <= date);
+}
+
 export type ProjectGroup<T> = {
   /** The project's slug; null for tasks without a project. */
   slug: string | null;

@@ -9,11 +9,14 @@ import { addDays, fridayAhead, mondayOf } from "../lib/dates.ts";
 import { httpUrl } from "../lib/links.ts";
 import { DROP_REASONS } from "../lib/drop-reasons.ts";
 import { oneLine } from "../lib/limits.ts";
+import { dayLoad } from "../lib/day-load.ts";
+import { toMin } from "../lib/events.ts";
+import { isTodayTask } from "../lib/today-view.ts";
 
 process.env.COCKPIT_HOME ||= path.resolve(import.meta.dirname, "..");
 
 const db = await import("../lib/db.ts");
-const { localDate } = await import("../lib/config.ts");
+const { localDate, localHm, workdayConfig } = await import("../lib/config.ts");
 
 // Guard on closing: Claude closes a task only with evidence, and at most MAX_CLOSES per server
 // process (one process = one session or one headless /sync), so one bad run can't empty the board.
@@ -132,14 +135,21 @@ tool(
   "get_today",
   {
     description:
-      "The user's day at a glance: morning brief, calendar, tasks due today or overdue, tasks in progress, new tasks Claude created that the user hasn't reviewed, waiting-on items, active projects with where the user left off, and recent context. Call this first when the user asks what's on today or what to do next.",
+      "The user's day at a glance: morning brief, calendar, tasks due today or overdue, tasks in progress, new tasks Claude created that the user hasn't reviewed, waiting-on items, active projects with where the user left off, and recent context. dayLoad says how full the day is: meetingMin (meetings, overlaps merged), freeMin (working time not in meetings; from now once the working day has started, freeFromNow; null after it ends, for a past day and at the weekend), tasks (as Today counts them) and tight (under an hour free in the whole working day, with tasks to do). Call this first when the user asks what's on today or what to do next.",
     inputSchema: { date: date.optional().describe("Defaults to today (local)") },
   },
   async ({ date: d }) => {
     const today = db.getToday(d || localDate());
     // lastSync is the newest run, as the app shows it; when the user undid it, say so and name the run in effect.
     const undone = !!today.lastSync?.undone_at;
-    return ok({ ...today, lastSync: today.lastSync && { ...today.lastSync, undone }, ...(undone ? { lastSyncInEffect: db.getLastSync() } : {}) });
+    const load = dayLoad({
+      date: today.date,
+      events: today.events,
+      tasks: today.open.filter((x) => isTodayTask(x, today.date)).length,
+      workday: workdayConfig(),
+      now: { date: localDate(), min: toMin(localHm()) ?? 0 },
+    });
+    return ok({ ...today, dayLoad: load, lastSync: today.lastSync && { ...today.lastSync, undone }, ...(undone ? { lastSyncInEffect: db.getLastSync() } : {}) });
   },
 );
 
