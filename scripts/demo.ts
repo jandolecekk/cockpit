@@ -268,8 +268,42 @@ db.setEvents(today, [
   // Attendees as calendars give them: first names, full names, addresses, and someone the cockpit has not met.
   { start: "11:00", end: "11:30", title: "Hero copy review", attendees: ["Chloe Martin <chloe.martin@example.com>", "Anna", "Sam Lee"] },
   { start: "14:00", end: "14:45", title: "A/B test readout", attendees: ["David"] },
-  { start: "16:00", end: "16:30", title: "Hiring debrief", attendees: ["Eva", "Ben"] },
+  { start: "16:00", end: "16:30", title: "Hiring debrief", attendees: ["Eva", "Ben"], source_ref: "demo:series:hiring-debrief" },
 ]);
+// A recurring meeting: last week's occurrence with its notes and three tasks from them (one still
+// mine, one the others owe, one done since), so the prep shows "From the last meeting".
+{
+  const last = new Date(now - 7 * DAY);
+  last.setHours(16, 0, 0, 0);
+  const ref = "demo:meeting:hiring-debrief-last-week";
+  db.setEvents(localDate(last), [{ start: "16:00", end: "16:30", title: "Hiring debrief", attendees: ["Eva", "Ben"], source_ref: "demo:series:hiring-debrief" }]);
+  db.pushContext({
+    ts: last.toISOString(),
+    project: "hiring",
+    kind: "meeting",
+    title: "Hiring debrief (weekly)",
+    body: "- Two candidates go to the final loop\n- Eva checks the salary band before any offer",
+    people: ["Eva Horvat", "Ben Carter"],
+    topics: ["interview loop"],
+    source_ref: ref,
+    url: "https://notes.example.com/meetings/2001",
+  });
+  const carried: { title: string; status?: "waiting" | "done"; waiting_on?: string }[] = [
+    { title: "Write the scorecard for the final loop" },
+    { title: "Salary band for the offer", status: "waiting", waiting_on: "Eva Horvat" },
+    { title: "Book the final-loop interview slots", status: "done" },
+  ];
+  for (const c of carried) {
+    const { task } = db.createTask({ title: c.title, project: "hiring", status: c.status === "waiting" ? "waiting" : "todo", waiting_on: c.waiting_on, source: "meeting Hiring debrief", source_ref: ref, created_by: "claude", allow_similar: true });
+    const created = new Date(last.getTime() + 3600e3).toISOString();
+    raw.prepare("UPDATE tasks SET created_at = ?, updated_at = ?, reviewed = 1 WHERE id = ?").run(created, created, task.id);
+    if (c.status === "done") {
+      const done = new Date(now - 3 * DAY).toISOString();
+      raw.prepare("UPDATE tasks SET status = 'done', done_at = ?, updated_at = ? WHERE id = ?").run(done, done, task.id);
+      hist(task.id, done, "me", "status", "todo", "done");
+    }
+  }
+}
 
 db.writeBrief(
   today,
