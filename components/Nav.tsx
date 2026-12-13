@@ -7,6 +7,7 @@ import { CalendarRange, CheckCircle2, FolderClosed, History, Network, Search, Su
 import { projectColor } from "@/lib/ui-format";
 import type { Theme } from "@/lib/theme";
 import { Appearance } from "./Appearance";
+import { Version, type VersionInfo } from "./Version";
 
 const ICONS = {
   "/": Sun,
@@ -63,8 +64,10 @@ export function Nav({
   projectsTitle,
   searchLabel,
   theme,
+  version,
 }: {
   theme: Theme;
+  version: VersionInfo;
   groups: Group[];
   projects: ProjectItem[];
   projectsTitle: string;
@@ -149,6 +152,7 @@ export function Nav({
         )}
           <div className="mt-auto pt-2">
             <Appearance initial={theme} />
+            <Version {...version} className="px-2 pt-2" />
           </div>
         </div>
       </aside>
