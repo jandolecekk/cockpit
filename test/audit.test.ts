@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { REPO, tempCockpit } from "./helpers.ts";
@@ -69,13 +70,14 @@ const oldDated = task("Renew the domain", { due: dayAgo(-10) });
 const waitingStale = task("Pricing sign-off", { status: "waiting", waiting_on: "Erin Example", due: dayAgo(20) });
 const waitingAhead = task("Legal review", { status: "waiting", waiting_on: "Erin Example", due: dayAgo(-5) });
 const waitingFresh = task("Copy review", { status: "waiting", waiting_on: "Erin Example", due: dayAgo(1) });
+const waitingToday = task("Logo files", { status: "waiting", waiting_on: "Erin Example", due: today });
 const orphanTask = task("Archive the old site", { project: "gone" });
 const age = (days: number, ...ids: number[]) => {
   for (const t of ids) sql.prepare("UPDATE tasks SET created_at = ?, updated_at = ? WHERE id = ?").run(ago(days), ago(days), t);
 };
 age(70, oldUndated, oldDated);
 age(30, recentUndated);
-age(20, waitingStale, waitingAhead);
+age(20, waitingStale, waitingAhead, waitingToday);
 age(3, waitingFresh);
 sql.prepare("UPDATE tasks SET reviewed = 1").run(); // triaged: tasks still new from Claude are not "old"
 
@@ -179,8 +181,8 @@ test("open tasks without a due date untouched for over 60 days (the weekly revie
   assert.equal(old[0].days, 70);
   assert.equal(old[0].items[0].project, "atlas");
   assert.equal(old[0].action.tool, "update_task");
-  assert.equal(old[0].action.args!.status, "dropped");
-  assert.match(String(old[0].action.args!.evidence), /user asked/);
+  // Evidence and user_confirmed are the skill's to add, after the user's yes.
+  assert.deepEqual(old[0].action.args, { id: oldUndated, status: "dropped" });
   assert.ok(!old.some((f) => f.items[0].id === recentUndated || f.items[0].id === oldDated));
 });
 
@@ -189,7 +191,9 @@ test("waiting tasks with no follow-up for 14 days or more", () => {
   assert.deepEqual(waiting.map((f) => f.items[0].id), [waitingStale]);
   assert.equal(waiting[0].items[0].waiting_on, "Erin Example");
   assert.equal(waiting[0].days, 20);
-  assert.ok(!waiting.some((f) => [waitingAhead, waitingFresh].includes(Number(f.items[0].id))));
+  // A follow-up set for today is still ahead: only one before today counts as none.
+  assert.ok(!waiting.some((f) => [waitingAhead, waitingFresh, waitingToday].includes(Number(f.items[0].id))));
+  assert.deepEqual(waiting[0].action.args, { id: waitingStale, status: "dropped" });
 });
 
 test("tasks and context pointing at a project that does not exist", () => {
@@ -276,6 +280,21 @@ test("the readable report is in the config's language, and findings never fail i
   assert.match(cs.stdout, /\(člověk, 1 zmínka\) → "Anna Novak" \(2 zmínky\)/);
   const limited = runScript(["--limit", "1"]);
   assert.match(limited.stdout, /… and 4 more/);
+});
+
+test("the script opens the file read-only: a database from an older version is reported, not migrated", () => {
+  const oldFile = path.join(dir, "old.db");
+  const old = new DatabaseSync(oldFile);
+  old.exec("CREATE TABLE entities (id INTEGER PRIMARY KEY, kind TEXT, slug TEXT, name TEXT, aliases TEXT, created_at TEXT, updated_at TEXT)");
+  old.close();
+  const bytes = fs.readFileSync(oldFile);
+  const r = runScript([], { COCKPIT_DB: oldFile });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /older cockpit/);
+  assert.match(r.stdout, /Nothing was changed/);
+  const j = runScript(["--json"], { COCKPIT_DB: oldFile });
+  assert.equal(JSON.parse(j.stdout).error, "old schema");
+  assert.deepEqual(fs.readFileSync(oldFile), bytes, "no table was created, nothing migrated");
 });
 
 test("with no database yet the script says so and creates none", () => {

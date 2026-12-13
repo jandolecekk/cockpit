@@ -1,13 +1,15 @@
 // The data audit as a readable report: likely duplicate people and topics, people and topics
 // nobody mentions, quiet active projects, old undated tasks, forgotten waiting tasks, links to
-// projects that no longer exist, context without a source (lib/audit.ts). Read-only: it changes
-// nothing, and it is a report, not a check, so findings never fail it (exit code 0).
+// projects that no longer exist, context without a source (lib/audit.ts). Read-only: it opens the
+// database read-only (no migration, no write), and it is a report, not a check, so findings never
+// fail it (exit code 0; 1 only when it cannot run, e.g. a database from an older version).
 //   npm run audit:data                 the report, in the config's language
 //   npm run audit:data -- --json       the same as JSON, every finding
 //   npm run audit:data -- --limit 5    at most 5 findings of each kind
 // The /audit skill walks through the findings with you and applies only the fixes you approve.
 import fs from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 process.env.COCKPIT_HOME ||= path.resolve(import.meta.dirname, "..");
 
@@ -26,6 +28,7 @@ const TEXT = {
     title: (d: string) => `cockpit data audit · ${d}`,
     readOnly: "Read-only: nothing was changed.",
     noDb: "No database yet: nothing to audit. Run /sync first.",
+    oldSchema: (detail: string) => `This database was written by an older cockpit (${detail}). Open the app or run any cockpit command once to bring it up to date, then audit again. Nothing was changed.`,
     clean: "Nothing to report. The data looks tidy.",
     total: (n: number) => `${n} ${n === 1 ? "finding" : "findings"}. In Claude Code, /audit goes through them with you and applies only the fixes you approve.`,
     more: (n: number) => `… and ${n} more (--limit or --json lists them)`,
@@ -69,6 +72,7 @@ const TEXT = {
     title: (d: string) => `cockpit: audit dat · ${d}`,
     readOnly: "Jen čtení: nic se nezměnilo.",
     noDb: "Zatím žádná databáze, není co kontrolovat. Nejdřív spusť /sync.",
+    oldSchema: (detail: string) => `Tuhle databázi zapsala starší verze cockpitu (${detail}). Jednou otevři aplikaci nebo spusť jiný příkaz cockpitu, aby se aktualizovala, a pak audit zopakuj. Nic se nezměnilo.`,
     clean: "Nic k nahlášení. Data vypadají uklizeně.",
     total: (n: number) => `${n} ${pl(n, "nález", "nálezy", "nálezů")}. V Claude Code je s tebou /audit projde a provede jen opravy, které schválíš.`,
     more: (n: number) => `… a ${n} ${pl(n, "další", "další", "dalších")} (vypíše je --limit nebo --json)`,
@@ -126,11 +130,19 @@ type FindingKind = import("../lib/audit.ts").FindingKind;
 
 let report: ReturnType<typeof runAudit>;
 try {
+  // Opened read-only, not through getDb(): the audit never creates a table, migrates or writes.
+  const db = new DatabaseSync(file, { readOnly: true });
+  db.exec("PRAGMA busy_timeout = 5000");
   // Text: 20 per kind unless --limit says otherwise; JSON: every finding unless --limit.
-  report = runAudit({ limit: Number.isInteger(limitArg) && limitArg >= 0 ? limitArg : json ? null : 20 });
+  report = runAudit({ db, limit: Number.isInteger(limitArg) && limitArg >= 0 ? limitArg : json ? null : 20 });
+  db.close();
 } catch (e) {
-  // Not a finding: the audit could not run at all (the database cannot be read).
-  console.error(`audit failed: ${e instanceof Error ? e.message : String(e)}`);
+  // Not a finding: the audit could not run at all. A missing table or column = a database from an older version.
+  const msg = e instanceof Error ? e.message : String(e);
+  const old = /no such (table|column)/i.test(msg);
+  if (json) console.log(JSON.stringify({ error: old ? "old schema" : "audit failed", detail: msg, findings: [] }, null, 2));
+  else if (old) console.log(`\n${tx.oldSchema(msg)}\n`);
+  console.error(`audit failed: ${msg}`);
   process.exit(1);
 }
 
@@ -167,9 +179,9 @@ function line(f: Finding): string {
     case "task_missing_project":
       return `#${a.id} ${a.name} → ${tx.project(String(b.id))}`;
     case "context_missing_project": {
-      const items = f.items.slice(1);
-      const ids = items.slice(0, 8).map((i) => `#${i.id}`).join(", ");
-      return `${tx.project(String(a.id))}: ${tx.items(items.length)} (${ids}${items.length > 8 ? ", …" : ""})`;
+      const n = (f.item_count ?? f.items.length) - 1;
+      const ids = f.items.slice(1, 9).map((i) => `#${i.id}`).join(", ");
+      return `${tx.project(String(a.id))}: ${tx.items(n)} (${ids}${n > 8 ? ", …" : ""})`;
     }
     case "context_no_source":
       return `#${a.id} ${a.name} (${a.kind}, ${f.since})`;
