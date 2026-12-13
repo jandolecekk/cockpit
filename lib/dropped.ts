@@ -49,7 +49,8 @@ export function beforeDrop(taskId: number): { status: TaskStatus; waiting_on: st
   const who = db
     .prepare("SELECT old_value FROM task_events WHERE task_id = ? AND kind = 'waiting_on' AND ts = ? AND new_value IS NULL ORDER BY id DESC LIMIT 1")
     .get(taskId, drop.ts) as { old_value: string | null } | undefined;
-  return { status, waiting_on: who?.old_value ?? null };
+  // Waiting on nobody is no state to come back to.
+  return who?.old_value ? { status, waiting_on: who.old_value } : { status: "todo", waiting_on: null };
 }
 
 /**

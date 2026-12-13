@@ -95,10 +95,11 @@ test("merge moves the mentions, keeps the name as an alias and removes the dupli
   const dup = db.getDb().prepare("SELECT id FROM entities WHERE name = 'Mila F.'").get() as { id: number };
   assert.notEqual(dup.id, keep.id);
   assert.equal(mentionCount(dup.id), 2);
+  assert.equal(mentionCount(dup.id, keep.id), 1, "the item both are tagged on does not move");
 
   const r = mergeEntityInto(dup.id, keep.id);
   assert.equal(r.ok, true);
-  assert.equal(r.ok && r.moved, 2);
+  assert.equal(r.ok && r.moved, 1);
   assert.equal(db.getEntity(dup.id), null);
   // The item both were tagged on is counted once.
   assert.equal(mentionCount(keep.id), 3);
@@ -126,4 +127,20 @@ test("the filter matches every typed word, ignoring case and accents", () => {
   assert.equal(matchesQuery("zof cer", "Žofie Čermáková designer"), true);
   assert.equal(matchesQuery("Čer", "Zofie Cermakova"), true);
   assert.equal(matchesQuery("zof nov", "Žofie Čermáková"), false);
+});
+
+test("a renamed entry keeps its old name as another name, through a merge too", () => {
+  mention("Pricing call", ["Pat Example"]);
+  const pat = db.findEntity("person", "Pat Example")!;
+  const r = updateEntity(pat.id, { name: "Patrick Example" });
+  assert.equal(r.ok, true);
+  assert.match(db.getEntity(pat.id)!.aliases || "", /Pat Example/);
+  mention("Budget call", ["Patricia Example"]);
+  const target = db.findEntity("person", "Patricia Example")!;
+  assert.equal(mergeEntityInto(pat.id, target.id).ok, true);
+  assert.equal(db.findEntity("person", "Pat Example")!.id, target.id);
+  // Another entry may not take a name that is one of this entry's other names.
+  mention("Other call", ["Quinn Example"]);
+  const taken = updateEntity(db.findEntity("person", "Quinn Example")!.id, { name: "Pat Example" });
+  assert.equal(taken.ok, false);
 });

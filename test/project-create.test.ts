@@ -102,6 +102,9 @@ test("names and folders on the config's exclude list never become a project", ()
   }
   assert.deepEqual(createProject({ name: "Gardening", folder: "~/projects/Secret Garden" }), { ok: false, error: "excluded", field: "folder" });
   assert.deepEqual(createProject({ name: "Gardening", folder: "/work/side-hustle/" }), { ok: false, error: "excluded", field: "folder" });
+  // Inside an excluded folder, or the folder itself written with a trailing dot.
+  assert.deepEqual(createProject({ name: "Gardening", folder: "/work/side-hustle/app" }), { ok: false, error: "excluded", field: "folder" });
+  assert.deepEqual(createProject({ name: "Gardening", folder: "~/projects/Secret Garden/." }), { ok: false, error: "excluded", field: "folder" });
   assert.equal(count(), before);
   assert.equal(createProject({ name: "Gardening", folder: "/work/garden" }).ok, true);
 });

@@ -82,7 +82,8 @@ export function createProject(raw: unknown): ProjectCreateResult {
   const hidden = excluded();
   const isHidden = (s: string) => hidden.has(s.toLowerCase()) || hidden.has(slugify(s));
   if (isHidden(name) || isHidden(base)) return { ok: false, error: "excluded", field: "name" };
-  if (folder && isHidden(path.basename(folder))) return { ok: false, error: "excluded", field: "folder" };
+  // Any part of the resolved path: a folder inside an excluded folder is excluded too.
+  if (folder && path.resolve(expandHome(folder)).split(path.sep).some((part) => part && isHidden(part))) return { ok: false, error: "excluded", field: "folder" };
 
   const db = getDb();
   db.exec("BEGIN IMMEDIATE");
