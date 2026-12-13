@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { AlertTriangle, ArrowRight, ChevronRight } from "lucide-react";
 import { getSyncActivity, getToday, listProjects, listSessions, type SessionRow, type Task } from "@/lib/db";
 import { getConfig, localDate, localTime } from "@/lib/config";
@@ -11,6 +12,9 @@ import { Card, Empty, Markdown, PageTitle, Pill, SectionTitle } from "@/componen
 import { projectColor } from "@/lib/ui-format";
 import { DayStrip } from "@/components/DayStrip";
 import { TaskList } from "@/components/TaskRow";
+import { GroupedTasks } from "@/components/GroupedTasks";
+import { TodayViewSwitch } from "@/components/TodayViewSwitch";
+import { TODAY_VIEW_COOKIE, UP_NEXT_LIMIT, parseTodayView } from "@/lib/today-view";
 import { TaskOpen } from "@/components/TaskOpen";
 import { TriageKeys } from "@/components/TriageKeys";
 import { QuickAdd } from "@/components/QuickAdd";
@@ -21,7 +25,9 @@ import { UndoToast } from "@/components/UndoToast";
  * meetings, who I'm waiting on, what the last sync did, and where each project stands.
  * See docs/prior-art.md, "UI: the Today page".
  */
-export default function TodayPage() {
+export default async function TodayPage() {
+  // List or by project, remembered per browser (components/TodayViewSwitch.tsx).
+  const view = parseTodayView((await cookies()).get(TODAY_VIEW_COOKIE)?.value);
   const d = getToday();
   const allProjects = listProjects({ includeDone: true });
   const names = Object.fromEntries(allProjects.map((p) => [p.slug, p.name]));
@@ -37,7 +43,8 @@ export default function TodayPage() {
   const todayList = [...dueSorted, ...d.doing].filter(seen);
   // Not planned yet, most important and oldest first (getToday sorts), with Today / Tomorrow / By Friday.
   const laterTodo = d.later.filter(seen);
-  const upNext = laterTodo.slice(0, 8);
+  // The flat list shows the top few; by project every group folds on its own.
+  const upNext = view === "list" ? laterTodo.slice(0, UP_NEXT_LIMIT) : laterTodo;
   const overdue = d.open.filter((x) => x.due && x.due < d.date && x.status !== "waiting");
   const waiting = d.waiting; // follow-ups due first
   const followUps = waiting.filter((x) => followUpDue(x, d.date)).length;
@@ -88,9 +95,13 @@ export default function TodayPage() {
 
           {firstRun && <GetStarted />}
 
-          <Card title={t("today")} count={todayList.length}>
+          <Card
+            title={t("today")}
+            count={todayList.length}
+            action={todayList.length + laterTodo.length > 0 ? <TodayViewSwitch initial={view} /> : undefined}
+          >
             {todayList.length ? (
-              <TaskList tasks={todayList} projectNames={names} age="created" />
+              <GroupedTasks view={view} tasks={todayList} projectNames={names} age="created" />
             ) : (
               <Empty>
                 {firstRun && !d.open.length
@@ -116,7 +127,7 @@ export default function TodayPage() {
               }
             >
               <TriageKeys>
-                <TaskList tasks={upNext} projectNames={names} plan={plan} age="created" />
+                <GroupedTasks view={view} tasks={upNext} projectNames={names} plan={plan} age="created" />
               </TriageKeys>
               {laterTodo.length > upNext.length && (
                 <p className="pt-2 text-[12px] text-ink-3">
