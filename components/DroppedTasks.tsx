@@ -1,6 +1,6 @@
 import { RotateCcw, X } from "lucide-react";
 import { restoreTask } from "@/app/dropped-actions";
-import { beforeDrop, type DroppedTask } from "@/lib/dropped";
+import { beforeDropMany, type DroppedTask } from "@/lib/dropped";
 import { localDate } from "@/lib/config";
 import { locale, t, type Key } from "@/lib/i18n";
 import { fullDate, projectColor, shortDate } from "@/lib/ui-format";
@@ -12,11 +12,13 @@ import { TaskOpen } from "./TaskOpen";
  */
 export function DroppedTasks({ tasks, projectNames, showProject = true }: { tasks: DroppedTask[]; projectNames: Record<string, string>; showProject?: boolean }) {
   const lc = locale();
+  // What "Restore" brings each row back to, read for all rows at once.
+  const before = beforeDropMany(tasks.map((x) => x.id));
   return (
     <ul className="flex flex-col">
       {tasks.map((task) => {
         const day = localDate(new Date(task.dropped_at));
-        const back = t(beforeDrop(task.id).status as Key);
+        const back = t((before.get(task.id)?.status ?? "todo") as Key);
         const projectName = task.project ? projectNames[task.project] || task.project : null;
         return (
           <li key={task.id} className="@container -mx-2 flex items-start gap-3 rounded-lg px-2 transition-colors hover:bg-panel-2/70">
