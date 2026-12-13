@@ -6,6 +6,7 @@ import path from "node:path";
 import { agentConfig, cockpitHome, getConfig, localDate } from "./config.ts";
 import { agentCommand, agentTemplateProblem, shellDir, shellQuote, startWorkPatch, taskPrompt } from "./agent.ts";
 import { addWorkdays } from "./dates.ts";
+import { isRecurrence, nextDue, type Recurrence } from "./recurrence.ts";
 import { DAY_CLOSED_KEY } from "./day-close.ts";
 import { isProjectColor, pickProjectColor, type ProjectColorName } from "./ui-format.ts";
 import { isProjectStatus, type ProjectEdit } from "./project-edit.ts";
@@ -53,6 +54,10 @@ export type Task = {
   done_at: string | null;
   /** The sync run that created the task (begin_sync … record_sync); null for every other write. */
   sync_id?: number | null;
+  /** Repeats when done (lib/recurrence.ts): daily | weekdays | weekly | monthly | yearly; null = once. */
+  recurrence?: Recurrence | null;
+  /** The occurrence this task was created from when that one was done; null for every other task. */
+  recurs_from?: number | null;
 };
 
 /** Who changed a task: the user in the app, Claude over MCP, or a headless sync run. */
@@ -70,8 +75,10 @@ export type TaskEventKind =
   | "triage" // new_value: kept | dropped | done | planned, or no decision yet: opened (in the drawer) | seen (all marked seen at once)
   | "follow_up" // new_value: reply | nudge | giveup
   | "drop_reason" // new_value: done | not_mine | duplicate | irrelevant (lib/drop-reasons.ts); written with the drop or right after it
-  | "sync_undo"; // new_value: undone | redone (the user took back the sync that created or closed the task, or took the undo back)
-export const TASK_EVENT_KINDS: TaskEventKind[] = ["created", "status", "due", "project", "priority", "waiting_on", "title", "note", "triage", "follow_up", "drop_reason", "sync_undo"];
+  | "sync_undo" // new_value: undone | redone (the user took back the sync that created or closed the task, or took the undo back)
+  | "recurrence" // the repeat rule changed: old / new value daily | weekdays | weekly | monthly | yearly, or null (no repeat)
+  | "repeat"; // new_value: spawned (created as the next occurrence) | withdrawn (dropped: the one before was reopened) | restored (that one is done again)
+export const TASK_EVENT_KINDS: TaskEventKind[] = ["created", "status", "due", "project", "priority", "waiting_on", "title", "note", "triage", "follow_up", "drop_reason", "sync_undo", "recurrence", "repeat"];
 /** One line of a task's history. Written with the change it records, never edited afterwards. */
 export type TaskEvent = {
   id: number;
@@ -90,7 +97,7 @@ export type TaskEvent = {
  */
 export type TaskWrite = {
   actor?: TaskActor;
-  event?: { kind: "triage" | "follow_up" | "sync_undo"; value: string };
+  event?: { kind: "triage" | "follow_up" | "sync_undo" | "repeat"; value: string };
   /** Why the task is dropped: recorded only when the task is dropped after the write. */
   dropReason?: DropReason;
   syncId?: number | null;
@@ -211,7 +218,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   done_at TEXT,
-  sync_id INTEGER
+  sync_id INTEGER,
+  recurrence TEXT,
+  recurs_from INTEGER
 );
 CREATE INDEX IF NOT EXISTS tasks_status ON tasks(status);
 CREATE INDEX IF NOT EXISTS tasks_project ON tasks(project);
@@ -384,6 +393,7 @@ function migrate(db: DatabaseSync) {
   migrateSessionTask(db);
   migrateContextUrl(db);
   migrateSyncLink(db);
+  migrateRecurrence(db);
   ensureSearchIndex(db); // full-text index (lib/search.ts); after every column it reads exists
 }
 
@@ -417,6 +427,28 @@ function migrateSyncLink(db: DatabaseSync) {
      CREATE INDEX IF NOT EXISTS ctx_sync ON context_items(sync_id);
      CREATE INDEX IF NOT EXISTS task_events_sync ON task_events(sync_id)`,
   );
+}
+
+/**
+ * Recurring tasks (0.8.0): add tasks.recurrence (the repeat rule) and tasks.recurs_from (the
+ * occurrence a task was created from) to databases created before them. Plain nullable columns (the
+ * same statements work in Postgres), so existing tasks are untouched and repeat nothing. Checked on
+ * every open and safe when several processes open the file at once.
+ */
+function migrateRecurrence(db: DatabaseSync) {
+  const add = (column: string, type: string) => {
+    const has = () => (db.prepare("PRAGMA table_info(tasks)").all() as { name: string }[]).some((c) => c.name === column);
+    if (has()) return;
+    try {
+      db.exec(`ALTER TABLE tasks ADD COLUMN ${column} ${type}`);
+    } catch (e) {
+      // The app, the MCP server and the hooks open the same file: another process may have added it just now.
+      if (!has()) throw e;
+    }
+  };
+  add("recurrence", "TEXT");
+  add("recurs_from", "INTEGER");
+  db.exec("CREATE INDEX IF NOT EXISTS tasks_recurs_from ON tasks(recurs_from)");
 }
 
 /**
@@ -835,6 +867,8 @@ export function createTask(t: {
   actor?: TaskActor;
   /** The sync run that creates it (lib/db.ts beginSync), so the run can be undone. */
   sync_id?: number | null;
+  /** Repeat rule (lib/recurrence.ts); anything else is no repeat. */
+  recurrence?: string | null;
 }): { task: Task; duplicate: boolean; match?: string } {
   const db = getDb();
   // An over-long title (a whole message pasted by a source) is cut, not refused.
@@ -858,10 +892,11 @@ export function createTask(t: {
   if (createdBy === "claude") {
     // Never bring back what the user dropped; don't redo what was finished in the last 30 days.
     // A task dropped by undoing its sync is not the user's "no" to the task: it does not block.
+    // Nor is a next occurrence withdrawn because the one before was reopened.
     const since = new Date(Date.now() - 30 * 86400 * 1000).toISOString();
     const closed = db
       .prepare(
-        `SELECT * FROM tasks WHERE ((status = 'dropped' AND NOT ${statusFromSyncUndo()}) OR (status = 'done' AND updated_at >= ?))
+        `SELECT * FROM tasks WHERE ((status = 'dropped' AND NOT ${statusFromSyncUndo()} AND NOT ${statusFromRepeatWithdrawal()}) OR (status = 'done' AND updated_at >= ?))
            AND COALESCE(project,'') = COALESCE(?, '') ORDER BY id DESC`,
       )
       .all(since, n(t.project)) as unknown as Task[];
@@ -875,8 +910,8 @@ export function createTask(t: {
   const id = tx(db, () => {
     const res = db
       .prepare(
-        `INSERT INTO tasks (title, notes, project, status, priority, due, waiting_on, source, source_ref, created_by, reviewed, created_at, updated_at, done_at, sync_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (title, notes, project, status, priority, due, waiting_on, source, source_ref, created_by, reviewed, created_at, updated_at, done_at, sync_id, recurrence)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         t.title.trim(),
@@ -894,10 +929,12 @@ export function createTask(t: {
         ts,
         status === "done" ? ts : null,
         t.sync_id ?? null,
+        isRecurrence(t.recurrence) ? t.recurrence : null,
       );
     const newId = Number(res.lastInsertRowid);
     const actor = t.actor ?? (createdBy === "me" ? "me" : "claude");
     addTaskEvents(db, newId, ts, actor, [{ kind: "created", old: null, new: status }], t.sync_id);
+    if (status === "done") continueSeries(db, null, getTask(newId)!, { actor, syncId: t.sync_id });
     return newId;
   });
   return { task: getTask(id)!, duplicate: false };
@@ -922,13 +959,13 @@ const str = (v: string | number | null | undefined) => (v === null || v === unde
  */
 function taskEventsOf(current: Task, next: Task, opts: TaskWrite): EventDraft[] {
   const out: EventDraft[] = [];
-  if (opts.event) out.push({ kind: opts.event.kind, old: null, new: opts.event.value });
+  if (opts.event && opts.event.kind !== "repeat") out.push({ kind: opts.event.kind, old: null, new: opts.event.value });
   else if ((opts.actor ?? "me") === "me" && current.reviewed === 0 && next.reviewed === 1) {
     const how =
       next.status === "dropped" ? "dropped" : next.status === "done" ? "done" : next.due && next.due !== current.due ? "planned" : "kept";
     out.push({ kind: "triage", old: null, new: how });
   }
-  for (const kind of ["status", "due", "project", "priority", "waiting_on", "title"] as const) {
+  for (const kind of ["status", "due", "project", "priority", "waiting_on", "title", "recurrence"] as const) {
     const a = str(current[kind]);
     const b = str(next[kind]);
     if (a !== b) out.push({ kind, old: a, new: b });
@@ -941,6 +978,8 @@ function taskEventsOf(current: Task, next: Task, opts: TaskWrite): EventDraft[] 
   }
   // Last, so the reason always follows the drop it explains (droppedFeedback reads them in id order).
   if (opts.dropReason && isDropReason(opts.dropReason) && next.status === "dropped") out.push({ kind: "drop_reason", old: null, new: opts.dropReason });
+  // A step of a series goes last too: every line after it is a later change (touchedSinceSpawn).
+  if (opts.event?.kind === "repeat") out.push({ kind: "repeat", old: null, new: opts.event.value });
   return out;
 }
 
@@ -950,7 +989,7 @@ const followUpDate = () => addWorkdays(localDate(), FOLLOW_UP_WORKDAYS);
 
 export function updateTask(
   id: number,
-  patch: Partial<Pick<Task, "title" | "notes" | "project" | "status" | "priority" | "due" | "waiting_on" | "reviewed">>,
+  patch: Partial<Pick<Task, "title" | "notes" | "project" | "status" | "priority" | "due" | "waiting_on" | "reviewed" | "recurrence">>,
   opts: TaskWrite = {},
 ): Task | null {
   const db = getDb();
@@ -959,9 +998,10 @@ export function updateTask(
     if (!current) return null;
     if (patch.project) ensureProject(patch.project);
     const set: Record<string, string | number | null> = {};
-    const allowed = ["title", "notes", "project", "status", "priority", "due", "waiting_on", "reviewed"];
+    const allowed = ["title", "notes", "project", "status", "priority", "due", "waiting_on", "reviewed", "recurrence"];
     for (const [k, v] of Object.entries(patch)) if (v !== undefined && allowed.includes(k)) set[k] = v as string | number | null;
     if (typeof set.title === "string") set.title = clipTitle(set.title);
+    if ("recurrence" in set && set.recurrence !== null && !isRecurrence(set.recurrence)) delete set.recurrence; // an unknown rule changes nothing
     // Naming someone to wait on parks the task; leaving "waiting" clears who we waited on.
     if (patch.waiting_on && patch.status === undefined && (current.status === "todo" || current.status === "doing"))
       set.status = "waiting";
@@ -981,8 +1021,106 @@ export function updateTask(
     );
     const next = getTask(id)!;
     addTaskEvents(db, id, next.updated_at, opts.actor ?? "me", taskEventsOf(current, next, opts), opts.syncId);
+    continueSeries(db, current, next, opts);
     return next;
   });
+}
+
+// ---------- recurring tasks (lib/recurrence.ts) ----------
+
+/**
+ * SQL condition: the task's current status was set by withdrawing it from its series (the occurrence
+ * before it was reopened), not by a person. Such a drop is no "no" to the task. `alias` is the
+ * tasks table's name or alias in the query.
+ */
+export function statusFromRepeatWithdrawal(alias = "tasks"): string {
+  return `EXISTS (SELECT 1 FROM task_events rw WHERE rw.task_id = ${alias}.id AND rw.kind = 'repeat' AND rw.new_value = 'withdrawn'
+    AND rw.ts = (SELECT rs.ts FROM task_events rs WHERE rs.task_id = ${alias}.id AND rs.kind = 'status' ORDER BY rs.id DESC LIMIT 1))`;
+}
+
+/**
+ * Did anything change a next occurrence since the series created or restored it? Any history line
+ * after that write counts, whoever wrote it; looking at it (triage "opened" / "seen") is no change,
+ * as in touchedSince. The "repeat" line is always the last line of its write, so every line after
+ * it is a later change.
+ */
+function touchedSinceSpawn(db: DatabaseSync, taskId: number): boolean {
+  const mark = db
+    .prepare(`SELECT id FROM task_events WHERE task_id = ? AND kind = 'repeat' AND new_value IN ('spawned', 'restored') ORDER BY id DESC LIMIT 1`)
+    .get(taskId) as { id: number } | undefined;
+  if (!mark) return true;
+  return !!db
+    .prepare(`SELECT 1 FROM task_events WHERE task_id = ? AND id > ? AND NOT (kind = 'triage' AND new_value IN ('opened', 'seen')) LIMIT 1`)
+    .get(taskId, mark.id);
+}
+
+/**
+ * Keeps a series going when a task's status crosses "done", inside the write's transaction (every
+ * path ends in createTask or updateTask: the app, MCP, triage, close the day, a sync and its undo):
+ * - a recurring task set to done gets its next occurrence: same title, project, priority, notes
+ *   (as before the closing write, without its evidence line), source and rule, status to do, seen,
+ *   recurs_from = the finished task, created_by as the finished one, due by nextDue. The write's
+ *   actor and sync run go on its history and its sync_id, so undoing the run takes it back too;
+ * - when the next occurrence exists already, nothing new is made: one still open (or done) goes on
+ *   as it is, one the series withdrew or a sync undo dropped is restored, one the user dropped
+ *   stays dropped (the user stopped the series);
+ * - a done task leaving "done" (reopened, or dropped after all) withdraws the occurrence it made:
+ *   dropped, never deleted, with a history line, but only while nothing changed it since.
+ * Dropping a recurring task that is not done makes no next occurrence: a drop stops the series.
+ */
+function continueSeries(db: DatabaseSync, before: Task | null, after: Task, opts: TaskWrite) {
+  const wasDone = before?.status === "done";
+  const isDone = after.status === "done";
+  if (wasDone === isDone) return;
+  const successor = db.prepare("SELECT * FROM tasks WHERE recurs_from = ? ORDER BY id DESC LIMIT 1").get(after.id);
+  const next = successor ? plain<Task>(successor) : null;
+  const write: TaskWrite = { actor: opts.actor ?? "me", syncId: opts.syncId ?? null };
+  if (!isDone) {
+    if (next && next.status !== "dropped" && !touchedSinceSpawn(db, next.id))
+      updateTask(next.id, { status: "dropped" }, { ...write, event: { kind: "repeat", value: "withdrawn" } });
+    return;
+  }
+  if (!isRecurrence(after.recurrence)) return;
+  const due = nextDue(after.recurrence, after.due, localDate());
+  if (next) {
+    const autoDropped =
+      next.status === "dropped" &&
+      !!db.prepare(`SELECT 1 FROM tasks WHERE id = ? AND (${statusFromRepeatWithdrawal()} OR ${statusFromSyncUndo()})`).get(next.id);
+    if (autoDropped) updateTask(next.id, { status: "todo", due }, { ...write, event: { kind: "repeat", value: "restored" } });
+    return;
+  }
+  const ts = now();
+  const res = db
+    .prepare(
+      `INSERT INTO tasks (title, notes, project, status, priority, due, source, source_ref, created_by, reviewed, created_at, updated_at, sync_id, recurrence, recurs_from)
+       VALUES (?, ?, ?, 'todo', ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      after.title,
+      n(before ? before.notes : after.notes),
+      n(after.project),
+      after.priority,
+      due,
+      n(after.source),
+      n(after.source_ref),
+      after.created_by,
+      ts,
+      ts,
+      write.syncId ?? null,
+      after.recurrence,
+      after.id,
+    );
+  addTaskEvents(
+    db,
+    Number(res.lastInsertRowid),
+    ts,
+    write.actor!,
+    [
+      { kind: "created", old: null, new: "todo" },
+      { kind: "repeat", old: null, new: "spawned" },
+    ],
+    write.syncId,
+  );
 }
 
 /**
@@ -1069,11 +1207,12 @@ export type DroppedTask = {
  * Tasks the user dropped (in the app: actor "me") that are still dropped, newest drop first, each
  * with the reason given for that drop (the newest "drop_reason" line after the last change to
  * dropped, whoever wrote it down), or null. A drop Claude or a sync run made itself is its own
- * choice, not feedback, and is left out. By default the tasks Claude created: what the user threw
- * away and why is what /sync learns from.
+ * choice, not feedback, and is left out; so is a next occurrence withdrawn because the one before
+ * was reopened. By default the tasks Claude created: what the user threw away and why is what
+ * /sync learns from.
  */
 export function droppedFeedback(o: { since?: string; until?: string; limit?: number; createdBy?: "claude" | "me" | "any" } = {}): DroppedTask[] {
-  const where = ["t.status = 'dropped'", "d.actor = 'me'"];
+  const where = ["t.status = 'dropped'", "d.actor = 'me'", `NOT ${statusFromRepeatWithdrawal("t")}`];
   const args: (string | number)[] = [];
   const by = o.createdBy ?? "claude";
   if (by !== "any") where.push("t.created_by = ?"), args.push(by);
