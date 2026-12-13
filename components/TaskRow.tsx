@@ -7,6 +7,7 @@ import { locale, t } from "@/lib/i18n";
 import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
 import { followUpDue } from "@/lib/waiting";
 import { fmtDate } from "@/lib/dates";
+import { DropForm } from "./DropAnnounce";
 import { FollowUpActions } from "./FollowUpActions";
 import { StaleDropButton } from "./StaleDrop";
 import { TaskOpen } from "./TaskOpen";
@@ -176,8 +177,7 @@ export function TaskRow({
                 {t("alreadyDone")}
               </button>
             </form>
-            <form action={dropTask}>
-              <input type="hidden" name="id" value={task.id} />
+            <DropForm action={dropTask} id={task.id} title={task.title}>
               <button
                 data-act="drop"
                 title={`${t("drop")} (X)`}
@@ -186,7 +186,7 @@ export function TaskRow({
               >
                 {t("drop")}
               </button>
-            </form>
+            </DropForm>
           </div>
         )}
 

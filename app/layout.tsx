@@ -9,6 +9,7 @@ import { TaskDrawer } from "@/components/TaskDrawer";
 import { CommandPalette } from "@/components/CommandPalette";
 import { Version } from "@/components/Version";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { UndoToast } from "@/components/UndoToast";
 import { changeStamp, listProjects, listTasks } from "@/lib/db";
 import { getConfig, localDate } from "@/lib/config";
 import { dictionary, lang, locale, t } from "@/lib/i18n";
@@ -79,6 +80,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <TaskDrawer />
             <CommandPalette projects={projects} />
           </Suspense>
+          {/* After every drop: why (optional), and Undo where the drop can be taken back. Above the drawer. */}
+          <UndoToast />
           <LiveRefresh stamp={changeStamp()} />
         </I18nProvider>
       </body>

@@ -13,8 +13,10 @@ import {
   startWork as startTaskWork,
   updateTask,
   type Task,
+  recordDropReason,
   type TaskStatus,
 } from "@/lib/db";
+import { isDropReason } from "@/lib/drop-reasons";
 import { parseQuickAdd } from "@/lib/parse";
 import { localDate } from "@/lib/config";
 import { addDays, fridayAhead } from "@/lib/dates";
@@ -74,6 +76,17 @@ export async function doneAtTriage(fd: FormData) {
 export async function dropTask(fd: FormData) {
   updateTask(idOf(fd), { status: "dropped", reviewed: 1 });
   refresh();
+}
+
+/**
+ * Why the user dropped: picked in the toast right after a drop, for that task or for all tasks of
+ * a bulk drop. Optional; only tasks that are still dropped get it (lib/db.ts recordDropReason).
+ */
+export async function setDropReason(ids: number[], reason: string) {
+  if (!isDropReason(reason) || !Array.isArray(ids)) return 0;
+  const n = recordDropReason(ids.map(Number), reason);
+  refresh();
+  return n;
 }
 
 export async function keepAll() {
