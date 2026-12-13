@@ -15,6 +15,7 @@ import {
 import { parseQuickAdd } from "@/lib/parse";
 import { localDate } from "@/lib/config";
 import { addDays, fridayAhead } from "@/lib/dates";
+import { FOLLOW_UP_ACTIONS, followUpPatch, type FollowUpAction } from "@/lib/waiting";
 
 const refresh = () => revalidatePath("/", "layout");
 const idOf = (fd: FormData) => Number(fd.get("id"));
@@ -135,4 +136,13 @@ export async function quickAdd(raw: string, defaults: { project?: string; due?: 
 
 export async function search(q: string) {
   return searchAll(q, 24);
+}
+
+/** Follow-up quick actions on a waiting task: got a reply, nudge again, give up (lib/waiting.ts). */
+export async function followUp(fd: FormData) {
+  const task = getTask(idOf(fd));
+  const action = String(fd.get("action")) as FollowUpAction;
+  if (!task || task.status !== "waiting" || !FOLLOW_UP_ACTIONS.includes(action)) return;
+  updateTask(task.id, followUpPatch(task, action, localDate()));
+  refresh();
 }
