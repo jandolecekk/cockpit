@@ -328,6 +328,7 @@ Environment variables:
 | `npm run demo:empty` | An empty cockpit, as right after install, on http://localhost:3335 |
 | `npm run dev` | Development server on http://localhost:3334 |
 | `npm test` | Tests: quick add, task rules, MCP server, collector, guard |
+| `npm run test:pages` | Smoke tests for every page on the production build (run `npm run build` first): demo data and an empty cockpit, English and Czech |
 | `npm run seed` | Adds a project for every new folder in the projects root |
 | `npm run app:install` / `app:update` / `app:uninstall` | Always-on app (macOS) |
 | `npm run notify:install` / `notify:uninstall` | macOS notifications on or off |
@@ -397,7 +398,7 @@ Design notes: [`docs/architecture.md`](docs/architecture.md), [`docs/design.md`]
 ## Contributing
 
 Issues and pull requests are welcome.
-- Run `npm test`, `npm run typecheck` and `npm run build` before you open a pull request; CI runs them too.
+- Run `npm test`, `npm run typecheck`, `npm run build` and then `npm run test:pages` before you open a pull request; CI runs them too.
 - Add a line to [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
 - Use `npm run demo` for UI work, so screenshots never show real data.
 - Never hard-code paths or names; read them from the config.

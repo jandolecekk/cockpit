@@ -20,6 +20,7 @@ Personal notes, status and private docs go in `CLAUDE.local.md` and `private/`; 
 
 ## Checks
 - `npm test`, `npm run typecheck` and `npm run build` before committing (CI runs all three on every pull request). Tests live in `test/` and use the built-in `node:test`; each file gets its own temporary database.
+- `npm run test:pages` (after `npm run build`, CI runs it too) serves the build with demo data and empty, in en and cs, on free ports with temp databases, and checks every page renders (`test/pages/`).
 - `npm run demo` serves fictional data on http://localhost:3335 for UI work and screenshots.
 - `npm run demo:empty` serves an empty cockpit (fresh install, no sync) on the same port.
 
