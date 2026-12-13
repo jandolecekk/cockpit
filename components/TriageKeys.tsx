@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { goPending } from "@/lib/keys";
 
 /**
  * Keyboard triage for a task list ("New from Claude", "Up next"): J/K move between rows, then
  * E keep, D already done, X drop, T today, S tomorrow, W by Friday, and on a waiting task whose
- * follow-up date has come R got a reply, N nudge again, G give up: whichever buttons the row has. Enter opens (handled by the row itself). Active when focus is in the list; J or K from
+ * follow-up date has come R got a reply, N nudge again, Q give up: whichever buttons the row has. Enter opens (handled by the row itself). Active when focus is in the list; J or K from
  * anywhere on the page (outside inputs) jumps into the first list on the page. After an action
  * the next row gets focus once the list re-renders.
+ *
+ * It listens in the capture phase, before the global shortcuts (CommandPalette): a key it handles
+ * is marked (preventDefault) so it never completes a "g" go-to, and while "g" is pending the next
+ * letter is left to the go-to alone (g t goes to Tasks; it does not also plan the focused task).
  */
 export function TriageKeys({ children }: { children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -27,6 +32,7 @@ export function TriageKeys({ children }: { children: React.ReactNode }) {
       const target = e.target as HTMLElement;
       if (target.closest("input, textarea, select, [contenteditable]")) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return; // drawer or palette open
+      if (goPending()) return; // the second letter of "g + letter" belongs to the go-to
       const key = e.key.toLowerCase();
       const r = rows();
       const current = target.closest<HTMLElement>("[data-row]");
@@ -41,7 +47,7 @@ export function TriageKeys({ children }: { children: React.ReactNode }) {
         return;
       }
       if (idx === -1) return;
-      const act = ({ e: "keep", d: "done", x: "drop", t: "today", s: "snooze", w: "week", r: "reply", n: "nudge", g: "giveup" } as Record<string, string>)[key];
+      const act = ({ e: "keep", d: "done", x: "drop", t: "today", s: "snooze", w: "week", r: "reply", n: "nudge", q: "giveup" } as Record<string, string>)[key];
       if (!act) return;
       const btn = r[idx].querySelector<HTMLButtonElement>(`[data-act="${act}"]`);
       if (!btn) return;
@@ -58,9 +64,9 @@ export function TriageKeys({ children }: { children: React.ReactNode }) {
       focusAt(i);
     });
     mo.observe(el, { childList: true, subtree: true });
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       mo.disconnect();
     };
   }, []);
