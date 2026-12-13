@@ -230,6 +230,8 @@ const inSync = new Date(now - 2 * 3600e3 + 3 * 60e3).toISOString();
 raw.prepare("UPDATE context_items SET created_at = ts").run();
 raw.prepare("UPDATE context_items SET created_at = ? WHERE id IN (SELECT id FROM context_items ORDER BY ts DESC LIMIT 17)").run(inSync);
 raw.prepare("UPDATE tasks SET created_at = ?, updated_at = ? WHERE reviewed = 0").run(inSync, inSync);
+// The sync wrote the brief too, so its time agrees with "Synced 2 hours ago".
+raw.prepare("UPDATE briefs SET created_at = ?").run(inSync);
 db.recordSync({ window_start: at(1, 7), window_end: syncEnd, summary: "17 context items, 3 new tasks, brief written" });
 
 console.log(`demo data written to ${path.relative(process.cwd(), file) || file}`);
