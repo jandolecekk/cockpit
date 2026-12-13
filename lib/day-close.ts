@@ -24,13 +24,22 @@ const toMin = (hm: string) => {
   return h * 60 + (m || 0);
 };
 
+/** What is wrong with a time setting, or null: unset and null (off) are fine, otherwise HH:MM, 00:00–23:59. */
+export function timeSettingProblem(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") return "is not a time in quotes";
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value);
+  if (!m) return "is not HH:MM";
+  return Number(m[1]) > 23 || Number(m[2]) > 59 ? "is not a time of day" : null;
+}
+
 /**
  * Whether Today offers to close the day at `hm` (HH:MM): from `from` through the night until the
  * rollover (04:00), when the next day begins.
  */
 export function closePromptDue(hm: string, from: string | null | undefined): boolean {
   if (from === null) return false;
-  const start = typeof from === "string" && /^\d{1,2}:\d{2}$/.test(from) ? from : CLOSE_DAY_FROM;
+  const start = typeof from === "string" && !timeSettingProblem(from) ? from : CLOSE_DAY_FROM;
   return toMin(hm) >= toMin(start) || toMin(hm) < toMin(CLOSE_DAY_ROLLOVER);
 }
 

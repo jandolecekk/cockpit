@@ -39,6 +39,26 @@ if (cfg.agent !== undefined) {
   else if (typeof cmd === "string" && !cmd.includes("{prompt}")) note(`"agent.command" has no {prompt}: the task's prompt is added at its end`, 'write {prompt} where the prompt belongs, e.g. "claude {prompt}"');
   else if (cmd) pass(`"Work on it" runs: ${cmd}`);
 }
+// Close the day: the time Today offers it from, and the optional evening nudge.
+{
+  const { timeSettingProblem, CLOSE_DAY_FROM } = await import("../lib/day-close.ts");
+  const { inQuiet } = await import("../lib/notify.ts");
+  const { notifyConfig } = await import("../lib/config.ts");
+  const from: unknown = cfg.closeDayFrom;
+  const fromProblem = timeSettingProblem(from);
+  if (fromProblem) note(`config: "closeDayFrom" ${fromProblem}; Today offers "Close the day" from ${CLOSE_DAY_FROM} instead`, 'use e.g. "closeDayFrom": "16:00", or null to never offer it');
+  const notifications: unknown = cfg.notifications;
+  const at: unknown = notifications && typeof notifications === "object" ? (notifications as Record<string, unknown>).closeDayAt : undefined;
+  const atProblem = timeSettingProblem(at);
+  const on = notifyConfig().enabled;
+  const quiet: unknown = notifyConfig().quietHours;
+  const quietOk = Array.isArray(quiet) && quiet.length === 2 && quiet.every((q) => typeof q === "string" && !timeSettingProblem(q));
+  // A wrong time is a failure only while notifications are on; with them off nothing is missed yet.
+  if (atProblem) (on ? fail : note)(`config: "notifications.closeDayAt" ${atProblem}, so the evening nudge never comes`, 'use e.g. "closeDayAt": "17:30", or null to turn it off');
+  else if (on && typeof at === "string" && quietOk && inQuiet(at, quiet as [string, string])) {
+    note(`config: "notifications.closeDayAt" (${at}) falls inside the quiet hours, so the nudge is held until they end`, "move it before the quiet hours");
+  }
+}
 const root = expandHome(cfg.projectsRoot);
 fs.existsSync(root) ? pass(`projects root ${tilde(root)}`) : fail(`projects root ${tilde(root)} does not exist`, "create it or change projectsRoot in cockpit.config.json");
 

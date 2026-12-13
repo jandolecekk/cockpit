@@ -10,7 +10,7 @@ const setConfig = (notifications: object) => {
 };
 const db = await import("../lib/db.ts");
 const { notifyConfig } = await import("../lib/config.ts");
-const { CLOSE_NOTE_MAX, carryPatch, cleanNote, closeDateOf, closeNoteRef, closePromptDue, leftOver, nextDay, parseDayClosed } = await import("../lib/day-close.ts");
+const { CLOSE_NOTE_MAX, carryPatch, cleanNote, closeDateOf, closeNoteRef, closePromptDue, leftOver, nextDay, parseDayClosed, timeSettingProblem } = await import("../lib/day-close.ts");
 const { DAY_CLOSED_KEY, carryAllTomorrow, carryOver, carryTarget, closeDate, closeDay, closeNote, dayClosed, doneToday, leftToday } = await import("../lib/day-close-db.ts");
 const { reloadConfig } = await import("../lib/config.ts");
 const fs = await import("node:fs");
@@ -326,4 +326,12 @@ test("it skips the weekend unless weekends are on, and has a sample", () => {
   assert.deepEqual(plan("17:31", { closeDayAt: "17:30" }, sat), []);
   assert.deepEqual(plan("17:35", { closeDayAt: "17:30", weekends: true }, sat).map((x) => x.kind), ["close-day"]);
   assert.ok(sampleNotes().some((x) => x.kind === "close-day" && x.path === "/close"));
+});
+
+test("time settings: unset and null pass, anything that is not a time of day is named", () => {
+  for (const ok of [undefined, null, "16:00", "9:05", "00:00", "23:59"]) assert.equal(timeSettingProblem(ok), null, String(ok));
+  for (const bad of ["", "16", "16.00", "4pm", "24:00", "12:60", " 16:00", 16, true, ["16:00"]]) assert.notEqual(timeSettingProblem(bad), null, String(bad));
+  // A time that cannot be falls back to the default hour, as a malformed one does.
+  assert.equal(closePromptDue("15:00", "99:99"), false);
+  assert.equal(closePromptDue("16:30", "99:99"), true);
 });

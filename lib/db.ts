@@ -1298,7 +1298,19 @@ export function getGraph(opts: { sinceDays?: number } = {}): { nodes: GraphNode[
   return { nodes, edges };
 }
 
-export function listContext(opts: { project?: string; kind?: string; since?: string; q?: string; limit?: number } = {}): ContextItem[] {
+/** Where a page of context ends: the timestamp and id of its last item, as "ts|id". */
+export function contextCursor(item: Pick<ContextItem, "ts" | "id">): string {
+  return `${item.ts}|${item.id}`;
+}
+
+function parseContextCursor(cursor: string | undefined): { ts: string; id: number } | null {
+  const m = /^(.{1,200})\|(\d{1,15})$/.exec(cursor ?? "");
+  return m ? { ts: m[1], id: Number(m[2]) } : null;
+}
+
+export function listContext(
+  opts: { project?: string; kind?: string; since?: string; q?: string; limit?: number; before?: string } = {},
+): ContextItem[] {
   const where: string[] = ["1 = 1"];
   const params: string[] = [];
   if (opts.project) {
@@ -1320,12 +1332,29 @@ export function listContext(opts: { project?: string; kind?: string; since?: str
       params.push(like, like, like);
     }
   }
+  // Older than a cursor: items strictly after it in the newest-first order (ties on ts go by id).
+  const before = parseContextCursor(opts.before);
+  const tail: (string | number)[] = [];
+  if (before) {
+    where.push("(ts < ? OR (ts = ? AND id < ?))");
+    tail.push(before.ts, before.ts, before.id);
+  }
   const limit = Math.max(1, Math.min(opts.limit ?? 100, 1000));
   return plainAll(
     getDb()
-      .prepare(`SELECT * FROM context_items WHERE ${where.join(" AND ")} ORDER BY ts DESC LIMIT ${limit}`)
-      .all(...params),
+      .prepare(`SELECT * FROM context_items WHERE ${where.join(" AND ")} ORDER BY ts DESC, id DESC LIMIT ${limit}`)
+      .all(...params, ...tail),
   );
+}
+
+/** One page of context, newest first, with the cursor for the next (older) page when there is one. */
+export function listContextPage(
+  opts: { project?: string; kind?: string; q?: string; before?: string } = {},
+  size = 50,
+): { items: ContextItem[]; older: string | null } {
+  const rows = listContext({ ...opts, limit: size + 1 });
+  const items = rows.slice(0, size);
+  return { items, older: rows.length > size && items.length ? contextCursor(items[items.length - 1]) : null };
 }
 
 // ---------- calendar ----------
