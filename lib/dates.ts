@@ -65,3 +65,18 @@ export function trimLeadingWeeks<T>(days: T[], hasData: (d: T) => boolean, minWe
   const drop = Math.max(0, Math.min(firstWeek, weeks - minWeeks));
   return days.slice(drop * 7);
 }
+
+/**
+ * Due-date shortcuts for a task: today, tomorrow and Friday. Friday is this week's; from Friday on
+ * it is next week's. It is left out when it is the same day as tomorrow (on a Thursday), so no two
+ * shortcuts ever stand for one date.
+ */
+export function dueShortcuts(today: string): { key: "today" | "tomorrow" | "friday"; date: string }[] {
+  const tomorrow = addDays(today, 1);
+  const friday = fridayAhead(today) ?? addDays(mondayOf(today), 11);
+  return [
+    { key: "today", date: today },
+    { key: "tomorrow", date: tomorrow },
+    ...(friday === tomorrow ? [] : [{ key: "friday" as const, date: friday }]),
+  ];
+}

@@ -30,8 +30,8 @@ import {
 import { loadTaskDetail, saveTask } from "@/app/actions";
 import { useI18n } from "./I18n";
 import { useOpenTask } from "./TaskOpen";
-import { addDays, fmtDate, fridayAhead, mondayOf } from "@/lib/dates";
-import { dueInfo, projectColor, relativeTime, shortDate } from "@/lib/ui-format";
+import { dueShortcuts, fmtDate } from "@/lib/dates";
+import { dateIn, dueInfo, projectColor, relativeTime, shortDate } from "@/lib/ui-format";
 import type { Key } from "@/lib/i18n";
 
 /** Section heading inside the drawer. */
@@ -85,25 +85,26 @@ function DueField({ due, onChange }: { due: string | null; onChange: (due: strin
   const { t, locale, today } = useI18n();
   const picker = useRef<HTMLInputElement>(null);
   const info = dueInfo(due, today, locale, { overdue: t("overdue"), today: t("dueTodayShort"), tomorrow: t("tomorrow") });
-  // This week's Friday; from Friday on, the next one.
-  const friday = fridayAhead(today) ?? addDays(mondayOf(today), 11);
+  const button = useRef<HTMLButtonElement>(null);
   const weekday = (d: string) => fmtDate(d, locale, { weekday: "long" });
   const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
-  const quick: [string, string][] = [
-    [today, t("planToday")],
-    [addDays(today, 1), t("snooze")],
-    [friday, cap(weekday(friday))],
-  ];
-  const date = due ? shortDate(due, locale) : null;
+  const quick = dueShortcuts(today).map(({ key, date: d }) => ({
+    key,
+    date: d,
+    label: key === "today" ? t("planToday") : key === "tomorrow" ? t("snooze") : cap(weekday(d)),
+  }));
+  const date = due ? shortDate(due, locale, Number(today.slice(0, 4))) : null;
   // Next to the date: "today", "tomorrow", "3 days overdue", or the weekday for any other day.
   const hint = due && info ? (info.text === date ? weekday(due) : info.text) : null;
   const openPicker = () => {
     const el = picker.current;
     if (!el) return;
+    // Focus sits in the date field while its picker is open, so Esc there closes the picker only
+    // (the drawer ignores Esc from fields) and hands focus back to the button.
+    el.focus();
     try {
       el.showPicker();
     } catch {
-      el.focus();
       el.click();
     }
   };
@@ -112,6 +113,7 @@ function DueField({ due, onChange }: { due: string | null; onChange: (due: strin
       <div className="flex min-w-0 items-center gap-1">
         <span className="relative min-w-0">
           <button
+            ref={button}
             type="button"
             onClick={openPicker}
             title={t("pickDue")}
@@ -136,9 +138,17 @@ function DueField({ due, onChange }: { due: string | null; onChange: (due: strin
             ref={picker}
             type="date"
             tabIndex={-1}
-            aria-hidden
+            aria-label={t("pickDue")}
             value={due || ""}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => {
+              onChange(e.target.value);
+              button.current?.focus();
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.stopPropagation();
+              button.current?.focus();
+            }}
             className="pointer-events-none absolute bottom-0 left-0 size-px opacity-0"
           />
         </span>
@@ -156,9 +166,9 @@ function DueField({ due, onChange }: { due: string | null; onChange: (due: strin
       </div>
       {/* On a phone the shortcuts start under the label, so the three fit one line. */}
       <div className="flex flex-wrap items-center gap-1.5 pl-2 max-sm:-ml-[104px] max-sm:pl-0">
-        {quick.map(([d, label]) => (
+        {quick.map(({ key, date: d, label }) => (
           <button
-            key={d}
+            key={key}
             type="button"
             onClick={() => onChange(d)}
             aria-pressed={due === d}
@@ -264,9 +274,11 @@ export function TaskDrawer() {
   const params = useSearchParams();
   const id = Number(params.get("task")) || null;
   const open = useOpenTask();
-  const { t, locale } = useI18n();
+  const { t, locale, timezone } = useI18n();
+  // Dates in the configured timezone, as the server-rendered rows show them.
+  const ago = (iso: string | null) => relativeTime(iso, locale, (i) => dateIn(i, timezone));
   const [data, setData] = useState<Detail | null>(null);
-  const [state, setState] = useState<"idle" | "loading" | "missing">("idle");
+  const [state, setState] = useState<"idle" | "loading" | "missing" | "error">("idle");
   const [shown, setShown] = useState(false);
   const [, startTransition] = useTransition();
   const panel = useRef<HTMLElement>(null);
@@ -296,6 +308,9 @@ export function TaskDrawer() {
       if (!live) return;
       setData(d);
       setState(d ? "idle" : "missing");
+    }).catch(() => {
+      // The server is down or the request failed: say so instead of a skeleton that never ends.
+      if (live) setState("error");
     });
     return () => {
       live = false;
@@ -355,7 +370,7 @@ export function TaskDrawer() {
         }}
         role="dialog"
         aria-modal="true"
-        aria-label={task?.title || t("loading")}
+        aria-label={task?.title || (state === "missing" ? t("taskNotFound") : state === "error" ? t("loadFailed") : t("loading"))}
         className={clsx(
           "glass absolute inset-y-2 right-2 left-2 flex flex-col overflow-hidden rounded-2xl outline-none transition duration-200 ease-out sm:left-auto sm:w-[480px]",
           shown ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0",
@@ -397,8 +412,10 @@ export function TaskDrawer() {
         </header>
 
         {!task ? (
-          state === "missing" ? (
-            <p className="p-6 text-[13px] text-ink-3">{t("taskNotFound")}</p>
+          state === "missing" || state === "error" ? (
+            <p role={state === "error" ? "alert" : undefined} className="p-6 text-[13px] text-ink-3">
+              {t(state === "error" ? "loadFailed" : "taskNotFound")}
+            </p>
           ) : (
             <Skeleton label={t("loading")} />
           )
@@ -480,7 +497,7 @@ export function TaskDrawer() {
                 </h3>
                 <div className="rounded-lg bg-ink/[0.04] px-3 py-2.5">
                 <p className="text-[13px] leading-[18px] text-ink-2">
-                  {task.created_by === "claude" ? t("createdByClaude") : t("createdByMe")} · {relativeTime(task.created_at, locale)}
+                  {task.created_by === "claude" ? t("createdByClaude") : t("createdByMe")} · {ago(task.created_at)}
                   {task.source && (
                     <>
                       {" · "}
@@ -506,7 +523,7 @@ export function TaskDrawer() {
                       })()}
                       <span className="min-w-0 truncate">{data!.source.title}</span>
                       <span className="ml-auto shrink-0 text-[12px] font-normal text-ink-3">
-                        {relativeTime(data!.source.ts, locale)}
+                        {ago(data!.source.ts)}
                       </span>
                     </div>
                     {data!.source.body && (
@@ -583,7 +600,7 @@ export function TaskDrawer() {
                           <details className="group min-w-0 flex-1 border-b border-line py-2 [li:last-child_&]:border-transparent">
                             <summary className="flex cursor-pointer list-none items-center gap-2 rounded text-[13px] leading-[18px] [&::-webkit-details-marker]:hidden">
                               <span className="min-w-0 flex-1 truncate text-ink-2 group-open:text-ink">{c.title}</span>
-                              <span className="shrink-0 text-[12px] text-ink-3">{relativeTime(c.ts, locale)}</span>
+                              <span className="shrink-0 text-[12px] text-ink-3">{ago(c.ts)}</span>
                             </summary>
                             {c.body && (
                               <div className="md mt-1.5 mb-0.5 text-[13px] text-ink-2">
@@ -604,7 +621,7 @@ export function TaskDrawer() {
         {task && (
           <footer className="flex items-center justify-between gap-2 border-t border-line px-4 py-2 text-[12px] text-ink-3">
             <span>
-              {t("created")} {relativeTime(task.created_at, locale)} · {t("updated")} {relativeTime(task.updated_at, locale)}
+              {t("created")} {ago(task.created_at)} · {t("updated")} {ago(task.updated_at)}
             </span>
             {task.status !== "dropped" ? (
               <button

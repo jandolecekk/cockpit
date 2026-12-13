@@ -103,7 +103,6 @@ const dict = {
     source: "Source",
     created: "Created",
     updated: "Updated",
-    newBadge: "New",
     wherePeople: "People & topics",
     undo: "Mark as not done",
     searchAndAdd: "Search & add",
@@ -127,7 +126,6 @@ const dict = {
     heatHint: "Context items and completed tasks per day. Click a day to open its week.",
     heatLess: "Less",
     heatMore: "More",
-    lastWeeks: "Last 26 weeks",
     contextItems: "Context",
     tasksDone: "Tasks done",
     tasksAdded: "Tasks added",
@@ -189,6 +187,7 @@ const dict = {
     clearDue: "Clear the date",
     pickDue: "Pick a date",
     lastNWeeks: "Last {n} weeks",
+    loadFailed: "Could not load the task. Close it and try again.",
   },
   cs: {
     now: "teď",
@@ -292,7 +291,6 @@ const dict = {
     source: "Zdroj",
     created: "Vytvořeno",
     updated: "Upraveno",
-    newBadge: "Nové",
     wherePeople: "Lidé a témata",
     undo: "Vrátit mezi otevřené",
     searchAndAdd: "Hledat a přidat",
@@ -316,7 +314,6 @@ const dict = {
     heatHint: "Položky kontextu a hotové tasky po dnech. Klikni na den a otevře se jeho týden.",
     heatLess: "Méně",
     heatMore: "Více",
-    lastWeeks: "Posledních 26 týdnů",
     contextItems: "Kontext",
     tasksDone: "Hotové tasky",
     tasksAdded: "Přidané tasky",
@@ -378,6 +375,7 @@ const dict = {
     clearDue: "Smazat termín",
     pickDue: "Vybrat datum",
     lastNWeeks: "Posledních {n} týdnů",
+    loadFailed: "Task se nepodařilo načíst. Zavři ho a zkus to znovu.",
   },
 } as const;
 
