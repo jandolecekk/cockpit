@@ -142,9 +142,9 @@ for (const [i, it] of items.entries()) {
   });
 }
 
-type T = { title: string; project: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; reviewed?: boolean; doneDaysAgo?: number; createdDaysAgo: number; notes?: string };
+type T = { title: string; project: string; status?: "todo" | "doing" | "waiting" | "done"; priority?: number; due?: number; waiting_on?: string; source: string; source_ref?: string; reviewed?: boolean; doneDaysAgo?: number; createdDaysAgo: number; notes?: string };
 const tasks: T[] = [
-  { title: "Send interview feedback for candidate C", project: "hiring", priority: 1, due: 0, source: "meeting Final interview: candidate C", createdDaysAgo: 1 },
+  { title: "Send interview feedback for candidate C", project: "hiring", priority: 1, due: 0, source: "meeting Final interview: candidate C", source_ref: "demo:meeting:1:Final interview: can", createdDaysAgo: 1 },
   { title: "Vote on Chloe's two hero copy options", project: "website", source: "slack #website / Chloe Martin", createdDaysAgo: 1 },
   { title: "Pick the winning subject line with David", project: "onboarding", source: "slack DM David Kim", createdDaysAgo: 2 },
   { title: "Create Stripe prices for the new tiers", project: "pricing-calc", status: "doing", priority: 1, source: "session pricing-calc", reviewed: true, createdDaysAgo: 4 },
@@ -170,6 +170,7 @@ for (const t of tasks) {
     due: t.due === undefined ? undefined : localDate(new Date(now + t.due * DAY)),
     waiting_on: t.waiting_on,
     source: t.source,
+    source_ref: t.source_ref,
     created_by: "claude",
     allow_similar: true,
   });
@@ -192,7 +193,8 @@ for (let i = 0; i < 18; i++) {
 const today = localDate();
 db.setEvents(today, [
   { start: "09:30", end: "09:45", title: "Team standup", attendees: ["Ben", "Anna", "David"] },
-  { start: "11:00", end: "11:30", title: "Hero copy review", attendees: ["Chloe", "Anna"] },
+  // Attendees as calendars give them: first names, full names, addresses, and someone the cockpit has not met.
+  { start: "11:00", end: "11:30", title: "Hero copy review", attendees: ["Chloe Martin <chloe.martin@example.com>", "Anna", "Sam Lee"] },
   { start: "14:00", end: "14:45", title: "A/B test readout", attendees: ["David"] },
   { start: "16:00", end: "16:30", title: "Hiring debrief", attendees: ["Eva", "Ben"] },
 ]);
