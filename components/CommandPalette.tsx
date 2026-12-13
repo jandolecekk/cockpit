@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { CheckSquare, CornerDownLeft, FolderKanban, Hash, Plus, Search, User } from "lucide-react";
+import { CheckSquare, CornerDownLeft, FolderKanban, Hash, Plus, Search, Sunset, User } from "lucide-react";
 import { quickAdd, search } from "@/app/actions";
 import type { SearchHit } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
@@ -16,7 +16,7 @@ import { useOpenTask } from "./TaskOpen";
 const ICON = { task: CheckSquare, project: FolderKanban, person: User, topic: Hash };
 const GO: Record<string, string> = { d: "/", t: "/tasks", p: "/projects", w: "/review", l: "/people", f: "/graph", h: "/timeline" };
 
-type Item = { kind: "create"; label: string } | { kind: "hit"; hit: SearchHit };
+type Item = { kind: "create"; label: string } | { kind: "hit"; hit: SearchHit } | { kind: "go"; label: string; href: string };
 
 export function CommandPalette({ projects }: { projects: { slug: string; name: string }[] }) {
   const router = useRouter();
@@ -83,10 +83,13 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
   const parsed = useMemo(() => parseQuickAdd(q, projects, today), [q, projects, today]);
   const items: Item[] = useMemo(() => {
     const list: Item[] = hits.map((hit) => ({ kind: "hit", hit }));
+    // Commands: closing the day is always here, whatever the hour (Today offers it only in the evening).
+    const needle = q.trim().toLowerCase();
+    if (!needle || t("closeDay").toLowerCase().includes(needle)) list.push({ kind: "go", label: t("closeDay"), href: "/close" });
     // Enter opens the best match; creating is the fallback (or Cmd/Ctrl+Enter).
     if (q.trim().length >= 2) list.push({ kind: "create", label: q.trim() });
     return list;
-  }, [hits, q]);
+  }, [hits, q, t]);
 
   const run = async (item: Item | undefined) => {
     if (!item) return;
@@ -97,6 +100,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
       return;
     }
     setOpen(false);
+    if (item.kind === "go") return router.push(item.href);
     const href = item.hit.href;
     const taskId = /^\?task=(\d+)$/.exec(href)?.[1];
     if (taskId) openTask(Number(taskId));
@@ -164,6 +168,24 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
                       {active && <CornerDownLeft className="ml-auto size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
                     </span>
                     <ParsedChips parsed={parsed} projects={projects} onAccent={active} className="pl-6" />
+                  </button>
+                </li>
+              );
+            }
+            if (item.kind === "go") {
+              return (
+                <li key={item.href}>
+                  <button
+                    onMouseEnter={() => setSel(i)}
+                    onClick={() => run(item)}
+                    className={clsx(
+                      "flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left",
+                      active ? "bg-accent-fill text-accent-ink" : "text-ink",
+                    )}
+                  >
+                    <Sunset className={clsx("size-4 shrink-0", active ? "text-accent-ink" : "text-ink-3")} aria-hidden />
+                    <span className="min-w-0 flex-1 truncate text-[14px] leading-5">{item.label}</span>
+                    {active && <CornerDownLeft className="size-3.5 shrink-0 text-accent-ink/90" aria-hidden />}
                   </button>
                 </li>
               );

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import {
   createTask,
   changeTask,
@@ -16,6 +17,8 @@ import {
 import { parseQuickAdd } from "@/lib/parse";
 import { localDate } from "@/lib/config";
 import { addDays, fridayAhead } from "@/lib/dates";
+import { CARRY_ACTIONS, type CarryAction } from "@/lib/day-close";
+import { carryAllTomorrow, carryOver, closeDay } from "@/lib/day-close-db";
 import { FOLLOW_UP_ACTIONS, followUpPatch, undoGiveUpPatch, type FollowUpAction, type GiveUpUndo } from "@/lib/waiting";
 
 const refresh = () => revalidatePath("/", "layout");
@@ -152,4 +155,32 @@ export async function followUp(fd: FormData) {
 export async function undoGiveUp(id: number, before: GiveUpUndo) {
   changeTask(id, (task) => undoGiveUpPatch(task, before));
   refresh();
+}
+
+// ----- close the day (/close, lib/day-close.ts) -----
+
+/** One carry-over button on a task left over today: tomorrow, a picked date, no date, or drop. */
+export async function carryTask(fd: FormData) {
+  const action = String(fd.get("action")) as CarryAction;
+  if (!CARRY_ACTIONS.includes(action)) return;
+  carryOver(idOf(fd), action, localDate(), String(fd.get("date") || "") || null);
+  refresh();
+}
+
+/** The date picker of a left-over task (a client component). */
+export async function carryToDate(id: number, date: string) {
+  carryOver(id, "date", localDate(), date);
+  refresh();
+}
+
+export async function carryAll() {
+  carryAllTomorrow();
+  refresh();
+}
+
+/** Step 3: remember that the day is closed, keep the optional note, and go back to Today. */
+export async function closeTheDay(fd: FormData) {
+  closeDay(localDate(), fd.get("note"));
+  refresh();
+  redirect("/");
 }
