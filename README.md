@@ -4,7 +4,7 @@
 
 **A local work manager that Claude fills with your context every morning, and that Claude can control.**
 
-You work in Claude Code across many projects, and you also have meetings, a calendar and Slack. Every morning, cockpit's `/sync` reads what happened since the last run. It writes down where you left off on each project, creates the tasks you committed to and writes a short brief. You open one page, triage what Claude proposed and start the day. Any Claude Code session can read and change the cockpit over MCP: "what's on today?", "add a task to website", "mark it done".
+You work in Claude Code across many projects, and you also have meetings, a calendar and a team chat. Every morning, cockpit's `/sync` reads what happened since the last run. It writes down where you left off on each project, creates the tasks you committed to and writes a short brief. You open one page, triage what Claude proposed and start the day. Any Claude Code session can read and change the cockpit over MCP: "what's on today?", "add a task to website", "mark it done".
 
 Everything runs on your machine: one SQLite file and a Next.js app on `localhost`. There is no cloud service and no telemetry. Claude usage comes from your existing Claude plan.
 
@@ -21,7 +21,7 @@ Set up cockpit for me: clone https://github.com/jandolecekk/cockpit and follow i
 Claude does the rest and asks before each step:
 - clones the repo and checks Node and Claude Code,
 - asks for your name, language, projects folder and which parts to turn on,
-- runs the installer and `npm run doctor`, shows a test notification and tells you which connectors to add,
+- runs the installer and `npm run doctor`, shows a test notification and asks which calendar, meeting-notes and chat tools you use,
 - runs the first `/sync`, offers to import the last 30 days, and schedules the morning sync.
 
 Already cloned? Open Claude Code in the folder and type `/setup`.
@@ -39,7 +39,8 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **Week**: a weekly review per project.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context.
 - **Timeline**: every context item with its source.
-- **MCP server** with 18 tools, so any Claude Code session can use the cockpit.
+- **Meeting prep**: before a meeting, who it is with, what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
+- **MCP server** with 19 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
 - **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync and the Friday weekly review. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
@@ -54,7 +55,7 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
  ┌──────────────────────────────────────────────────────────────┐
  │ 1. scripts/collect.ts (read-only): Claude Code sessions,      │
  │    git commits and CLAUDE.md status in your projects folder   │
- │ 2. Claude connectors: calendar, meeting notes, Slack          │
+ │ 2. your tools in Claude: calendar, meeting notes, chat        │
  │ 3. Claude summarises and calls the cockpit MCP tools          │
  └───────────────────────────────┬──────────────────────────────┘
                                  │ push_context · upsert_project
@@ -127,11 +128,51 @@ A cloud scheduled task can't do this, because it can't reach your local database
 | Claude Code sessions | `scripts/collect.ts` reads `~/.claude/projects/*.jsonl`: your prompts and Claude's last replies, no tool output | yes |
 | git commits | `git log` in each project folder | yes |
 | Project status | the `## Status` section of each project's `CLAUDE.md`, if you keep one | optional |
-| Calendar | your calendar connector in Claude, e.g. Google Calendar | optional |
-| Meeting notes | any notetaker connector, e.g. Claude Meetings or Fyxer | optional |
-| Slack | the Slack connector in Claude: mentions, DMs and your own promises | optional |
+| Calendar | any calendar tool connected in Claude | optional |
+| Meeting notes | any meeting-notes or transcript tool connected in Claude | optional |
+| Chat | any chat tool connected in Claude: mentions, direct messages and your own promises | optional |
 
-Connect calendar, meetings and Slack in Claude under **Settings → Connectors**. `/sync` skips a missing connector and names it in the sync summary. The headless runners allow a fixed list of connector tools; add others with `syncTools` in the config.
+#### Calendar, meeting notes and chat: bring your own tools
+
+Cockpit does not talk to any calendar, notetaker or chat product itself. `/sync` runs inside Claude and reads these three sources with whatever tools your Claude has: a connector from **Settings → Connectors**, or any MCP server you added to Claude Code. The skill describes what it needs, not which product:
+
+| Source | What it feeds | The tool must be able to |
+|---|---|---|
+| `calendar` | The day strip on Today, with each meeting's attendees; meeting prep | list a day's events |
+| `meetings` | Meeting notes on the timeline, tasks from action items, people, "last time" in meeting prep | list the meetings in a time window and read a summary |
+| `chat` | Tasks from messages you need to answer or promised, important threads on the timeline | search messages in a time window |
+
+At the start of every run `/sync` looks at the tools the session has and uses what fits. You can steer it with an optional block in `cockpit.config.json`:
+
+```json
+"sources": {
+  "calendar": "Outlook",
+  "meetings": "my-notes-mcp",
+  "chat": false
+}
+```
+
+- **A text** is a hint: the tool's or the MCP server's name, in your own words. `/sync` uses the connected tool that matches it and no other.
+- **`false`** switches the source off; it is never read.
+- **Left out** means automatic: every fitting tool that is connected (the same meeting found in two tools is stored once).
+
+**To plug in another tool:** connect it in Claude (or add its MCP server), put its name in `sources`, and run `/sync`. For the headless runners (`scripts/run_sync.sh`, `scripts/run_backfill.sh`, cron) also list its read-only tool names in `syncTools`, e.g. `["mcp__my-notes-mcp__list_notes", "mcp__my-notes-mcp__get_note"]` or `["mcp__my-notes-mcp"]` for the whole server: a headless run may only call tools on its allow list, which holds a few common connectors (`KNOWN_TOOLS` in [`lib/sources.ts`](lib/sources.ts)) plus yours. A sync started by the Claude desktop app's scheduled task or by hand in a session needs no list. `/setup` asks which tools you use and writes both settings; `npm run doctor` shows them.
+
+**When a source is missing** (nothing connected, the hinted tool not found, or the tool fails), `/sync` skips it, carries on and names it in the sync summary, which Today shows under "Last sync". Nothing is invented in its place: without a calendar the day strip stays as it was, without meeting notes there are no meeting items and less to show in meeting prep. Sessions and git never depend on these.
+
+Every source is read-only: the only tools that write are the cockpit's own.
+
+### Meeting prep
+
+For each of today's meetings, cockpit puts together a short prep from what it already holds, without a model call:
+
+- **who it is with**: the event's attendees matched to the people cockpit knows (by name, alias or e-mail address; attendees it does not know stay plain names),
+- **last time**: the one to three most recent meetings, chat threads, e-mails, sessions and decisions tagged with these people, each with its date and source,
+- **open with them**: your open tasks that involve them, and the tasks where you are waiting on them.
+
+Click a meeting in the day strip to see it. A meeting that starts within two hours (or is running) also gets a "Next meeting" card on Today. Nothing is shown for a meeting with nobody cockpit knows, and a part with nothing in it is left out. In a Claude Code session, "prep me for my next meeting" uses the same data (`get_meeting_prep`).
+
+The prep is only as good as what `/sync` stores: the calendar source must give attendees, and meeting notes must be tagged with the people who were there. Both are in the `/sync` skill; a person's e-mail address saved as an alias (People → the person, or `upsert_entity`) makes calendar addresses match.
 
 ## Use it from Claude Code
 
@@ -212,7 +253,8 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 | `exclude` | `[]` | Folder names that never enter the cockpit |
 | `timezone` | system timezone | Used for "today", the calendar and the brief |
 | `backups` | `14` | Daily database backups to keep in `data/backups/`; `0` turns them off |
-| `syncTools` | `[]` | Extra tools for the headless `/sync` and `/backfill` runs, e.g. `"mcp__claude_ai_Granola__list_meetings"` |
+| `sources` | `{}` | Which tool `/sync` reads `calendar`, `meetings` and `chat` with: a name as a hint, `false` for off, left out for any connected tool (see [Sources](#sources)) |
+| `syncTools` | `[]` | Tool names the headless `/sync` and `/backfill` runs may call besides the known connectors, e.g. `"mcp__my-notes-mcp__list_notes"` |
 | `notifications.enabled` | `false` | macOS notifications; `npm run notify:install` turns them on (see [Notifications](#notifications)) |
 | `notifications.newTasks` | `true` | Tasks Claude added or closed, and the "sync done" summary |
 | `notifications.morningAt` / `afternoonAt` | `"08:30"` / `"16:00"` | Morning summary with follow-ups, afternoon reminder; `null` turns one off |

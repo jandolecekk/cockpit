@@ -10,8 +10,8 @@ A small local app, "my work manager", that Claude fills with context every morni
   │ 1. local collector (read-only)                 │
   │    ~/.claude/projects/*.jsonl, history.jsonl,   │
   │    <projects>/*/CLAUDE.md, git log              │
-  │ 2. connectors: calendar, meetings (Fyxer /      │
-  │    Claude Meetings), Slack mentions + DMs       │
+  │ 2. the user's own tools in Claude: any         │
+  │    calendar, meeting-notes and chat tool        │
   │ 3. Claude summarises → calls MCP tools          │
   └──────────────────────┬────────────────────────┘
                          │ push_context / upsert_project /
@@ -36,17 +36,21 @@ Three parts, one repo, one database:
 |---|---|---|
 | `projects` | slug, name, status, summary, left_off, next_step, folder, color, updated_at | "where I left off" = the most useful field. status: `active`, `paused`, `personal`, `done` (= archived). `color` = a palette name, assigned on creation so live projects stay distinct; editable in the UI and over MCP |
 | `tasks` | id, title, project, status, due, priority, source, source_ref, created_by | status: `todo → doing → waiting → done` (+ `dropped`), `reviewed = 0` = new from Claude, not seen yet |
-| `context_items` | id, ts, project, kind, title, body, source_ref | kind: session, meeting, slack, email, decision, note. This is the timeline / context graph |
+| `context_items` | id, ts, project, kind, title, body, source_ref | kind: session, meeting, slack (a thread from any chat tool), email, decision, note. This is the timeline / context graph |
 | `people` + `item_people` | name, role, notes | who's connected to what |
 | `briefs` | date, markdown | the morning brief, kept for history |
 
 **Claude creates tasks directly** (decided 2026-11-25). Everything from `/sync` goes straight to `todo` marked as new (`reviewed = 0`), so you see what was added; triage with one click (Keep / Drop) or just leave it. Tasks you dictate yourself (`created_by = me`) aren't marked.
 
-Every record carries `source_ref` (session id, meeting id, Slack link). No source = no record.
+Every record carries `source_ref` (session id, meeting id, message link). No source = no record.
+
+**Sources are capabilities, not products.** The cockpit never calls a calendar, notetaker or chat API. `/sync` reads `calendar`, `meetings` and `chat` with whatever tools the Claude session has, steered by the optional `sources` block of the config (a hint, or `false`); the headless runners take their allow list from `lib/sources.ts` plus `syncTools`. A missing source is skipped and named in the sync summary.
+
+**Meeting prep** (`lib/meeting-prep.ts`) is computed on read, with no model call and no table of its own: an event's attendees are matched to person entities (name, alias, e-mail), then come the latest context items tagged with them and the open tasks that involve them. It depends on `/sync` storing attendees on events and tagging meeting items with the people present.
 
 ## MCP tools
 
-`get_today` · `list_tasks` · `create_task` · `update_task` · `list_projects` · `get_project` · `upsert_project` · `push_context` · `tag_context` · `list_entities` · `get_entity` · `upsert_entity` · `merge_entities` · `search_context` · `set_events` · `write_brief` · `get_last_sync` · `record_sync`
+`get_today` · `list_tasks` · `create_task` · `update_task` · `list_projects` · `get_project` · `upsert_project` · `push_context` · `tag_context` · `list_entities` · `get_entity` · `upsert_entity` · `merge_entities` · `search_context` · `set_events` · `get_meeting_prep` · `write_brief` · `get_last_sync` · `record_sync`
 
 How Claude should use them lives in the server, not only in the skills, so every session gets it:
 
@@ -81,7 +85,7 @@ How Claude should use them lives in the server, not only in the skills, so every
 1. Next.js app + SQLite schema + seed from current projects (one per folder in the projects root).
 2. MCP server with the tools above, registered in Claude Code.
 3. Collector `scripts/collect.ts`: sessions since the last sync → per-project digest (read-only, prompts + last assistant messages, no tool output).
-4. `/sync` skill: collector + calendar + meetings + Slack → MCP.
+4. `/sync` skill: collector + calendar + meetings + chat → MCP.
 5. Today, Tasks and Projects pages.
 6. Run by hand for a few days. Only then schedule it (Claude Desktop scheduled task or launchd `claude -p`).
 
