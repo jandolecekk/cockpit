@@ -88,7 +88,7 @@ export function agentConfig(): { command: string; name: string } {
   return { command: text(a.command, DEFAULT_AGENT_COMMAND), name: text(a.name, DEFAULT_AGENT_NAME) };
 }
 
-const DEFAULTS: CockpitConfig = {
+export const CONFIG_DEFAULTS: CockpitConfig = {
   userName: "there",
   language: "en",
   projectsRoot: "~/projects",
@@ -107,24 +107,61 @@ export function expandHome(p: string): string {
   return p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p;
 }
 
-let cached: CockpitConfig | null = null;
-
-/** Read cockpit.config.json again on the next getConfig() (long-running processes). */
-export function reloadConfig() {
-  cached = null;
+/** Where the config file is: COCKPIT_CONFIG, else cockpit.config.json in the repo root. The one place that knows. */
+export function configPath(): string {
+  return process.env.COCKPIT_CONFIG || path.join(cockpitHome(), "cockpit.config.json");
 }
 
+/** How often a long-running process looks at the config file's modification time. */
+const CONFIG_RECHECK_MS = 1000;
+
+type Cached = { config: CockpitConfig; file: string; stamp: string; checkedAt: number };
+/**
+ * One cache per process, not per copy of this module: Next.js bundles the pages, the server
+ * actions and proxy.ts separately, and a save must be seen by all of them at once.
+ */
+const store = globalThis as typeof globalThis & { __cockpitConfig?: Cached | null };
+
+/** Modification time and size of the file, "" when it is not there. */
+function fileStamp(file: string): string {
+  try {
+    const s = fs.statSync(/* turbopackIgnore: true */ file);
+    return `${s.mtimeMs}:${s.size}`;
+  } catch {
+    return "";
+  }
+}
+
+/** Read cockpit.config.json again on the next getConfig() (after this process wrote it). */
+export function reloadConfig() {
+  store.__cockpitConfig = null;
+}
+
+/**
+ * The config with its defaults. Cached, and read again when the file changed on disk (looked at
+ * once a second at most), so the app, the MCP servers and the notifier pick up a change made on
+ * the Settings page or by hand without a restart.
+ */
 export function getConfig(): CockpitConfig {
-  if (cached) return cached;
-  const file = process.env.COCKPIT_CONFIG || path.join(cockpitHome(), "cockpit.config.json");
+  const file = configPath();
+  const now = Date.now();
+  const cached = store.__cockpitConfig;
+  if (cached && cached.file === file) {
+    if (now - cached.checkedAt < CONFIG_RECHECK_MS) return cached.config;
+    cached.checkedAt = now;
+    if (fileStamp(file) === cached.stamp) return cached.config;
+  }
+  const stamp = fileStamp(file);
   let fromFile: Partial<CockpitConfig> = {};
   try {
-    fromFile = JSON.parse(fs.readFileSync(file, "utf8"));
+    const parsed: unknown = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ file, "utf8"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) fromFile = parsed as Partial<CockpitConfig>;
   } catch {
-    // no config yet: defaults
+    // no config yet, or not readable as JSON: defaults
   }
-  cached = { ...DEFAULTS, ...fromFile };
-  return cached;
+  const config = { ...CONFIG_DEFAULTS, ...fromFile };
+  store.__cockpitConfig = { config, file, stamp, checkedAt: now };
+  return config;
 }
 
 /** YYYY-MM-DD in the configured timezone. */

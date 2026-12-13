@@ -18,10 +18,10 @@ process.env.COCKPIT_HOME ||= REPO;
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
 
-const { notifyConfig, cockpitHome, reloadConfig } = await import("../lib/config.ts");
+const { notifyConfig, configPath, reloadConfig } = await import("../lib/config.ts");
 
 if (flag("enable") || flag("disable")) {
-  const file = process.env.COCKPIT_CONFIG || path.join(cockpitHome(), "cockpit.config.json");
+  const file = configPath();
   const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
   config.notifications = { ...(config.notifications ?? {}), enabled: flag("enable") };
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
