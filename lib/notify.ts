@@ -194,7 +194,8 @@ export function planNotifications(now: Date = new Date(), cfg: NotifyConfig = no
     const closedCursor = db.getState(KEY.closed) || lastUpdate;
     const syncCursor = Number(db.getState(KEY.sync) || 0);
     const added = conn
-      .prepare(`SELECT * FROM tasks WHERE id > ? AND created_by = 'claude' AND ${OPEN} ORDER BY priority, id`)
+      // A next occurrence of a recurring task is no new task from Claude (recurs_from).
+      .prepare(`SELECT * FROM tasks WHERE id > ? AND created_by = 'claude' AND recurs_from IS NULL AND ${OPEN} ORDER BY priority, id`)
       .all(taskCursor) as unknown as Task[];
     const closed = conn
       .prepare(
@@ -332,7 +333,7 @@ export function planNotifications(now: Date = new Date(), cfg: NotifyConfig = no
     const since = `${monday}T00:00:00.000Z`;
     const count = (sql: string, ...p: string[]) => Number((conn.prepare(sql).get(...p) as { c: number }).c);
     const done = count("SELECT COUNT(*) AS c FROM tasks WHERE status = 'done' AND done_at >= ?", since);
-    const added = count("SELECT COUNT(*) AS c FROM tasks WHERE created_at >= ? AND created_at < ?", since, `${addDays(monday, 7)}T00:00:00.000Z`);
+    const added = count("SELECT COUNT(*) AS c FROM tasks WHERE recurs_from IS NULL AND created_at >= ? AND created_at < ?", since, `${addDays(monday, 7)}T00:00:00.000Z`);
     const open = count(`SELECT COUNT(*) AS c FROM tasks WHERE ${OPEN}`);
     notes.push({ kind: "weekly", title: L.weekly, body: L.weeklyBody(done, added, open), path: "/review" });
   }

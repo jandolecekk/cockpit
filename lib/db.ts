@@ -1030,12 +1030,13 @@ export function updateTask(
 
 /**
  * SQL condition: the task's current status was set by withdrawing it from its series (the occurrence
- * before it was reopened), not by a person. Such a drop is no "no" to the task. `alias` is the
- * tasks table's name or alias in the query.
+ * before it was reopened), not by a person. Such a drop is no "no" to the task. The "repeat" line is
+ * the last of its write, so it is the task's newest status or repeat line until anything changes
+ * the status again. `alias` is the tasks table's name or alias in the query.
  */
 export function statusFromRepeatWithdrawal(alias = "tasks"): string {
   return `EXISTS (SELECT 1 FROM task_events rw WHERE rw.task_id = ${alias}.id AND rw.kind = 'repeat' AND rw.new_value = 'withdrawn'
-    AND rw.ts = (SELECT rs.ts FROM task_events rs WHERE rs.task_id = ${alias}.id AND rs.kind = 'status' ORDER BY rs.id DESC LIMIT 1))`;
+    AND rw.id = (SELECT MAX(rs.id) FROM task_events rs WHERE rs.task_id = ${alias}.id AND rs.kind IN ('status', 'repeat')))`;
 }
 
 /**
@@ -1044,14 +1045,18 @@ export function statusFromRepeatWithdrawal(alias = "tasks"): string {
  * as in touchedSince. The "repeat" line is always the last line of its write, so every line after
  * it is a later change.
  */
-function touchedSinceSpawn(db: DatabaseSync, taskId: number): boolean {
+function touchedSinceSpawn(db: DatabaseSync, taskId: number, exceptSync: number | null = null): boolean {
   const mark = db
     .prepare(`SELECT id FROM task_events WHERE task_id = ? AND kind = 'repeat' AND new_value IN ('spawned', 'restored') ORDER BY id DESC LIMIT 1`)
     .get(taskId) as { id: number } | undefined;
   if (!mark) return true;
+  // exceptSync: lines of that sync run, its own or its undo's and redo's, do not count (as in touchedSince), for its undo plan.
   return !!db
-    .prepare(`SELECT 1 FROM task_events WHERE task_id = ? AND id > ? AND NOT (kind = 'triage' AND new_value IN ('opened', 'seen')) LIMIT 1`)
-    .get(taskId, mark.id);
+    .prepare(
+      `SELECT 1 FROM task_events WHERE task_id = ? AND id > ? AND NOT (kind = 'triage' AND new_value IN ('opened', 'seen'))
+         AND NOT (sync_id IS NOT NULL AND sync_id = ?) LIMIT 1`,
+    )
+    .get(taskId, mark.id, exceptSync ?? -1);
 }
 
 /**
@@ -1207,12 +1212,13 @@ export type DroppedTask = {
  * Tasks the user dropped (in the app: actor "me") that are still dropped, newest drop first, each
  * with the reason given for that drop (the newest "drop_reason" line after the last change to
  * dropped, whoever wrote it down), or null. A drop Claude or a sync run made itself is its own
- * choice, not feedback, and is left out; so is a next occurrence withdrawn because the one before
- * was reopened. By default the tasks Claude created: what the user threw away and why is what
+ * choice, not feedback, and is left out; so is every later occurrence of a recurring task (it was
+ * not created from a source). By default the tasks Claude created: what the user threw away and why is what
  * /sync learns from.
  */
 export function droppedFeedback(o: { since?: string; until?: string; limit?: number; createdBy?: "claude" | "me" | "any" } = {}): DroppedTask[] {
-  const where = ["t.status = 'dropped'", "d.actor = 'me'", `NOT ${statusFromRepeatWithdrawal("t")}`];
+  // A later occurrence of a recurring task is left out: dropping one stops a series, it says nothing about what /sync creates.
+  const where = ["t.status = 'dropped'", "d.actor = 'me'", "t.recurs_from IS NULL"];
   const args: (string | number)[] = [];
   const by = o.createdBy ?? "claude";
   if (by !== "any") where.push("t.created_by = ?"), args.push(by);
@@ -1882,10 +1888,16 @@ function syncUndoPlan(db: DatabaseSync, run: SyncRun) {
   const reopen: { task: Task; to: TaskStatus }[] = [];
   let kept = 0;
   const keptIds = new Set<number>();
-  // Tasks the run created: dropped, unless something changed them since.
+  // Tasks the run created: dropped, unless something changed them since. A next occurrence of a
+  // recurring task the run closed (recurs_from) is taken back with that task, and is not counted:
+  // for the user it is not a task the sync created.
   const created = plainAll<Task>(db.prepare("SELECT * FROM tasks WHERE sync_id = ? ORDER BY id").all(run.id));
   for (const task of created) {
     if (task.status === "dropped") continue;
+    if (task.recurs_from !== null && task.recurs_from !== undefined) {
+      if (!touchedSinceSpawn(db, task.id, run.id)) drop.push(task);
+      continue;
+    }
     const made = db.prepare("SELECT MIN(id) AS id FROM task_events WHERE task_id = ? AND kind = 'created'").get(task.id) as { id: number | null };
     if (touchedSince(db, task.id, made.id ?? 0, run.id)) kept++;
     else drop.push(task);
@@ -1908,7 +1920,11 @@ function syncUndoPlan(db: DatabaseSync, run: SyncRun) {
     if (!closed || !from || !OPEN_STATUSES.includes(from)) continue;
     const task = getTask(taskId);
     if (!task) continue;
-    if (task.status !== last.new_value || touchedSince(db, taskId, last.id, run.id)) kept++, keptIds.add(taskId);
+    // A recurring task whose next occurrence the user already changed (or finished) stays done:
+    // reopening it would leave two open copies of the same task.
+    const next = db.prepare("SELECT id, status FROM tasks WHERE recurs_from = ? ORDER BY id DESC LIMIT 1").get(taskId) as { id: number; status: string } | undefined;
+    const seriesMoved = !!next && next.status !== "dropped" && touchedSinceSpawn(db, next.id, run.id);
+    if (task.status !== last.new_value || seriesMoved || touchedSince(db, taskId, last.id, run.id)) kept++, keptIds.add(taskId);
     else reopen.push({ task, to: from });
   }
   const hides = Number(
@@ -1926,7 +1942,9 @@ function syncUndoPlan(db: DatabaseSync, run: SyncRun) {
   );
   // For a task the undo reopens, its close (status, the evidence note, who it waited on) is what comes back.
   const others = changed.filter((c) => !keptIds.has(c.task_id) && (!reopened.has(c.task_id) || c.kinds.split(",").some((k) => !["status", "note", "waiting_on"].includes(k)))).length;
-  return { drop, reopen, hides, kept, others };
+  // The confirmation counts the tasks the user knows the sync created: not the next occurrences.
+  const drops = drop.filter((t) => t.recurs_from === null || t.recurs_from === undefined).length;
+  return { drop, drops, reopen, hides, kept, others };
 }
 
 /** Can this run be undone now? Only the newest recorded run, begun with beginSync (linked) and not undone yet. */
@@ -1946,7 +1964,7 @@ export function syncUndoPreview(): (SyncUndoCounts & { id: number }) | null {
   if (!run) return null;
   const plan = syncUndoPlan(getDb(), run);
   if (!plan.drop.length && !plan.reopen.length && !plan.hides) return null;
-  return { id: run.id, drops: plan.drop.length, reopens: plan.reopen.length, hides: plan.hides, kept: plan.kept, others: plan.others };
+  return { id: run.id, drops: plan.drops, reopens: plan.reopen.length, hides: plan.hides, kept: plan.kept, others: plan.others };
 }
 
 /**
@@ -1966,7 +1984,8 @@ export function undoSync(id: number): SyncUndoCounts | null {
     if (!run) return null;
     const plan = syncUndoPlan(db, run);
     const write: TaskWrite = { actor: "me", syncId: run.id, event: { kind: "sync_undo", value: "undone" } };
-    for (const task of plan.drop) updateTask(task.id, { status: "dropped" }, write);
+    // A next occurrence may be dropped already: withdrawn when the task before it was dropped here.
+    for (const task of plan.drop) if (getTask(task.id)?.status !== "dropped") updateTask(task.id, { status: "dropped" }, write);
     for (const { task, to } of plan.reopen) {
       const who = to === "waiting" ? waitedOn(db, task.id, run.id) : null;
       updateTask(task.id, { status: to, ...(who ? { waiting_on: who } : {}) }, write);
@@ -1975,7 +1994,7 @@ export function undoSync(id: number): SyncUndoCounts | null {
     db.prepare(`UPDATE context_items SET hidden_at = ? WHERE sync_id = ? AND hidden_at IS NULL`).run(ts, run.id);
     db.prepare("UPDATE sync_runs SET undone_at = ? WHERE id = ?").run(ts, run.id);
     bumpContextRev(db); // hiding moves no count or id: tell the open app (changeStamp)
-    const counts: SyncUndoCounts = { drops: plan.drop.length, reopens: plan.reopen.length, hides: plan.hides, kept: plan.kept, others: plan.others };
+    const counts: SyncUndoCounts = { drops: plan.drops, reopens: plan.reopen.length, hides: plan.hides, kept: plan.kept, others: plan.others };
     setState(undoResultKey(run.id), JSON.stringify(counts)); // what the card of the undone run says
     return counts;
   });
@@ -2059,7 +2078,7 @@ export function getSyncActivity(run: SyncRun | null) {
   const to = new Date(Date.parse(run.started_at) + 10 * 60 * 1000).toISOString();
   const created = db
     .prepare(
-      `SELECT * FROM tasks WHERE created_by = 'claude' AND created_at >= ? AND created_at <= ? ORDER BY id`,
+      `SELECT * FROM tasks WHERE created_by = 'claude' AND recurs_from IS NULL AND created_at >= ? AND created_at <= ? ORDER BY id`,
     )
     .all(from, to) as unknown as Task[];
   const closed = (
@@ -2081,7 +2100,8 @@ export function getSyncActivity(run: SyncRun | null) {
 
 /** getSyncActivity for a run begun with beginSync: exactly what carries its id, not a guess by time. Counts what the run did, also after an undo. */
 function linkedSyncActivity(db: DatabaseSync, run: SyncRun) {
-  const created = plainAll<Task>(db.prepare("SELECT * FROM tasks WHERE sync_id = ? ORDER BY id").all(run.id));
+  // A next occurrence of a recurring task the run closed is no task the run created.
+  const created = plainAll<Task>(db.prepare("SELECT * FROM tasks WHERE sync_id = ? AND recurs_from IS NULL ORDER BY id").all(run.id));
   const closed = plainAll<Task>(
     db
       .prepare(
