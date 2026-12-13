@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Maximize2 } from "lucide-react";
 import { paletteColor, projectColor, wrapLabel } from "@/lib/ui-format";
+import { NARROW_GRAPH, showsLabel } from "@/lib/graph-labels";
 import { useI18n } from "./I18n";
 import {
   forceCenter,
@@ -149,13 +150,16 @@ export function Graph({
   const [show, setShow] = useState<Record<Kind, boolean>>({ project: true, person: true, topic: true });
   const [hover, setHover] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  // A node tapped on a narrow (phone) graph: it and its neighbours show their names; a second tap opens it.
+  const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const [, setTick] = useState(0);
   const simRef = useRef<ReturnType<typeof forceSimulation<SimNode>> | null>(null);
   const fitted = useRef(false);
   const sizeRef = useRef(size);
   sizeRef.current = size;
-  const drag = useRef<{ mode: "pan" | "node"; id?: string; sx: number; sy: number; moved: boolean; vx: number; vy: number } | null>(null);
+  const drag = useRef<{ mode: "pan" | "node"; id?: string; sx: number; sy: number; moved: boolean; vx: number; vy: number; touch: boolean } | null>(null);
+  const narrow = size.w < NARROW_GRAPH;
 
   useEffect(() => {
     const el = wrap.current;
@@ -249,7 +253,9 @@ export function Graph({
     return m;
   }, [simLinks]);
 
-  const lit = (id: string) => !hover || hover === id || neighbors.get(hover)?.has(id);
+  // What the picture is centred on: the node under the pointer or with the focus, else the tapped one.
+  const spot = hover || (narrow ? selected : null);
+  const lit = (id: string) => !spot || spot === id || !!neighbors.get(spot)?.has(id);
   const toWorld = (cx: number, cy: number) => {
     const rect = wrap.current!.getBoundingClientRect();
     return { x: (cx - rect.left - size.w / 2 - view.x) / view.k, y: (cy - rect.top - size.h / 2 - view.y) / view.k };
@@ -278,7 +284,7 @@ export function Graph({
     if (e.button !== 0) return;
     e.stopPropagation();
     (e.target as Element).setPointerCapture?.(e.pointerId);
-    drag.current = { mode: id ? "node" : "pan", id, sx: e.clientX, sy: e.clientY, moved: false, vx: view.x, vy: view.y };
+    drag.current = { mode: id ? "node" : "pan", id, sx: e.clientX, sy: e.clientY, moved: false, vx: view.x, vy: view.y, touch: e.pointerType !== "mouse" };
     if (id) {
       const n = simNodes.find((x) => x.id === id);
       if (n) {
@@ -308,9 +314,18 @@ export function Graph({
     const d = drag.current;
     drag.current = null;
     simRef.current?.alphaTarget(0);
-    if (!d || d.mode !== "node") return;
+    if (!d) return;
+    if (d.mode !== "node") {
+      // A tap on the background lets go of the tapped node.
+      if (!d.moved) setSelected(null);
+      return;
+    }
     const n = simNodes.find((x) => x.id === d.id);
-    if (!d.moved && n) router.push(n.href);
+    if (!d.moved && n) {
+      // On a phone most names are hidden: the first tap shows the node's name and links, the second opens it.
+      if (narrow && d.touch && selected !== n.id) setSelected(n.id);
+      else router.push(n.href);
+    }
     if (n) {
       n.fx = null;
       n.fy = null;
@@ -380,7 +395,7 @@ export function Graph({
               const s = l.source as SimNode;
               const t = l.target as SimNode;
               if (s.x == null || t.x == null) return null;
-              const on = !hover || hover === s.id || hover === t.id;
+              const on = !spot || spot === s.id || spot === t.id;
               const pp = s.kind === "project" && t.kind === "project";
               return (
                 <line
@@ -390,8 +405,8 @@ export function Graph({
                   x2={t.x}
                   y2={t.y}
                   style={{
-                    stroke: hover && on ? "var(--accent)" : pp ? "var(--ink)" : "var(--ink-3)",
-                    strokeOpacity: hover ? (on ? 0.8 : 0.05) : pp ? 0.45 : 0.28,
+                    stroke: spot && on ? "var(--accent)" : pp ? "var(--ink)" : "var(--ink-3)",
+                    strokeOpacity: spot ? (on ? 0.8 : 0.05) : pp ? 0.45 : 0.28,
                     strokeWidth: Math.min(6, 0.8 + l.weight * 0.8) / Math.sqrt(view.k),
                     strokeDasharray: pp ? "5 4" : undefined,
                   }}
@@ -401,7 +416,7 @@ export function Graph({
             {simNodes.map((n) => {
               if (n.x == null) return null;
               const on = lit(n.id);
-              const showLabel = n.kind !== "topic" || view.k > 0.55 || hover === n.id || (hover && on);
+              const showLabel = showsLabel({ kind: n.kind, narrow, zoom: view.k, active: !!spot && on });
               return (
                 <g
                   key={n.id}
@@ -478,6 +493,7 @@ export function Graph({
           </g>
         </svg>
       </div>
+      {narrow && <p className="text-[12px] leading-4 text-ink-3">{t("graphNarrowHint")}</p>}
     </div>
   );
 }
