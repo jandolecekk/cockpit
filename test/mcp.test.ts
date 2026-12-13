@@ -84,7 +84,7 @@ const NOT_IDEMPOTENT = ["push_context", "record_sync"];
 
 test("the server sends instructions and its package version", async () => {
   const text = client.getInstructions() ?? "";
-  for (const rule of [/Read before you write/, /ONE short question/, /Headless runs .* never ask/, /evidence/, /Never delete/, /No source, leave it out/])
+  for (const rule of [/Read before you write/, /ONE short question/, /Headless runs .* never ask/, /evidence/, /cockpit task #N/, /Never delete/, /No source, leave it out/])
     assert.match(text, rule);
   assert.ok(text.length <= 2048, `instructions are ${text.length} chars; clients may cut them past 2048`);
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO, "package.json"), "utf8"));

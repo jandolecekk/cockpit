@@ -29,6 +29,7 @@ const INSTRUCTIONS = `Cockpit is the user's local work manager: tasks, projects 
 - In a conversation with the user: fill in what the conversation makes clear and create the task at once. If the due date or the project is still unclear, ask ONE short question about only that, with the options in create_task's result, then update_task. Say in one line what you filled in.
 - Headless runs (/sync, /backfill, scheduled tasks) never ask: set only what the sources prove and leave the rest blank.
 - Close a task (status done or dropped) only with evidence: the commit, message or session that proves it, or "user asked in this session". At most ${MAX_CLOSES} closes per session; list the rest for the user.
+- When the opening prompt says "this is cockpit task #N", or the user names a task ("task #42"): update_task it to status "doing", and when the work is finished close it with evidence.
 - Never delete: to remove a task, set its status to "dropped".
 - Every context item and derived task carries its source. No source, leave it out. Personal topics stay out.`;
 
