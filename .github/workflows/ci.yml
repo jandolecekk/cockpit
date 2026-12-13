@@ -26,6 +26,8 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Pages (smoke tests on the build)
+        run: npm run test:pages
       - name: Secrets and home paths (guard scan)
         run: npm run guard
       # Commits that never passed the local hooks, such as merges made on github.com. On a pull

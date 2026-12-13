@@ -2,15 +2,17 @@
 //   node scripts/demo.ts            (re)create data/demo.db
 //   npm run demo                    create it and serve it on http://localhost:3335
 //   npm run demo:empty              an empty cockpit instead, as right after install (no tasks, no sync)
+//   COCKPIT_DEMO_DIR=<dir>          write demo.db and demo.config.json there instead of data/ (npm run test:pages)
 // Every person, project and company here is made up.
 import fs from "node:fs";
 import path from "node:path";
 
 const home = path.resolve(import.meta.dirname, "..");
 process.env.COCKPIT_HOME ||= home;
-const file = path.join(home, "data", "demo.db");
+const dir = process.env.COCKPIT_DEMO_DIR ? path.resolve(process.env.COCKPIT_DEMO_DIR) : path.join(home, "data");
+const file = path.join(dir, "demo.db");
 process.env.COCKPIT_DB = file;
-process.env.COCKPIT_CONFIG = path.join(home, "data", "demo.config.json");
+process.env.COCKPIT_CONFIG = path.join(dir, "demo.config.json");
 fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(
   process.env.COCKPIT_CONFIG,

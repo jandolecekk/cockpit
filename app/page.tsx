@@ -30,7 +30,8 @@ import { StaleHint } from "@/components/StaleTasks";
 import { staleTasks } from "@/lib/stale-tasks";
 
 export function generateMetadata(): Metadata {
-  return { title: t("today") };
+  // The layout's "%s · Cockpit" template applies to child segments only, not to this page beside it.
+  return { title: { absolute: `${t("today")} · Cockpit` } };
 }
 
 /**
