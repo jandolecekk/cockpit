@@ -98,6 +98,23 @@ if (fs.existsSync(db.dbPath())) {
   const projects = db.listProjects().length;
   const open = db.listTasks().length;
   pass(`database ${tilde(db.dbPath())}: ${projects} projects, ${open} open tasks`);
+  // Full-text search (lib/search.ts): a cheap row count per index. The rebuild is offered only when one is out of step.
+  {
+    const { searchIndexStatus } = await import("../lib/search.ts");
+    // Row counts, and when they agree the indexed words against the tables (skipped for a very large table).
+    const status = searchIndexStatus(db.getDb(), { deep: true });
+    const off = status?.filter((s) => !s.inStep) ?? [];
+    if (!status) note("search: no full-text index (this Node's SQLite has no FTS5, or COCKPIT_NO_FTS=1), so search uses plain substring matching", "nothing to do; Node from nodejs.org includes FTS5");
+    else if (off.length)
+      note(
+        `search index out of step: ${off.map((s) => (s.problem === "content" ? `${s.table} indexed words differ from the table` : `${s.table} ${s.indexed} of ${s.rows} rows indexed`)).join(", ")}`,
+        "node --no-warnings scripts/search-index.ts --rebuild (rewrites only the index, from the tables)",
+      );
+    else {
+      const unchecked = status.filter((s) => !s.verified).map((s) => s.table);
+      pass(`search index in step (${status.reduce((n, s) => n + s.rows, 0)} rows${unchecked.length ? `; counts only for ${unchecked.join(", ")}: too large or busy for the full comparison` : ""})`);
+    }
+  }
   const last = db.getLastSync();
   if (!last) note("no sync yet", "open Claude Code in this folder and run /sync");
   else {

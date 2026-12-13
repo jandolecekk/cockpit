@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { CheckSquare, CornerDownLeft, FolderKanban, Hash, Plus, Search, Sunset, User } from "lucide-react";
+import { CheckSquare, CornerDownLeft, FolderKanban, Hash, History, Plus, Search, Sunset, User } from "lucide-react";
 import { quickAdd, search } from "@/app/actions";
 import type { SearchHit } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
@@ -13,7 +13,7 @@ import { useI18n } from "./I18n";
 import { ParsedChips } from "./QuickAdd";
 import { useOpenTask } from "./TaskOpen";
 
-const ICON = { task: CheckSquare, project: FolderKanban, person: User, topic: Hash };
+const ICON = { task: CheckSquare, project: FolderKanban, person: User, topic: Hash, context: History };
 const GO: Record<string, string> = { d: "/", t: "/tasks", p: "/projects", w: "/review", l: "/people", f: "/graph", h: "/timeline" };
 
 type Item = { kind: "create"; label: string } | { kind: "hit"; hit: SearchHit } | { kind: "go"; label: string; href: string };
