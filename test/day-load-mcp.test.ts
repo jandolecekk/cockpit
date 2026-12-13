@@ -1,4 +1,4 @@
-// get_today over MCP carries day_load (lib/day-load.ts), so Claude can say how much of the day is free.
+// get_today over MCP carries dayLoad (lib/day-load.ts), so Claude can say how much of the day is free.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -25,7 +25,7 @@ async function call(name: string, args: Record<string, unknown> = {}) {
 // A Monday far ahead, so the working day has not begun whatever the clock says.
 const DAY = "2030-01-07";
 
-test("get_today has a small day_load: meetings merged, free time in the configured working day, tasks as Today counts them", async () => {
+test("get_today has a small dayLoad: meetings merged, free time in the configured working day, tasks as Today counts them", async () => {
   await call("set_events", {
     date: DAY,
     events: [
@@ -38,7 +38,7 @@ test("get_today has a small day_load: meetings merged, free time in the configur
   await call("create_task", { title: "Proposed by Claude, not triaged yet", due: DAY, created_by: "claude", source: "test", source_ref: "t-1" });
   const { error, data } = await call("get_today", { date: DAY });
   assert.equal(error, false);
-  assert.deepEqual(data.day_load, {
+  assert.deepEqual(data.dayLoad, {
     meetingMin: 120,
     meetings: 2,
     freeMin: 8 * 60 - 120,
@@ -50,7 +50,7 @@ test("get_today has a small day_load: meetings merged, free time in the configur
   });
 });
 
-test("get_today's description tells Claude what day_load holds", async () => {
+test("get_today's description tells Claude what dayLoad holds", async () => {
   const { tools } = await client.listTools();
-  assert.match(tools.find((t) => t.name === "get_today")!.description ?? "", /day_load/);
+  assert.match(tools.find((t) => t.name === "get_today")!.description ?? "", /dayLoad/);
 });

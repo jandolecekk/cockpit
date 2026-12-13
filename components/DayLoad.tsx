@@ -29,6 +29,8 @@ export function DayLoad({
   const [now, setNow] = useState(serverNow);
   useEffect(() => {
     const tick = () => setNow({ date: dateIn(new Date().toISOString(), timezone), min: nowMinutes(timezone) });
+    // Once at mount too: a page restored from sleep or the back-forward cache is current at once.
+    tick();
     const id = setInterval(tick, 30_000);
     return () => clearInterval(id);
   }, [timezone]);

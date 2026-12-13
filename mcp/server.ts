@@ -135,21 +135,21 @@ tool(
   "get_today",
   {
     description:
-      "The user's day at a glance: morning brief, calendar, tasks due today or overdue, tasks in progress, new tasks Claude created that the user hasn't reviewed, waiting-on items, active projects with where the user left off, and recent context. day_load says how full the day is: meetingMin (meetings, overlaps merged), freeMin (working time not in meetings; from now once the working day has started, freeFromNow; null after it ends, for a past day and at the weekend), tasks (as Today counts them) and tight (under an hour free with tasks to do). Call this first when the user asks what's on today or what to do next.",
+      "The user's day at a glance: morning brief, calendar, tasks due today or overdue, tasks in progress, new tasks Claude created that the user hasn't reviewed, waiting-on items, active projects with where the user left off, and recent context. dayLoad says how full the day is: meetingMin (meetings, overlaps merged), freeMin (working time not in meetings; from now once the working day has started, freeFromNow; null after it ends, for a past day and at the weekend), tasks (as Today counts them) and tight (under an hour free in the whole working day, with tasks to do). Call this first when the user asks what's on today or what to do next.",
     inputSchema: { date: date.optional().describe("Defaults to today (local)") },
   },
   async ({ date: d }) => {
     const today = db.getToday(d || localDate());
     // lastSync is the newest run, as the app shows it; when the user undid it, say so and name the run in effect.
     const undone = !!today.lastSync?.undone_at;
-    const day_load = dayLoad({
+    const load = dayLoad({
       date: today.date,
       events: today.events,
       tasks: today.open.filter((x) => isTodayTask(x, today.date)).length,
       workday: workdayConfig(),
       now: { date: localDate(), min: toMin(localHm()) ?? 0 },
     });
-    return ok({ ...today, day_load, lastSync: today.lastSync && { ...today.lastSync, undone }, ...(undone ? { lastSyncInEffect: db.getLastSync() } : {}) });
+    return ok({ ...today, dayLoad: load, lastSync: today.lastSync && { ...today.lastSync, undone }, ...(undone ? { lastSyncInEffect: db.getLastSync() } : {}) });
   },
 );
 

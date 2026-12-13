@@ -146,8 +146,12 @@ test("the hint comes under an hour free with tasks for today, and only then", ()
   assert.equal(line(load({ events: busy, tasks: 2 }))!.hint, "Tight day: consider moving something.");
   assert.equal(load({ events: busy, tasks: 0 }).tight, false, "nothing to move");
   assert.equal(load({ events: [ev("09:00", "16:00")], tasks: 2 }).tight, false, "exactly an hour is not tight");
-  // During the day it is the time left that counts: 16:30 leaves 30 minutes.
-  assert.equal(load({ tasks: 1, now: at("16:30") }).tight, true);
+  // It is the whole working day that counts, not the time left: the last hour of an open day is not tight…
+  assert.equal(load({ tasks: 1, now: at("16:30") }).tight, false);
+  assert.equal(load({ tasks: 1, now: at("16:30") }).freeMin, 30);
+  // …and a packed day stays tight while it runs, until it ends.
+  assert.equal(load({ events: busy, tasks: 1, now: at("12:00") }).tight, true);
+  assert.equal(load({ events: busy, tasks: 1, now: at("17:00") }).tight, false);
 });
 
 test("hidden on a day with no meetings and no tasks; parts that are zero are left out", () => {
@@ -159,10 +163,10 @@ test("hidden on a day with no meetings and no tasks; parts that are zero are lef
 
 test("Czech words and plural forms", () => {
   const l = load({ events: [ev("10:00", "14:30")], tasks: 6, now: at("08:00") });
-  assert.deepEqual(line(l, cs)!.facts, ["4 h 30 min schůzek", "3 h 30 min volno", "6 tasků na dnes"]);
+  assert.deepEqual(line(l, cs)!.facts, ["4 h 30 min ve schůzkách", "3 h 30 min volna", "6 tasků na dnes"]);
   assert.deepEqual(line(load({ tasks: 1 }), cs)!.facts.at(-1), "1 task na dnes");
   assert.deepEqual(line(load({ tasks: 3 }), cs)!.facts.at(-1), "3 tasky na dnes");
-  assert.deepEqual(line(load({ events: [ev("10:00", "11:00")], now: at("12:00") }), cs)!.facts, ["1 h schůzek", "zbývá 5 h volna"]);
+  assert.deepEqual(line(load({ events: [ev("10:00", "11:00")], now: at("12:00") }), cs)!.facts, ["1 h ve schůzkách", "zbývá 5 h volna"]);
   assert.ok(cs.dayLoadTight.length > 0);
 });
 

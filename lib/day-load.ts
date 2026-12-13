@@ -1,5 +1,5 @@
 // Day load: how full a day is, as one quiet line on Today ("4 h 30 min in meetings · 3 h 30 min
-// free · 6 tasks for today") and as `day_load` in the MCP get_today. Pure functions on plain data
+// free · 6 tasks for today") and as `dayLoad` in the MCP get_today. Pure functions on plain data
 // (no database, no config), so the page's client line, the MCP server and the tests share one
 // reading. The callers pass the configured working day (workdayOf(config.workday)), the local
 // date and minute of now, and the number of Today's tasks (isTodayTask in lib/today-view.ts).
@@ -64,7 +64,11 @@ export type DayLoad = {
   freeFromNow: boolean;
   /** Tasks for today, as the Today card counts them. */
   tasks: number;
-  /** Less than an hour free and something to do today: the one hint. */
+  /**
+   * Less than an hour free in the whole working day (its length minus the meetings inside it,
+   * whatever the time now) and something to do today: the one hint. Never after the working day,
+   * on a past day or at the weekend.
+   */
   tight: boolean;
   phase: DayPhase;
   workday: Workday;
@@ -127,13 +131,15 @@ export function dayLoad(input: DayLoadInput): DayLoad {
 
   const from = phase === "during" ? input.now.min : ws;
   const freeMin = phase === "before" || phase === "during" ? Math.max(0, we - from - busyBetween(blocks, from, we)) : null;
+  // The hint looks at the whole working day, so its last hour does not read as tight just because it is the last.
+  const dayFree = Math.max(0, we - ws - busyBetween(blocks, ws, we));
   return {
     meetingMin,
     meetings,
     freeMin,
     freeFromNow: phase === "during",
     tasks,
-    tight: freeMin !== null && freeMin < TIGHT_FREE_MIN && tasks > 0,
+    tight: freeMin !== null && dayFree < TIGHT_FREE_MIN && tasks > 0,
     phase,
     workday,
   };
