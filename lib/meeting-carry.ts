@@ -4,7 +4,8 @@
 // cockpit holds, no model call. The matching is pure and strict: when it is not clear that two
 // meetings are the same one, nothing is shown.
 import { getConfig } from "./config.ts";
-import { getDb, type CalEvent, type ContextItem, type Task } from "./db.ts";
+import { eventWindow, toMin } from "./events.ts";
+import { getDb, slugify, type CalEvent, type ContextItem, type Task } from "./db.ts";
 import { sourceUrl } from "./links.ts";
 
 /** Earlier occurrences whose open tasks are carried over. */
@@ -35,11 +36,9 @@ export type FromLastTime = {
 
 // ---------- titles ----------
 
-/** Words that say how often a meeting is held, or when: not part of what it is called. */
+/** Words that say how often a meeting is held: not part of what it is called. */
 const NOISE = new Set(
   `weekly biweekly daily monthly quarterly fortnightly recurring regular series
-   jan january feb february mar march apr april may jun june jul july aug august sep sept september oct october nov november dec december
-   mon monday tue tuesday wed wednesday thu thursday fri friday
    tydenni mesicni denni pravidelny pravidelna pravidelne`.split(/\s+/),
 );
 /** Words that name no particular meeting: a title made only of these says nothing about which one it is. */
@@ -49,23 +48,45 @@ const GENERIC = new Set(
    schuzka schuzky porada hovor synchronizace stav kava`.split(/\s+/),
 );
 
+const MONTH = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+const DAY_NO = "\\d{1,2}(?:st|nd|rd|th)?";
+/** A date: 2026-12-01, "1.12." or "1. 12. 2026" (not a version such as 1.2.3), "3 Dec", "December 3rd 2026". A month name alone is a word. */
+const DATES = new RegExp(
+  `\\b\\d{4}-\\d{1,2}-\\d{1,2}\\b|\\b\\d{1,2}\\.\\s?\\d{1,2}\\.(?:\\s?\\d{4}\\b|(?!\\s?\\d))|\\b(?:${DAY_NO}\\s+(?:${MONTH})|(?:${MONTH})\\s+${DAY_NO})\\b(?:,?\\s+\\d{4}\\b)?`,
+  "g",
+);
+/** A counter at the end of a title: "#12", "week 49", a number standing on its own (not the "1" of "5.1"). */
+const COUNTER = /(?:#\s*\d+|(?:^|[^\p{L}\p{N}])(?:week|wk|w|kw|cw|tyden)\s*\d+|(?:^|[^\p{L}\p{N}.])\d+)$/u;
+
+/** The words of a lower-case text without dates, the counters at its end and recurrence words. */
+function nameWords(text: string): string {
+  let s = text.replace(/\b1\s*(?:[:\-/]|on|to|x)\s*1\b/g, " oneonone ").replace(DATES, " ");
+  for (;;) {
+    const cut = s.replace(/[^\p{L}\p{N}]+$/u, "");
+    const next = cut.replace(COUNTER, "");
+    if (next === s) break;
+    s = next;
+  }
+  return s
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w && !NOISE.has(w))
+    .join(" ");
+}
+
 /**
- * A meeting title reduced to what it is called: lower case, without accents, bracketed notes
- * ("(weekly)"), dates, numbering ("#12", "week 49", a trailing "12") and recurrence words.
- * "1:1", "1-1" and "1 on 1" read the same. Two occurrences of one meeting give the same key.
+ * A meeting title reduced to what it is called: lower case, without accents, dates, recurrence
+ * words ("weekly") and the counter at its end ("#12", "week 49", a trailing "12"). Text in
+ * brackets is read the same way, so "(weekly)" and "(#12)" go and "(Acme)" stays. Numbers inside
+ * a title stay: "Phase 1 kickoff" is not "Phase 2 kickoff". "1:1", "1-1" and "1 on 1" read the
+ * same. Two occurrences of one meeting give the same key.
  */
 export function titleKey(title: string): string {
   const s = title
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[([{][^)\]}]*[)\]}]/g, " ")
-    .replace(/\b1\s*(?:[:\-/]|on|to|x)\s*1\b/g, " oneonone ")
-    .replace(/\b(?:week|wk|w|kw|cw|tyden|q)\s*\d+\b/g, " ");
-  return s
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w && !/^\d+(?:st|nd|rd|th)?$/.test(w) && !NOISE.has(w))
-    .join(" ");
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[([{]([^)\]}]*)[)\]}]/g, (_, inner: string) => ` ${nameWords(inner)} `);
+  return nameWords(s);
 }
 
 /** A key that names no particular meeting ("sync", "1:1", "weekly catch-up", nothing at all). */
@@ -82,9 +103,16 @@ export type CarryEvent = {
   people: Set<number>;
   /** Attendees the cockpit does not know: they count as people the earlier meeting did not have. */
   unknown: number;
-  /** Local dates of earlier events of the same series. */
-  seriesDates: Set<string>;
+  /** Earlier events of the same series: the day and the time each was held. */
+  series: { date: string; start: string | null; end: string | null }[];
+  /** How many of `people` are certainly not the user (default: all of them). */
+  others?: number;
+  /** The group the `people` rule needs (default 2; one more when the cockpit cannot tell who the user is). */
+  minOthers?: number;
 };
+
+/** Notes count as an event's own when they start within this many minutes of its start..end. */
+const SERIES_MARGIN_MIN = 15;
 
 /** How much two attendee sets are the same: shared people over everyone in either (0–1). */
 export function attendeeOverlap(event: Pick<CarryEvent, "people" | "unknown">, itemPeople: number[]): number {
@@ -97,8 +125,9 @@ export function attendeeOverlap(event: Pick<CarryEvent, "people" | "unknown">, i
 
 /**
  * Is this earlier meeting an occurrence of the event's meeting, and on what ground?
- * - `series`: it was held on the day of an earlier event of the same series, and has the same
- *   title or at least half of the same people.
+ * - `series`: an earlier event of the same series was held that day, and the notes are its own:
+ *   they have the same title, or they start during that event (15 minutes either side) with at
+ *   least half of the same people. Another meeting on the same day is not part of the series.
  * - `title`: the same title key and at least half of the same people; a generic title ("Sync",
  *   "1:1") needs nearly the same people (0.8).
  * - `people`: exactly the same people, when the titles do not say otherwise: both are generic
@@ -107,15 +136,23 @@ export function attendeeOverlap(event: Pick<CarryEvent, "people" | "unknown">, i
  *   a ground to tie a named meeting to a generic one.
  * Without a shared person it is never the same meeting.
  */
-export function matchOccurrence(event: CarryEvent, item: { key: string; people: number[]; date: string }): CarryMatch | null {
+export function matchOccurrence(event: CarryEvent, item: { key: string; people: number[]; date: string; hm: string }): CarryMatch | null {
   const overlap = attendeeOverlap(event, item.people);
   if (overlap === 0) return null;
   const sameTitle = !!event.key && event.key === item.key;
-  if (event.seriesDates.has(item.date) && (sameTitle || overlap >= 0.5)) return "series";
+  const at = toMin(item.hm);
+  const inSeries = event.series.some((o) => {
+    if (o.date !== item.date) return false;
+    if (sameTitle) return true;
+    const w = eventWindow(o);
+    return !!w && at !== null && overlap >= 0.5 && at >= w.start - SERIES_MARGIN_MIN && at <= w.end + SERIES_MARGIN_MIN;
+  });
+  if (inSeries) return "series";
   const generic = isGenericKey(event.key);
   if (event.key === item.key && overlap >= (generic ? 0.8 : 0.5)) return "title";
   const itemGeneric = isGenericKey(item.key);
-  if (overlap === 1 && ((generic && itemGeneric) || ((generic || itemGeneric) && event.people.size >= 2))) return "people";
+  const group = (event.others ?? event.people.size) >= (event.minOthers ?? 2);
+  if (overlap === 1 && ((generic && itemGeneric) || ((generic || itemGeneric) && group))) return "people";
   return null;
 }
 
@@ -141,7 +178,7 @@ export function previousOccurrences(
   const before = `${event.date}T${event.start || "00:00"}`;
   const hits = candidates
     .filter((c) => `${c.date}T${c.hm}` < before)
-    .map((c) => ({ c, match: matchOccurrence(event, { key: titleKey(c.title), people: c.people, date: c.date }) }))
+    .map((c) => ({ c, match: matchOccurrence(event, { key: titleKey(c.title), people: c.people, date: c.date, hm: c.hm }) }))
     .filter((x): x is { c: CarryCandidate; match: CarryMatch } => !!x.match);
   if (!hits.length) return null;
   const best = hits.reduce((m, x) => (RANK[x.match] < RANK[m] ? x.match : m), hits[0].match);
@@ -214,33 +251,53 @@ const marks = (list: unknown[]) => list.map(() => "?").join(",");
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 /**
- * "From the last meeting" for one event: three small queries at most (earlier events of the
- * series, the latest meeting notes with these people, the finished tasks of the last occurrence),
- * whatever the number of attendees or tasks. `openTasks` are the open tasks the prep already
- * loaded; `hidden` are the project slugs the config excludes, which never show.
+ * Which of these people is the user's own entry: named as the config's `userName` (or by that
+ * first name, when the config holds only a first name) or carrying one of `userEmails`.
+ */
+function isUser(p: { name?: string; aliases?: string | null }, name: string, mails: string[]): boolean {
+  const mine = slugify(name);
+  const theirs = slugify(p.name || "");
+  if (mine && theirs && (theirs === mine || (!mine.includes("-") && theirs.split("-")[0] === mine))) return true;
+  const aliases = (p.aliases || "").split(",").map((a) => a.trim().toLowerCase());
+  return mails.some((m) => aliases.includes(m));
+}
+
+/**
+ * "From the last meeting" for one event: three small queries at most (the latest meeting notes
+ * with these people, the other events with the same reference, the finished tasks of the last
+ * occurrence), whatever the number of attendees or tasks. `openTasks` are the open tasks the prep
+ * already loaded; `hidden` are the project slugs the config excludes, which never show.
  */
 export function carryFor(
   event: CalEvent,
-  people: { id: number }[],
+  people: { id: number; name?: string; aliases?: string | null }[],
   unknown: number,
   openTasks: Task[],
   hidden: string[],
 ): FromLastTime | null {
   if (!people.length) return null;
   const db = getDb();
-  const tz = getConfig().timezone;
+  const cfg = getConfig();
+  const tz = cfg.timezone;
   const ids = people.map((p) => p.id);
-  const notHidden = hidden.length ? ` AND (c.project IS NULL OR LOWER(c.project) NOT IN (${marks(hidden)}))` : "";
+  // Which context items may be a previous occurrence. Every condition on context_items (alias c)
+  // goes in this list: one more line here keeps a whole class of items out (e.g. hidden ones).
+  const where = ["c.kind = 'meeting'", `c.id IN (SELECT context_id FROM context_entities WHERE entity_id IN (${marks(ids)}))`];
+  const params: (string | number)[] = [...ids];
+  if (hidden.length) {
+    where.push(`(c.project IS NULL OR LOWER(c.project) NOT IN (${marks(hidden)}))`);
+    params.push(...hidden);
+  }
   const rows = db
     .prepare(
       `SELECT c.id, c.ts, c.title, c.project, c.source_ref, c.url,
               (SELECT GROUP_CONCAT(ce.entity_id) FROM context_entities ce JOIN entities e ON e.id = ce.entity_id
                 WHERE ce.context_id = c.id AND e.kind = 'person') AS person_ids
        FROM context_items c
-       WHERE c.kind = 'meeting' AND c.id IN (SELECT context_id FROM context_entities WHERE entity_id IN (${marks(ids)}))${notHidden}
+       WHERE ${where.join(" AND ")}
        ORDER BY c.ts DESC LIMIT ${CANDIDATES}`,
     )
-    .all(...ids, ...hidden)
+    .all(...params)
     .map((r) => plain<Omit<CarryCandidate, "people" | "date" | "hm"> & { person_ids: string | null }>(r));
   if (!rows.length) return null;
   const candidates: CarryCandidate[] = [];
@@ -254,13 +311,30 @@ export function carryFor(
       hm: at.toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
     });
   }
-  // A series: earlier events that carry the same reference as this one (a calendar that gives
-  // every occurrence of a recurring meeting one id).
-  const seriesDates = event.source_ref
-    ? (db.prepare("SELECT DISTINCT date FROM events WHERE source_ref = ? AND date < ? ORDER BY date DESC LIMIT 60").all(event.source_ref, event.date) as { date: string }[]).map((r) => r.date)
-    : [];
+  // A series: the other events that carry the same reference as this one (a calendar that gives
+  // every occurrence of a recurring meeting one id). A reference that events with different
+  // titles share is something else (a meeting link, a room) and is not read as a series.
+  const key = titleKey(event.title);
+  let series: CarryEvent["series"] = [];
+  if (event.source_ref) {
+    const same = (
+      db.prepare(`SELECT date, start, "end", title FROM events WHERE source_ref = ? AND id != ? ORDER BY date DESC LIMIT 120`).all(event.source_ref, event.id) as {
+        date: string;
+        start: string | null;
+        end: string | null;
+        title: string;
+      }[]
+    ).map((r) => plain<{ date: string; start: string | null; end: string | null; title: string }>(r));
+    if (same.every((e) => titleKey(e.title) === key)) series = same.filter((e) => e.date < event.date);
+  }
+  // The user's own entry among the people is not one of "the others"; when the config does not
+  // say who the user is, any of them might be, so the group has to be one larger.
+  // "there" is the config's placeholder for a missing name ("Good morning, there"), not a name.
+  const userName = (cfg.userName || "").trim().replace(/^there$/i, "");
+  const userMails = (cfg.userEmails || []).map((m) => m.trim().toLowerCase()).filter(Boolean);
+  const others = people.filter((p) => !isUser(p, userName, userMails)).length;
   const found = previousOccurrences(
-    { key: titleKey(event.title), people: new Set(ids), unknown, seriesDates: new Set(seriesDates), date: event.date, start: event.start },
+    { key, people: new Set(ids), unknown, series, others, minOthers: userName || userMails.length ? 2 : 3, date: event.date, start: event.start },
     candidates,
   );
   if (!found) return null;

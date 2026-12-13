@@ -23,6 +23,24 @@ test("titleKey: case, spacing, accents, bracketed notes, dates and numbering do 
   for (const title of ["1:1", "1-1", "1 on 1", "1:1 (weekly)"]) assert.equal(carry.titleKey(title), "oneonone", title);
   assert.notEqual(carry.titleKey("Design review"), carry.titleKey("Design sync"));
   assert.notEqual(carry.titleKey("Q4 planning"), carry.titleKey("Q4 retro"));
+  assert.equal(carry.titleKey("Design review (week 49)"), "design review");
+  assert.equal(carry.titleKey("Design review, December 3rd 2026"), "design review");
+});
+
+test("titleKey keeps the words that tell meetings apart: bracketed names, numbers inside a title, a month that is a word", () => {
+  const differ = [
+    ["Demo prep (Acme)", "Demo prep (Globex)"],
+    ["Demo prep (Acme)", "Demo prep"],
+    ["Phase 1 kickoff", "Phase 2 kickoff"],
+    ["Release 5.1 review", "Release 6.0 review"],
+    ["Release 5.1", "Release 6.0"],
+    ["May launch", "Launch"],
+    ["March planning", "Planning"],
+    ["Friday demo", "Demo"],
+  ];
+  for (const [a, b] of differ) assert.notEqual(carry.titleKey(a), carry.titleKey(b), `${a} / ${b}`);
+  assert.equal(carry.titleKey("Demo prep (Acme) #3"), carry.titleKey("Demo prep (Acme) #4"));
+  assert.equal(carry.titleKey("Demo prep (Acme, weekly)"), "demo prep acme");
 });
 
 test("isGenericKey: titles that name no particular meeting", () => {
@@ -32,13 +50,16 @@ test("isGenericKey: titles that name no particular meeting", () => {
 
 // ---------- pure: matching ----------
 
-const ev = (title: string, people: number[], o: { unknown?: number; series?: string[] } = {}) => ({
+type Occ = { date: string; start: string | null; end: string | null };
+const ev = (title: string, people: number[], o: { unknown?: number; series?: Occ[]; minOthers?: number; others?: number } = {}) => ({
   key: carry.titleKey(title),
   people: new Set(people),
   unknown: o.unknown ?? 0,
-  seriesDates: new Set(o.series ?? []),
+  series: o.series ?? [],
+  minOthers: o.minOthers,
+  others: o.others,
 });
-const it = (title: string, people: number[], date = "2026-12-01") => ({ key: carry.titleKey(title), people, date });
+const it = (title: string, people: number[], date = "2026-12-01", hm = "10:00") => ({ key: carry.titleKey(title), people, date, hm });
 
 test("matchOccurrence: the same title needs half of the same people; a generic title nearly all of them", () => {
   assert.equal(carry.matchOccurrence(ev("Design review #13", [1, 2]), it("Design review #12", [1, 2])), "title");
@@ -62,12 +83,28 @@ test("matchOccurrence: the same people alone count only when the titles do not s
   assert.equal(carry.matchOccurrence(ev("Sync", [1, 2]), it("Budget review", [1, 2, 3])), null, "not exactly the same people");
 });
 
-test("matchOccurrence: a series id counts on the days of its earlier events only", () => {
-  const e = ev("Sync", [1, 2, 3], { series: ["2026-12-01"] });
-  assert.equal(carry.matchOccurrence(e, it("Team sync notes", [1, 2], "2026-12-01")), "series");
-  assert.equal(carry.matchOccurrence(e, it("Team sync notes", [1, 2], "2026-11-30")), null, "another day");
-  assert.equal(carry.matchOccurrence(e, it("Budget review", [4], "2026-12-01")), null, "nobody in common");
-  assert.equal(carry.matchOccurrence(e, it("Budget review", [1, 7, 8, 9], "2026-12-01")), null, "another meeting that day");
+test("matchOccurrence: a series id counts for the notes of its earlier events only: that day, and the same title or the same time", () => {
+  const e = ev("Sync", [1, 2, 3], { series: [{ date: "2026-12-01", start: "10:00", end: "10:30" }] });
+  assert.equal(carry.matchOccurrence(e, it("Team sync notes", [1, 2], "2026-12-01", "10:02")), "series", "held at the event's time");
+  assert.equal(carry.matchOccurrence(e, it("Team sync notes", [1, 2], "2026-12-01", "10:40")), "series", "within the margin after its end");
+  assert.equal(carry.matchOccurrence(e, it("Team sync notes", [1, 2], "2026-11-30", "10:02")), null, "another day");
+  assert.equal(carry.matchOccurrence(e, it("Budget review", [4], "2026-12-01", "10:00")), null, "nobody in common");
+  assert.equal(carry.matchOccurrence(e, it("Budget review", [1, 7, 8, 9], "2026-12-01", "10:00")), null, "mostly other people");
+  // Another meeting held later that day is not an occurrence of the series.
+  const budget = ev("Budget review", [1, 2], { series: [{ date: "2026-12-01", start: "10:00", end: "11:00" }] });
+  assert.equal(carry.matchOccurrence(budget, it("Hiring chat", [1], "2026-12-01", "15:00")), null);
+  assert.equal(carry.matchOccurrence(budget, it("Hiring chat", [1, 2], "2026-12-01", "15:00")), null);
+  assert.equal(carry.matchOccurrence(budget, it("Budget review", [1, 2], "2026-12-01", "15:00")), "series", "the same title, written up later in the day");
+  // An earlier event without a time: only the title can tie the notes to it.
+  const noTime = ev("Budget review", [1, 2], { series: [{ date: "2026-12-01", start: null, end: null }] });
+  assert.equal(carry.matchOccurrence(noTime, it("Catch-up", [1, 2], "2026-12-01", "10:00")), "people", "not by the series");
+});
+
+test("matchOccurrence: the same people alone need a group; the user's own entry does not count, and an unknown user needs one more", () => {
+  assert.equal(carry.matchOccurrence(ev("Hiring debrief", [1, 2]), it("Catch-up", [1, 2])), "people");
+  assert.equal(carry.matchOccurrence(ev("Hiring debrief", [1, 2], { others: 1 }), it("Catch-up", [1, 2])), null, "one of the two is the user");
+  assert.equal(carry.matchOccurrence(ev("Hiring debrief", [1, 2], { minOthers: 3 }), it("Catch-up", [1, 2])), null, "the user cannot be told from the others");
+  assert.equal(carry.matchOccurrence(ev("Hiring debrief", [1, 2, 3], { minOthers: 3 }), it("Catch-up", [1, 2, 3])), "people");
 });
 
 const cand = (id: number, title: string, people: number[], ts: string, ref: string | null = `m-${id}`) => ({ id, ts, title, project: null, source_ref: ref, url: null, people, date: ts.slice(0, 10), hm: ts.slice(11, 16) });
@@ -198,6 +235,56 @@ test("a series id on the event finds the notes held on its earlier days, whateve
   const [plainEvent] = db.setEvents("2999-06-02", [{ start: "15:00", title: "Sync", attendees: ["Ben Carter", "Chloe Martin"] }]);
   assert.deepEqual(prep.getMeetingPrep(plainEvent.id)!.fromLastTime!.previous.source_ref, "notes-adhoc");
   db.setEvents("2999-06-02", []);
+});
+
+test("a series: another meeting on the day of an earlier occurrence is not the previous one", () => {
+  db.setEvents("2026-12-14", [{ start: "10:00", end: "11:00", title: "Budget review", attendees: ["Anna Novak", "Ben Carter"], source_ref: "series-budget" }]);
+  db.pushContext({ kind: "meeting", title: "Budget review", people: ["Anna Novak", "Ben Carter"], ts: "2026-12-14T10:00:00Z", source_ref: "notes-budget-review" });
+  db.pushContext({ kind: "meeting", title: "Hiring chat", people: ["Anna Novak"], ts: "2026-12-14T15:00:00Z", source_ref: "notes-hiring-chat" });
+  const [next] = db.setEvents("2999-06-04", [{ start: "10:00", end: "11:00", title: "Budget review", attendees: ["Anna Novak", "Ben Carter"], source_ref: "series-budget" }]);
+  const f = prep.getMeetingPrep(next.id)!.fromLastTime!;
+  assert.deepEqual([f.match, f.previous.source_ref], ["series", "notes-budget-review"]);
+  db.setEvents("2999-06-04", []);
+});
+
+test("a reference shared by events with different titles (a meeting link) is not a series", () => {
+  const link = "https://meet.example.com/room/alex";
+  db.setEvents("2026-12-15", [
+    { start: "09:00", end: "09:30", title: "Vendor intro", attendees: ["Ben Carter", "Chloe Martin"], source_ref: link },
+    { start: "14:00", end: "14:30", title: "Offsite planning", attendees: ["Ben Carter", "Chloe Martin"], source_ref: link },
+  ]);
+  db.pushContext({ kind: "meeting", title: "Vendor intro", people: ["Ben Carter", "Chloe Martin"], ts: "2026-12-15T14:05:00Z", source_ref: "notes-vendor" });
+  const [next] = db.setEvents("2999-06-05", [{ start: "14:00", end: "14:30", title: "Offsite planning", attendees: ["Ben Carter", "Chloe Martin"], source_ref: link }]);
+  // The notes of the other meeting on that link, taken at this meeting's hour, are not its previous occurrence.
+  const f = prep.getMeetingPrep(next.id)!.fromLastTime;
+  assert.notEqual(f?.match, "series");
+  assert.notEqual(f?.previous.source_ref, "notes-vendor");
+  db.setEvents("2999-06-05", []);
+});
+
+test("the user's own person entry is not one of the others, and without a user name the group must be larger", () => {
+  db.upsertEntity({ kind: "person", name: "Alex Example", aliases: ["alex@example.com"] });
+  db.pushContext({ kind: "meeting", title: "Catch-up", people: ["Alex Example", "Chloe Martin"], ts: "2026-12-16T10:00:00Z", source_ref: "notes-catchup" });
+  db.pushContext({ kind: "meeting", title: "Call", people: ["Anna Novak", "Chloe Martin"], ts: "2026-12-16T12:00:00Z", source_ref: "notes-call" });
+  const [mine, pair] = db.setEvents("2999-06-06", [
+    { start: "10:00", title: "Pricing workshop", attendees: ["Alex Example", "Chloe Martin"] },
+    { start: "12:00", title: "Pricing workshop", attendees: ["Anna Novak", "Chloe Martin"] },
+  ]);
+  try {
+    // "Alex" (the configured name) does not drop "Alex Example" from the attendees, but they are not one of two others.
+    assert.equal(prep.getMeetingPrep(mine.id)!.fromLastTime, null);
+    setConfig({ userEmails: ["alex@example.com"] });
+    assert.equal(prep.getMeetingPrep(mine.id)!.fromLastTime, null);
+    assert.equal(prep.getMeetingPrep(pair.id)!.fromLastTime!.previous.source_ref, "notes-call", "two real others still match");
+    // Nobody says who the user is: two people may be the user and one other.
+    setConfig({ userName: "", userEmails: [] });
+    assert.equal(prep.getMeetingPrep(pair.id)!.fromLastTime, null);
+    setConfig({ userName: "there" }); // the placeholder of a config without a name
+    assert.equal(prep.getMeetingPrep(pair.id)!.fromLastTime, null);
+  } finally {
+    setConfig({});
+    db.setEvents("2999-06-06", []);
+  }
 });
 
 test("excluded projects: their notes are not a previous occurrence and their tasks are not listed", () => {
