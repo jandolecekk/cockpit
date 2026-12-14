@@ -3,6 +3,31 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## 0.8.0 — 2026-12-14
+
+**New**
+- Tasks can repeat: daily, on weekdays, weekly, monthly or yearly. Choose it under "Repeat" in the task drawer; a quiet line under it says when the next one would be due. When a repeating task is done, the next one is created with the next due date, always after today. A small repeat icon before the date, in task rows and on board cards, shows which tasks come back. Dropping a repeating task stops the series. Reopening a done one takes back the next occurrence if you haven't changed it yet, and marking it done again brings that same task back. "Undo this sync" also takes back the next occurrence of a task the sync closed, and Redo brings both back; if you already changed or finished that occurrence, the closed task stays done, so you never get two open copies. A next occurrence never counts as a new task from Claude: no notification, not in the sync counts, not in the triage feedback.
+- Today shows how full the day is, in one quiet line under the day strip: time in meetings, free time in your working day (counted from now once the day has started) and tasks for today. When the working day has less than an hour free and there are tasks for today, it adds a calm hint.
+- New setting: your working day (Settings → Day, or `workday` in `cockpit.config.json`, default 09:00–17:00). The end must come after the start; `npm run doctor` reports a value it cannot use.
+- Export your data: Settings → Export downloads everything as JSON, your tasks as CSV for a spreadsheet, or a readable Markdown snapshot of each project with its open and recently done tasks. `npm run export -- --format json|csv|md --out <file>` writes the same from the command line, into the folder you run it from, readable only by you; `--no-done` and `--dropped` choose which tasks the CSV and Markdown include. Exports read only the database: nothing from `cockpit.config.json`, no context hidden by an undone sync. The download is answered only under the names the app answers (loopback plus `allowedHosts`). The JSON holds local paths such as project folders: read it before you share it.
+- `/audit`: Claude checks your cockpit for clutter and walks you through it: the same person or topic under two spellings, people and topics nobody mentions any more, active projects you stopped working on, tasks undated for months, waiting tasks nobody followed up, tasks or context pointing at a project that no longer exists, and context without a source. It proposes a fix for each and applies one only after you say yes (a merge of two similar names needs its own yes). It never runs fixes headless and never deletes anything.
+- `npm run audit:data` prints the same report in your language without Claude, or as JSON with `-- --json`. It opens the database read-only.
+- MCP: `get_audit` (read-only) returns the audit's findings; `get_today` includes `dayLoad`; `create_task` and `update_task` take `recurrence` (null stops it), `get_task` returns it, and impossible dates such as 2026-02-30 are refused.
+
+**Improved**
+- One filled button per view. Keep in triage, Tomorrow when closing the day and Got a reply on follow-ups have an accent label and fill only on the row the keyboard is on.
+- Keyboard hints under lists stay on one line (the whole line in the tooltip). The follow-up explanation in Waiting on moved behind an ⓘ button.
+- Command palette: results are grouped under Projects, Tasks, People & topics, Timeline and Commands, and the selected result is announced to screen readers. Tab stays in the search field, and a search with no match says "No results."
+- Tasks: the list keeps a reading width on a wide window, and the dates keep one column, so project names line up from row to row. On a phone the project chips are one sideways-scrolling row, and the filter field is as wide as "Add a task".
+- Settings: while notifications are off, the choices under the switch (which ones, the times, quiet hours) are dimmed and disabled, and keep their values.
+- Weekly review: "Tasks done" and "Tasks added" show five rows and "Show N more".
+- Project page: Activity and Timeline sit in the main column with the task sections, so widths and right-hand labels line up.
+- Projects list: the description takes up to two lines. People: "6 mentions" / "6 zmínek" instead of "mentions: 6".
+- Every page is smoke-tested on the production build: `npm run test:pages` (after `npm run build`) serves the demo data and an empty cockpit in English and Czech and checks each page's status, title, heading and that nothing failed to render. CI runs it too.
+
+**Fixed**
+- The Today page's browser title reads "Today · Cockpit" like every other page (it was plain "Today").
+
 ## 0.7.1 — 2026-12-13
 
 **Improved**
