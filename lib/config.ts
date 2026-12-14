@@ -42,6 +42,11 @@ export type CockpitConfig = {
    * with {prompt} where the task's prompt goes (default "claude {prompt}"); name: how the button calls it.
    */
   agent?: { command?: string; name?: string };
+  /**
+   * Phone access over the home network (lib/phone.ts, lib/phone-gateway.ts). Off unless enabled on
+   * the Settings page; port: where the gateway listens (default 3336), set in the file only.
+   */
+  phone?: { enabled?: boolean; port?: number };
 };
 
 /** Times are HH:MM in the configured timezone; null turns that notification off. */
