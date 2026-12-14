@@ -3,12 +3,14 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
-## Unreleased
+## 0.9.0 — 2026-12-14
 
 **New**
+- The cockpit on your phone, over your home Wi-Fi, free and without any outside service. Off until you turn it on in Settings → Phone. Pair a phone by scanning a QR code (or typing its code), unpair it there too. Only paired phones get in; Settings and the export stay on the Mac. The connection is not encrypted, so use it on your home network only. See "On your phone" in the README.
+
+**Improved**
 - Settings is laid out like macOS System Settings: categories with coloured icons on the left (General, Projects, Day, Notifications, Sync and sources, Work on it, Phone, Data and backups), one category at a time on the right in rounded groups with switches, and a search that finds a category by any setting in it. Each category has its own address (`/settings/notifications`). On a phone it works like the iPhone's Settings: the list, then a category with a way back.
 - Each change in Settings is saved at once, so there is no Save button any more: switches and choices right away, times a moment after typing, texts when you leave the field or press Enter (Escape undoes the typing). A value that cannot be saved stays in its field with the reason under it. Removing a name from Excluded still asks first.
-- The cockpit on your phone, over your home Wi-Fi, free and without any outside service. Off until you turn it on in Settings → Phone. Pair a phone by scanning a QR code (or typing its code), unpair it there too. Only paired phones get in; Settings and the export stay on the Mac. The connection is not encrypted, so use it on your home network only. See "On your phone" in the README.
 
 ## 0.8.0 — 2026-12-14
 
