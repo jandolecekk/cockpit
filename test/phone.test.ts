@@ -73,6 +73,8 @@ test("a pairing code works once, in any spelling, and only the newest one", () =
   assert.equal(phone.redeemPairCode(second.code, "iPhone"), null, "used up");
   assert.equal(phone.pairCodeOpen(), false);
   const device = phone.deviceForToken(paired.token);
+  // A server action hands the list to the page: plain objects only (node:sqlite rows have a null prototype).
+  for (const d of [device, ...phone.listDevices()]) assert.equal(Object.getPrototypeOf(d), Object.prototype);
   assert.equal(device?.id, paired.deviceId);
   assert.equal(device?.name, "iPhone");
 });

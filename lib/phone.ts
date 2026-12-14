@@ -145,18 +145,21 @@ export function deviceForToken(token: string, now = new Date()): PhoneDevice | n
     .prepare("SELECT id, name, created_at, last_seen_at FROM phone_devices WHERE token_hash = ? AND revoked_at IS NULL")
     .get(sha256(token)) as PhoneDevice | undefined;
   if (!row) return null;
-  if (!row.last_seen_at || now.getTime() - Date.parse(row.last_seen_at) >= SEEN_EVERY_MS) {
-    db.prepare("UPDATE phone_devices SET last_seen_at = ? WHERE id = ?").run(iso(now), row.id);
-    row.last_seen_at = iso(now);
+  const device = { ...row };
+  if (!device.last_seen_at || now.getTime() - Date.parse(device.last_seen_at) >= SEEN_EVERY_MS) {
+    db.prepare("UPDATE phone_devices SET last_seen_at = ? WHERE id = ?").run(iso(now), device.id);
+    device.last_seen_at = iso(now);
   }
-  return row;
+  return device;
 }
 
 /** The paired devices, the newest first. */
 export function listDevices(): PhoneDevice[] {
-  return getDb()
+  const rows = getDb()
     .prepare("SELECT id, name, created_at, last_seen_at FROM phone_devices WHERE revoked_at IS NULL ORDER BY created_at DESC, id DESC")
-    .all() as PhoneDevice[];
+    .all();
+  // Rows come back with a null prototype, which a server action cannot hand to the page: plain copies.
+  return rows.map((r) => ({ ...(r as PhoneDevice) }));
 }
 
 /** Unpair a device: its token stops working with its next request. The row stays, marked revoked. */
