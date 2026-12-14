@@ -3,6 +3,11 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**New**
+- The cockpit on your phone, over your home Wi-Fi, free and without any outside service. Off until you turn it on in Settings → Phone. Pair a phone by scanning a QR code (or typing its code), unpair it there too. Only paired phones get in; Settings and the export stay on the Mac. The connection is not encrypted, so use it on your home network only. See "On your phone" in the README.
+
 ## 0.8.0 — 2026-12-14
 
 **New**

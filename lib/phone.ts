@@ -174,7 +174,7 @@ export function deviceName(userAgent: string | null | undefined): string {
   const ua = userAgent ?? "";
   if (/iPhone/i.test(ua)) return "iPhone";
   if (/iPad/i.test(ua)) return "iPad";
-  if (/Android/i.test(ua)) return /Mobile/i.test(ua) ? "Android phone" : "Android tablet";
+  if (/Android/i.test(ua)) return "Android";
   if (/Macintosh/i.test(ua)) return "Mac";
   if (/Windows/i.test(ua)) return "Windows";
   return "Device";

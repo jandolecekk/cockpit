@@ -81,7 +81,7 @@ test("a pairing code works once, in any spelling, and only the newest one", () =
 
 test("the database never holds a code or a token, only their hashes", () => {
   const { code } = phone.createPairCode();
-  const paired = phone.redeemPairCode(code, "Android phone")!;
+  const paired = phone.redeemPairCode(code, "Android")!;
   const dump = JSON.stringify([getDb().prepare("SELECT * FROM phone_pairings").all(), getDb().prepare("SELECT * FROM phone_devices").all()]);
   assert.equal(dump.includes(code), false);
   assert.equal(dump.includes(paired.token), false);
@@ -114,7 +114,7 @@ test("an unpaired device loses access; the row stays", () => {
 
 test("device names say only what kind of device", () => {
   assert.equal(phone.deviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), "iPhone");
-  assert.equal(phone.deviceName("Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile Safari"), "Android phone");
+  assert.equal(phone.deviceName("Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile Safari"), "Android");
   assert.equal(phone.deviceName(undefined), "Device");
 });
 

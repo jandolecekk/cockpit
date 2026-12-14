@@ -253,6 +253,15 @@ To add both by hand, put this in `~/.claude/settings.json`:
 - **Dock icon:** `npm run app:dock -- "<browser>"` opens the cockpit in its own window of a Chromium browser (Google Chrome by default). Or open http://localhost:3333 in Safari and choose **File → Add to Dock**.
 - **After pulling changes:** `npm run app:update` rebuilds and restarts the app, and the notification agent when notifications are on. Its log is `logs/app.log`.
 
+### On your phone (home Wi-Fi)
+
+Off until you turn it on. **Settings → Phone → Allow access from a phone on this network** opens a small gateway on the Mac's home-network address (port 3336). The app itself stays on `127.0.0.1`. Choose **Pair a phone** and scan the QR code with the phone's camera, or open the address shown on the phone and type the code. The code works once, for 10 minutes. The phone then keeps a random token in a cookie (the database holds only its hash). After that, add the page to the home screen if you like. If the home-screen app shows the pairing page (some phones give it its own cookies), pair it once more with a new code.
+
+- Only paired phones get in. Anything else gets the pairing page and never reaches the app.
+- A paired phone can read and triage like the Mac. Settings and the export stay on the Mac, so a phone cannot change the config, pair another device or download everything at once.
+- **Unpair** a lost phone under Paired devices: its next request is refused. Turning phone access off closes the port at once.
+- The connection is plain HTTP inside your network: use it on your home Wi-Fi, not at the office or on public Wi-Fi. The gateway listens only on private addresses (`10.x`, `172.16–31.x`, `192.168.x`), never on a VPN's or a public one. It works only while the Mac is awake and both devices are on the same network.
+
 ## Notifications
 
 `npm run notify:install` (setup step 7 on macOS) turns on macOS notifications. A launchd agent, `~/Library/LaunchAgents/local.cockpit.notify.plist`, keeps `scripts/notify.ts --watch` running; it checks the database every 30 seconds. It shows what is new since the last run and records what it showed, so nothing comes twice. On the first run it starts from that moment and never replays the backlog.
@@ -280,7 +289,7 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 
 ## Configuration
 
-Open **Settings** in the app (foot of the sidebar, `G` then `S`, or "Settings" in the ⌘K palette; on a phone the palette or the link at the foot of the page) to change most of this without touching the file: your name, addresses, language and timezone, the projects folder and the exclude list, when Today offers "Close the day", your working day, notifications, sources and `syncTools`, the "Work on it" command, backups and the update check. Changes apply right away: the app, the MCP server and the notifier read the file again when it changes, so nothing needs a restart.
+Open **Settings** in the app (foot of the sidebar, `G` then `S`, or "Settings" in the ⌘K palette; on a phone the palette or the link at the foot of the page) to change most of this without touching the file: your name, addresses, language and timezone, the projects folder and the exclude list, when Today offers "Close the day", your working day, notifications, sources and `syncTools`, the "Work on it" command, backups, the update check and phone access. Changes apply right away: the app, the MCP server and the notifier read the file again when it changes, so nothing needs a restart.
 
 ![Settings page with demo data](docs/screenshots/settings.png)
 
@@ -312,6 +321,8 @@ Or edit `cockpit.config.json` by hand; it is git-ignored, and [`cockpit.config.e
 | `agent.command` | `"claude {prompt}"` | What "Work on it" runs in the task's project folder (POSIX shells); `{prompt}`, written on its own without quotes, becomes the opening prompt (the task's number, no task text), quoted by cockpit. For another coding agent, e.g. `"codex {prompt}"` or `"aider --message {prompt}"` |
 | `agent.name` | `"Claude"` | The agent's name on the button ("Work on it with ...") |
 | `updateCheck` | `true` | Once a day, look up the latest release on GitHub and show "x.y.z available" next to the version (see [Update](#update)) |
+| `phone.enabled` | `false` | Phone access over the home Wi-Fi (see [On your phone](#on-your-phone-home-wi-fi)); turned on and off in Settings |
+| `phone.port` | `3336` | The port the phone gateway listens on (in the file only) |
 | `allowedHosts` | `[]` | Host names the app answers besides `localhost`, `127.0.0.1` and `[::1]` (see [Privacy](#privacy)) |
 | `guard.block` / `guard.allow` | `[]` | Extra terms the git guard blocks, and texts it lets through (see [Before you commit / push](#before-you-commit--push)) |
 
@@ -352,6 +363,7 @@ Environment variables:
 - During `/sync`, the text it reads goes to Claude like in any other Claude Code session, under your Claude plan's terms.
 - The app's only request to the internet is the daily update check: a plain GET of cockpit's latest release from the GitHub API, with nothing about you in it. `"updateCheck": false` turns it off.
 - The app binds to `127.0.0.1` and answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]` on its own port, so a web page cannot reach it through DNS rebinding. A request that changes something from a browser page must come from the app itself (its `Origin`). To open it under another name, e.g. one on your own network, add that name to `allowedHosts` in the config file. The MCP server runs over stdio, so only your own Claude Code sessions can reach it.
+- Phone access, when you turn it on, opens one more port on your home-network address, for paired phones only (see [On your phone](#on-your-phone-home-wi-fi)).
 
 ## Troubleshooting
 
