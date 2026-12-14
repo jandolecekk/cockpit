@@ -347,7 +347,7 @@ export function SettingsPane({ section, view, phone }: { section: SettingsSectio
                   <ListInput
                     id={domId("exclude")}
                     label={t("setExclude")}
-                    items={excludeAsk ? excludeAsk.next : form.exclude}
+                    items={form.exclude}
                     onChange={(next) => {
                       const removed = saved.exclude.filter((n) => !next.some((x) => x.toLowerCase() === n.toLowerCase()));
                       if (removed.length) setExcludeAsk({ next, removed });
