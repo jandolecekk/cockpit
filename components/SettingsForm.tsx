@@ -8,7 +8,9 @@ import { saveSettingsForm, type SaveSettingsResult } from "@/app/settings-action
 import type { Key } from "@/lib/i18n";
 import { setLeaveGuard } from "@/lib/leave-guard";
 import type { SettingsField, SettingsValues, SettingsView, SourceValue } from "@/lib/settings";
+import type { PhoneView } from "@/lib/phone-view";
 import { ExportLinks } from "./ExportLinks";
+import { PhoneAccess } from "./PhoneAccess";
 import { useI18n } from "./I18n";
 import { quietButton } from "./styles";
 
@@ -314,7 +316,7 @@ type SourceMode = "auto" | "named" | "off";
  * tab, and a question in the save bar when the sidebar, the palette or a "g" key would leave the
  * page (lib/leave-guard.ts). The browser's Back button is not held.
  */
-export function SettingsForm({ view }: { view: SettingsView }) {
+export function SettingsForm({ view, phone }: { view: SettingsView; phone: PhoneView }) {
   const { t } = useI18n();
   const router = useRouter();
   // What the file holds (as of the load or the last save) and what the form holds now.
@@ -691,6 +693,10 @@ export function SettingsForm({ view }: { view: SettingsView }) {
           </p>
         </div>
         <Toggle id={domId("updateCheck")} title={t("setUpdateCheck")} checked={form.updateCheck} onChange={(v) => set("updateCheck", v)} />
+      </Section>
+
+      <Section title={t("setPhone")} note={t("setPhoneNote")}>
+        <PhoneAccess initial={phone} />
       </Section>
 
       <Section title={t("setExport")} note={t("setExportHint")}>

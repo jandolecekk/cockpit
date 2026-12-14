@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { t } from "@/lib/i18n";
+import { phoneView } from "@/lib/phone-view";
 import { settingsView } from "@/lib/settings";
 import { PageTitle } from "@/components/ui";
 import { SettingsForm } from "@/components/SettingsForm";
@@ -14,7 +15,7 @@ export default function SettingsPage() {
     <div className="max-w-[680px]">
       <PageTitle>{t("settings")}</PageTitle>
       <p className="mt-1 text-[13px] leading-[18px] text-ink-3">{t("setIntro")}</p>
-      <SettingsForm view={settingsView()} />
+      <SettingsForm view={settingsView()} phone={phoneView()} />
     </div>
   );
 }

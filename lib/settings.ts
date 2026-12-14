@@ -367,9 +367,29 @@ export type SettingsSaveResult = { ok: true; changed: boolean } | { ok: false; e
  * nothing but the config itself is ever written into the folder the link points to.
  */
 export function saveSettings(patch: SettingsPatch, file = configPath()): SettingsSaveResult {
+  return writeConfig(file, (json) => applySettings(json, patch));
+}
+
+/**
+ * Turn phone access on or off (Settings → Phone, app/phone-actions.ts). Writes only
+ * "phone.enabled"; other keys under "phone" (the port) stay as they are. Saved the same way as the
+ * form: backup, atomic write, nothing written when nothing changes.
+ */
+export function savePhoneEnabled(on: boolean, file = configPath()): SettingsSaveResult {
+  return writeConfig(file, (json) => {
+    const phone = isObject(json.phone) ? json.phone : {};
+    if ((phone.enabled === true) === on && (on || !Object.hasOwn(phone, "enabled") || phone.enabled === false)) return null;
+    const next = structuredClone(json);
+    next.phone = { ...phone, enabled: on };
+    return next;
+  });
+}
+
+/** Read the file, let `change` make the new JSON (null: nothing changes), and write it as saveSettings says. */
+function writeConfig(file: string, change: (json: Json) => Json | null): SettingsSaveResult {
   const before = readConfigFile(file);
   if (before.state === "bad") return { ok: false, error: "badFile" };
-  const next = applySettings(before.state === "ok" ? before.json : {}, patch);
+  const next = change(before.state === "ok" ? before.json : {});
   if (!next) return { ok: true, changed: false };
   try {
     // A config that is a link (a dotfiles folder) stays a link: the file it points to is replaced.
