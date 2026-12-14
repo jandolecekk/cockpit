@@ -50,7 +50,8 @@ test("a row key means the same action in every list", () => {
 
 test("every row action has a button somewhere in the components", () => {
   const dir = path.join(REPO, "components");
-  const code = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
+  const files = (fs.readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f));
+  const code = files.map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
   for (const act of new Set(Object.values(ROW_KEYS))) {
     assert.ok(code.includes(`"${act}"`), `no button with data-act "${act}"`);
   }
@@ -120,7 +121,7 @@ test("the palette and the sheet ask the shared helper, and the palette carries i
   assert.ok(palette.includes('globalKeyBlocked("palette"') && palette.includes("data-modal={PALETTE_MODAL}"));
   assert.ok(read("ShortcutsSheet.tsx").includes('globalKeyBlocked("shortcuts"'));
   // Every native dialog of the app is opened as a modal, which is what the selector relies on.
-  for (const f of fs.readdirSync(path.join(REPO, "components"))) {
+  for (const f of (fs.readdirSync(path.join(REPO, "components"), { recursive: true }) as string[]).filter((x) => /\.tsx?$/.test(x))) {
     const code = read(f);
     if (code.includes("<dialog")) assert.ok(code.includes(".showModal()"), `${f}: a <dialog> that is not opened with showModal()`);
   }

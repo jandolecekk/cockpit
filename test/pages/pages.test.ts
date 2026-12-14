@@ -391,7 +391,16 @@ for (const v of variants) {
       page("/close", { title: d.closeDay, h1: d.closeDay, text: demo ? [d.closeDone] : [d.closeDoneNone, d.closeLeftNone] }),
     );
 
-    test("/settings", page("/settings", { title: d.settings, h1: d.settings, raw: ['name="language"'] }));
+    test("/settings", page("/settings", { title: d.settings, h1: d.settings, raw: ['name="language"', 'href="/settings/notifications"'] }));
+
+    test(
+      "/settings/notifications",
+      page("/settings/notifications", { title: `${d.setNotifications} · ${d.settings}`, h1: d.settings, raw: ['id="set-notifications-enabled"', 'role="switch"'] }),
+    );
+
+    test("/settings/phone", page("/settings/phone", { title: `${d.setPhone} · ${d.settings}`, h1: d.settings, raw: ['id="set-phone-enabled"'] }));
+
+    test("an unknown Settings category is a 404", page("/settings/no-such-section", notFound));
 
     test("an unknown page is a 404", page("/no-such-page", notFound));
 
