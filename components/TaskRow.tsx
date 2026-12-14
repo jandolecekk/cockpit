@@ -131,9 +131,9 @@ export function TaskRow({
                 {aged.text}
               </span>
             )}
-            {repeats && (
-              // Next to the date: the task comes back when done.
-              <span title={repeats} className={clsx("inline-flex shrink-0", due && "-mr-2")}>
+            {repeats && !due && (
+              // The task comes back when done (with a date, the glyph sits inside the date's column).
+              <span title={repeats} className="inline-flex shrink-0">
                 <Repeat className="size-3" role="img" aria-label={repeats} />
               </span>
             )}
@@ -142,23 +142,32 @@ export function TaskRow({
               <span
                 title={`${t("followUpDate")}: ${fmtDate(task.due!, locale(), { weekday: "long", day: "numeric", month: "long" })}`}
                 className={clsx(
-                  "text-right font-medium whitespace-nowrap @md:min-w-14",
+                  "text-right font-medium whitespace-nowrap @md:min-w-24",
                   due.tone === "danger" ? "text-danger" : "text-warn",
                 )}
               >
                 {t("followUpNow")}
               </span>
-            ) : due && !done && (
+            ) : due && !done ? (
               <span
                 title={due.title}
                 className={clsx(
-                  "text-right whitespace-nowrap tabular-nums @md:min-w-14",
+                  "inline-flex items-center justify-end gap-1 whitespace-nowrap tabular-nums @md:min-w-24",
                   due.tone === "danger" && "font-medium text-danger",
                   due.tone === "warn" && "font-medium text-warn",
                 )}
               >
+                {repeats && (
+                  // Right before the date: the task comes back when done.
+                  <span title={repeats} className="inline-flex shrink-0 text-ink-3">
+                    <Repeat className="size-3" role="img" aria-label={repeats} />
+                  </span>
+                )}
                 {due.text}
               </span>
+            ) : (
+              // No date: keep the date's column, so project names line up from row to row.
+              !done && <span aria-hidden className="hidden @md:inline-block @md:min-w-24" />
             )}
           </span>
         </TaskOpen>

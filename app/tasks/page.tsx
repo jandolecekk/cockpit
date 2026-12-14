@@ -98,7 +98,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     );
 
   return (
-    <div data-task-lists="" className="flex flex-col gap-8">
+    // The list keeps a reading width, as Reminders does: a title and its date stay within one glance. The board uses the window.
+    <div data-task-lists="" className={clsx("flex flex-col gap-8", view === "list" && "max-w-[920px]")}>
       <header className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PageTitle>{t("tasks")}</PageTitle>
