@@ -1,6 +1,6 @@
 {
   "name": "cockpit",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "A local work manager that Claude fills with your context every morning and that Claude can control over MCP.",
   "license": "MIT",
   "repository": {
@@ -15,7 +15,9 @@
   "scripts": {
     "setup": "node --no-warnings scripts/setup.ts",
     "doctor": "node --no-warnings scripts/doctor.ts",
+    "audit:data": "node --no-warnings scripts/audit.ts",
     "backup": "node --no-warnings scripts/backup.ts",
+    "export": "node --no-warnings scripts/export.ts",
     "guard": "node --no-warnings scripts/guard.ts scan",
     "dev": "next dev -H 127.0.0.1 -p 3334",
     "build": "next build",
@@ -35,7 +37,8 @@
     "typecheck": "tsc --noEmit",
     "demo:data": "node --no-warnings scripts/demo.ts",
     "demo": "node --no-warnings scripts/demo.ts && COCKPIT_DB=data/demo.db COCKPIT_CONFIG=data/demo.config.json next dev -H 127.0.0.1 -p 3335",
-    "test": "node --no-warnings --test test/*.test.ts"
+    "test": "node --no-warnings --test test/*.test.ts",
+    "test:pages": "node --no-warnings --test test/pages/*.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

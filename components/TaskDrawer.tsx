@@ -39,6 +39,7 @@ import { DROP_REASON_LABEL, isDropReason } from "@/lib/drop-reasons";
 import { announceDrop } from "./DropAnnounce";
 import { CopyCommand } from "./CopyCommand";
 import { WorkOnTask } from "./WorkOnTask";
+import { isRecurrence, nextDue, RECURRENCE_LABEL, RECURRENCES, type Recurrence } from "@/lib/recurrence";
 
 /** Section heading inside the drawer. */
 const h3 = "mb-1.5 px-1 text-[15px] leading-5 font-semibold text-ink";
@@ -194,6 +195,38 @@ function DueField({ due, onChange }: { due: string | null; onChange: (due: strin
   );
 }
 
+/**
+ * The repeat rule: None, Daily, Weekdays, Weekly, Monthly, Yearly. With a rule, a line under it says
+ * when the next one would be due if the task were done today (lib/recurrence.ts nextDue).
+ */
+function RepeatField({ rule, due, onChange }: { rule: Recurrence | null; due: string | null; onChange: (rule: Recurrence | null) => void }) {
+  const { t, locale, today } = useI18n();
+  const next = rule ? nextDue(rule, due, today) : null;
+  return (
+    <div className={clsx("flex min-w-0 flex-1 flex-col", next && "gap-0.5 py-1.5")}>
+      <select
+        value={rule || ""}
+        onChange={(e) => onChange(isRecurrence(e.target.value) ? e.target.value : null)}
+        aria-label={t("repeat")}
+        aria-describedby={next ? "repeat-next" : undefined}
+        className={input}
+      >
+        <option value="">{t("repeatNone")}</option>
+        {RECURRENCES.map((r) => (
+          <option key={r} value={r}>
+            {t(RECURRENCE_LABEL[r])}
+          </option>
+        ))}
+      </select>
+      {next && (
+        <p id="repeat-next" className="px-2 text-[12px] leading-4 text-ink-3">
+          {t("repeatNext").replace("{x}", fmtDate(next, locale, { weekday: "long", day: "numeric", month: "long" }))}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Placeholder shown the moment the drawer opens, in the shape of the content that follows. */
 function Skeleton({ label }: { label: string }) {
   const bar = "rounded-md bg-ink/[0.07]";
@@ -318,6 +351,10 @@ function History({ events, projects }: { events: Detail["history"]; projects: De
         return fill("histDropReason", reasonLabel(v));
       case "sync_undo":
         return t(v === "redone" ? "histSyncRedone" : r.detail === "dropped" ? "histSyncDropped" : "histSyncReopened");
+      case "recurrence":
+        return isRecurrence(v) ? fill("histRepeat", t(RECURRENCE_LABEL[v])) : t("histRepeatOff");
+      case "repeat":
+        return t(v === "withdrawn" ? "histRepeatWithdrawn" : v === "restored" ? "histRepeatRestored" : "histRepeatSpawned");
     }
   };
   // "Dropped: duplicate": the reason on the line that dropped the task.
@@ -550,6 +587,9 @@ export function TaskDrawer() {
                 </Field>
                 <Field label={t("due")} tall>
                   <DueField due={task.due} onChange={(due) => save({ due })} />
+                </Field>
+                <Field label={t("repeat")} tall={!!task.recurrence}>
+                  <RepeatField rule={isRecurrence(task.recurrence) ? task.recurrence : null} due={task.due} onChange={(recurrence) => save({ recurrence })} />
                 </Field>
                 <Field label={t("priority")}>
                   <div className="ml-2 flex rounded-md bg-ink/[0.06] p-0.5">

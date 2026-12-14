@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Check, Hourglass, StickyNote } from "lucide-react";
+import { Check, Hourglass, Repeat, StickyNote } from "lucide-react";
 import type { Task } from "@/lib/db";
 import { ageLabel, dueLabel } from "@/lib/format";
 import { projectColor } from "@/lib/ui-format";
@@ -7,6 +7,7 @@ import { locale, t } from "@/lib/i18n";
 import { doneAtTriage, dropTask, keepTask, planTask, snoozeTask, toggleDone } from "@/app/actions";
 import { followUpDue } from "@/lib/waiting";
 import { fmtDate } from "@/lib/dates";
+import { isRecurrence, RECURRENCE_LABEL } from "@/lib/recurrence";
 import { DropForm } from "./DropAnnounce";
 import { FollowUpActions } from "./FollowUpActions";
 import { StaleDropButton } from "./StaleDrop";
@@ -44,6 +45,7 @@ export function TaskRow({
   // An age and a date together ("waiting 8 days · 16 Dec") leave no room for the title in a narrow column: put them under it.
   const twoLine = !!aged && !!due && !done;
   const projectName = task.project ? projectNames?.[task.project] || task.project : null;
+  const repeats = isRecurrence(task.recurrence) && !done ? `${t("repeats")}: ${t(RECURRENCE_LABEL[task.recurrence])}` : null;
   const btn =
     "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9 pointer-coarse:px-3 @max-md:pointer-coarse:px-2";
   const secondary = clsx(btn, "bg-panel text-ink-2 shadow-btn ring-1 ring-line-strong/60 ring-inset hover:bg-panel-3 hover:text-ink");
@@ -129,28 +131,43 @@ export function TaskRow({
                 {aged.text}
               </span>
             )}
+            {repeats && !due && (
+              // The task comes back when done (with a date, the glyph sits inside the date's column).
+              <span title={repeats} className="inline-flex shrink-0">
+                <Repeat className="size-3" role="img" aria-label={repeats} />
+              </span>
+            )}
             {followUpNow && due ? (
               // The follow-up date has come: say so instead of the date.
               <span
                 title={`${t("followUpDate")}: ${fmtDate(task.due!, locale(), { weekday: "long", day: "numeric", month: "long" })}`}
                 className={clsx(
-                  "text-right font-medium whitespace-nowrap @md:min-w-14",
+                  "text-right font-medium whitespace-nowrap @md:min-w-24",
                   due.tone === "danger" ? "text-danger" : "text-warn",
                 )}
               >
                 {t("followUpNow")}
               </span>
-            ) : due && !done && (
+            ) : due && !done ? (
               <span
                 title={due.title}
                 className={clsx(
-                  "text-right whitespace-nowrap tabular-nums @md:min-w-14",
+                  "inline-flex items-center justify-end gap-1 whitespace-nowrap tabular-nums @md:min-w-24",
                   due.tone === "danger" && "font-medium text-danger",
                   due.tone === "warn" && "font-medium text-warn",
                 )}
               >
+                {repeats && (
+                  // Right before the date: the task comes back when done.
+                  <span title={repeats} className="inline-flex shrink-0 text-ink-3">
+                    <Repeat className="size-3" role="img" aria-label={repeats} />
+                  </span>
+                )}
                 {due.text}
               </span>
+            ) : (
+              // No date: keep the date's column, so project names line up from row to row.
+              !done && <span aria-hidden className="hidden @md:inline-block @md:min-w-24" />
             )}
           </span>
         </TaskOpen>

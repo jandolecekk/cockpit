@@ -7,7 +7,7 @@ import { DROPPED_EVENT, type DroppedDetail } from "./DropAnnounce";
 import { GAVE_UP_EVENT, type GaveUpDetail } from "./FollowUpActions";
 import { useI18n } from "./I18n";
 import { STALE_DROPPED_EVENT, type StaleDroppedDetail } from "./StaleDrop";
-import { pluralForm } from "@/lib/sync-undo";
+import { pluralForm } from "@/lib/ui-format";
 import { SYNC_REDONE_EVENT, SYNC_UNDONE_EVENT, redoAndAnnounce, type SyncRedoneDetail, type SyncUndoneDetail } from "./SyncUndo";
 
 const SHOW_MS = 10_000;

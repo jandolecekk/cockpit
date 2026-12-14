@@ -12,7 +12,9 @@ import { sourceUrl } from "@/lib/links";
 import { SourceActions } from "@/components/SourceBits";
 import { locale, t } from "@/lib/i18n";
 import { capitalize } from "@/lib/format";
-import { TaskList } from "@/components/TaskRow";
+import { TaskRow } from "@/components/TaskRow";
+import { ShowMore } from "@/components/ShowMore";
+import { GROUP_LIMIT, hiddenCount } from "@/lib/today-view";
 import { StaleTasks } from "@/components/StaleTasks";
 import { staleTasks } from "@/lib/stale-tasks";
 import { Empty, KIND_ICON, Markdown, PageTitle, ProjectChip, ProjectDot, SectionTitle } from "@/components/ui";
@@ -252,13 +254,13 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
                   {g.done.length > 0 && (
                     <div>
                       <Sub title={t("tasksDone")} />
-                      <TaskList tasks={g.done} showProject={false} />
+                      <WeekTasks tasks={g.done} />
                     </div>
                   )}
                   {g.added.length > 0 && (
                     <div>
                       <Sub title={t("tasksAdded")} />
-                      <TaskList tasks={g.added} showProject={false} />
+                      <WeekTasks tasks={g.added} />
                     </div>
                   )}
                   {p && (
@@ -321,6 +323,21 @@ function Stat({ label, value }: { label: string; value: number }) {
     <span className="whitespace-nowrap">
       {label} <span className={clsx("tabular-nums", value > 0 && "font-semibold text-ink-2")}>{value}</span>
     </span>
+  );
+}
+
+/**
+ * The tasks done or added in a project's week: the first five and "Show N more", which opens the
+ * rest in place, so a long list does not leave the context column beside it half empty.
+ */
+function WeekTasks({ tasks }: { tasks: Task[] }) {
+  const hidden = hiddenCount(tasks.length, GROUP_LIMIT);
+  return (
+    <ShowMore limit={hidden ? GROUP_LIMIT : tasks.length} more={t("showMore").replace("{n}", String(hidden))} less={t("showLess")}>
+      {tasks.map((task) => (
+        <TaskRow key={task.id} task={task} showProject={false} />
+      ))}
+    </ShowMore>
   );
 }
 

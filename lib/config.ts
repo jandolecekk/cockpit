@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DEFAULT_AGENT_COMMAND, DEFAULT_AGENT_NAME } from "./agent.ts";
+import { workdayOf, type Workday } from "./day-load.ts";
 
 export type CockpitConfig = {
   userName: string;
@@ -29,6 +30,11 @@ export type CockpitConfig = {
   updateCheck?: boolean;
   /** From this time (HH:MM) Today offers "Close the day" (lib/day-close.ts). Default "16:00"; null never offers it. */
   closeDayFrom?: string | null;
+  /**
+   * The working day, HH:MM in the configured timezone: Today's day load counts free time between
+   * these (lib/day-load.ts). Default 09:00–17:00, also when a value is unusable (doctor says so).
+   */
+  workday?: { start?: string; end?: string };
   /** Host names the app answers besides localhost, 127.0.0.1 and [::1] (proxy.ts, lib/host-check.ts). */
   allowedHosts?: string[];
   /**
@@ -86,6 +92,11 @@ export function agentConfig(): { command: string; name: string } {
   const a = getConfig().agent ?? {};
   const text = (v: unknown, fallback: string) => (typeof v === "string" && v.trim() ? v.trim() : fallback);
   return { command: text(a.command, DEFAULT_AGENT_COMMAND), name: text(a.name, DEFAULT_AGENT_NAME) };
+}
+
+/** The working day with its defaults filled in (lib/day-load.ts). */
+export function workdayConfig(): Workday {
+  return workdayOf(getConfig().workday);
 }
 
 export const CONFIG_DEFAULTS: CockpitConfig = {

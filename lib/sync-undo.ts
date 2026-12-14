@@ -1,18 +1,12 @@
 // The text of the "Undo this sync" confirmation. Pure functions on plain data (no database, no
 // config), shared by the Today page and the tests. What an undo does is in lib/db.ts (undoSync).
+import { pluralForm } from "./ui-format.ts";
 
 /** What an undo would change (lib/db.ts SyncUndoCounts). */
 export type UndoCounts = { drops: number; reopens: number; hides: number; kept: number; others: number };
 
-/**
- * Pick the form for a count from "one|many" (English) or "one|few|many" (Czech: 1, 2 to 4, the
- * rest), and put the count in for {n}.
- */
-export function pluralForm(forms: string, n: number): string {
-  const list = forms.split("|");
-  const i = n === 1 ? 0 : list.length > 2 && n >= 2 && n <= 4 ? 1 : list.length - 1;
-  return list[Math.min(i, list.length - 1)].replace("{n}", String(n));
-}
+// Plural forms are shared with the rest of the UI (lib/ui-format.ts); kept exported from here too.
+export { pluralForm };
 
 /**
  * The confirmation's sentence, e.g. "Drops 12 tasks Claude created, reopens 3 it closed, hides 18

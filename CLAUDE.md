@@ -15,11 +15,12 @@ Personal notes, status and private docs go in `CLAUDE.local.md` and `private/`; 
 
 ## Layout
 - `app/`, `components/`: UI. `/settings` edits `cockpit.config.json` through `lib/settings.ts`, which owns a fixed list of keys; `allowedHosts`, `guard` and `notifications.url` are never writable from the browser. `lib/db.ts`: schema and data access shared by the app, the MCP server and the scripts.
-- `mcp/server.ts`: MCP server. `.claude/skills/`: `/setup` (guided install for a new user: follow it when asked to set up or install cockpit), `/sync` and `/backfill`.
+- `mcp/server.ts`: MCP server. `.claude/skills/`: `/setup` (guided install for a new user: follow it when asked to set up or install cockpit), `/sync`, `/backfill` and `/audit` (read-only data audit; fixes only on the user's yes).
 - `scripts/`: collector, setup, doctor, git guard (`guard.ts`, `git-hooks/`), demo data, headless runners, SessionStart hook, macOS app install.
 
 ## Checks
 - `npm test`, `npm run typecheck` and `npm run build` before committing (CI runs all three on every pull request). Tests live in `test/` and use the built-in `node:test`; each file gets its own temporary database.
+- `npm run test:pages` (after `npm run build`, CI runs it too) serves the build with demo data and empty, in en and cs, on free ports with temp databases, and checks every page renders (`test/pages/`).
 - `npm run demo` serves fictional data on http://localhost:3335 for UI work and screenshots.
 - `npm run demo:empty` serves an empty cockpit (fresh install, no sync) on the same port.
 

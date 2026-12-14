@@ -1,6 +1,16 @@
 // Formatting that works in client components too (no config / fs access).
 const DAY = 86400000;
 
+/**
+ * Pick the form for a count from "one|many" (English) or "one|few|many" (Czech: 1, 2 to 4, the
+ * rest), and put the count in for {n}.
+ */
+export function pluralForm(forms: string, n: number): string {
+  const list = forms.split("|");
+  const i = n === 1 ? 0 : list.length > 2 && n >= 2 && n <= 4 ? 1 : list.length - 1;
+  return list[Math.min(i, list.length - 1)].replace("{n}", String(n));
+}
+
 export function hueOf(s: string): number {
   let h = 0;
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360;
@@ -43,6 +53,13 @@ export function fullDate(date: string, locale: string, thisYear: number = yearNo
   if (Number(day.slice(0, 4)) !== thisYear) opts.year = "numeric";
   // English puts a comma after the weekday once there is a year; keep both forms alike.
   return new Date(day + "T12:00:00Z").toLocaleDateString(locale, opts).replace(",", "");
+}
+
+/** "2 h 30 min" style duration; the same in English and Czech. */
+export function durationLabel(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
 }
 
 /** YYYY-MM-DD of an instant in a timezone (the configured one), for client components. */

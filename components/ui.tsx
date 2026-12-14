@@ -5,6 +5,7 @@ import clsx from "clsx";
 import {
   Flag,
   GitCommitHorizontal,
+  Info,
   Mail,
   MessageSquare,
   Scale,
@@ -67,6 +68,7 @@ export function SectionTitle({
 export function Card({
   title,
   count,
+  info,
   action,
   children,
   className,
@@ -75,6 +77,8 @@ export function Card({
   /** Kept for call-site compatibility; headers carry no icons. */
   icon?: LucideIcon;
   count?: number;
+  /** An explanation that is not worth a permanent line: an info button after the title (`InfoTip`). */
+  info?: { id: string; label: string; text: string };
   action?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -86,12 +90,55 @@ export function Card({
           <SectionTitle count={count} className="whitespace-nowrap">
             {title}
           </SectionTitle>
+          {info && <InfoTip {...info} />}
           {/* In a narrow column the action drops under the title instead of squeezing it. */}
           {action && <div className="ml-auto whitespace-nowrap">{action}</div>}
         </header>
       )}
       <div>{children}</div>
     </section>
+  );
+}
+
+/**
+ * A small info button that shows a short explanation in a popover on click, tap or Enter (native
+ * `popover`, light dismiss, Esc closes), placed under the button with CSS anchor positioning where
+ * the browser has it. No tooltip, so the text never shows twice. `label` names the button.
+ */
+export function InfoTip({ id, label, text }: { id: string; label: string; text: string }) {
+  const anchor = `--${id}`;
+  return (
+    <>
+      <button
+        type="button"
+        popoverTarget={id}
+        aria-label={label}
+        style={{ anchorName: anchor }}
+        className="grid size-5 shrink-0 place-items-center self-center rounded-full text-ink-3 transition-colors hover:text-ink pointer-coarse:-my-2 pointer-coarse:size-9"
+      >
+        <Info className="size-3.5" aria-hidden />
+      </button>
+      <div
+        id={id}
+        popover="auto"
+        style={{ positionAnchor: anchor }}
+        className="info-tip max-w-64 rounded-md bg-tip px-2.5 py-1.5 text-[12px] leading-4 text-tip-ink shadow-float"
+      >
+        {text}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The one-line keyboard hint under a list (`shortcutHint`): 11px secondary, never wrapping (cut
+ * with an ellipsis, the whole line in the tooltip), and only with a mouse or trackpad.
+ */
+export function KeyHint({ children, className }: { children: string; className?: string }) {
+  return (
+    <p title={children} className={clsx("hidden truncate pt-1.5 text-[11px] text-ink-3 pointer-fine:block", className)}>
+      {children}
+    </p>
   );
 }
 

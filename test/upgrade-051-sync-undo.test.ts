@@ -199,13 +199,15 @@ const NEW_COLUMNS: Record<string, string[]> = {
   sync_runs: ["begun_at", "finished_at", "undone_at"],
 };
 const NEW_INDEXES = ["tasks_sync", "ctx_sync", "task_events_sync"];
+/** Columns added later still by other features (recurring tasks): left out of the comparison. */
+const LATER_COLUMNS: Record<string, string[]> = { tasks: ["recurrence", "recurs_from"] };
 
 const columns = (raw: DatabaseSync, table: string) => (raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
 /** Every row of every table, limited to the columns 0.5.1 had. */
 function rows051(raw: DatabaseSync) {
   const out: Record<string, unknown[]> = {};
   for (const table of TABLES) {
-    const cols = columns(raw, table).filter((c) => !NEW_COLUMNS[table]?.includes(c));
+    const cols = columns(raw, table).filter((c) => !NEW_COLUMNS[table]?.includes(c) && !LATER_COLUMNS[table]?.includes(c));
     out[table] = raw.prepare(`SELECT ${cols.map((c) => `"${c}"`).join(", ")} FROM ${table} ORDER BY 1, 2`).all().map((r) => ({ ...(r as object) }));
   }
   return out;

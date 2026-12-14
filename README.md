@@ -35,14 +35,14 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
   - due today, up next (plan a task for today, tomorrow or by Friday with one key) and the last sync, as one list or grouped by project,
   - **Undo this sync** on the last sync, for a run that went wrong: it drops the tasks Claude created, reopens the ones it closed and hides the context it added (nothing is deleted, and tasks you already changed stay), with Redo right after,
   - waiting on, with a follow-up date (3 working days after you park a task, unless you set one).
-- **Tasks**: a list and a kanban board with drag and drop, a filter field that narrows either by text, and a task drawer with the source and context of every task. Dropped tasks stay listed and can be restored. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches tasks, projects, people and the timeline, ignoring diacritics and case; `?` shows every keyboard shortcut.
+- **Tasks**: a list and a kanban board with drag and drop, a filter field that narrows either by text, and a task drawer with the source and context of every task. A task can repeat (daily, on weekdays, weekly, monthly or yearly): when it is done, the next one is created with the next due date. Dropped tasks stay listed and can be restored. Quick add takes `#project tomorrow !1 @who`; `⌘K` searches tasks, projects, people and the timeline, ignoring diacritics and case; `?` shows every keyboard shortcut.
 - **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page, and "New project" creates one that has no folder yet.
 - **Close the day**: in the evening, two minutes: what got done, move or drop what is left over, an optional line about the day.
 - **Week**: a weekly review per project, with the old tasks that never got a date to plan or drop.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context. Rename an entry, describe it, turn a person into a topic or merge a duplicate into the right one; the list filters as you type.
 - **Timeline**: every context item with its source: an "Open source" link to the meeting notes, message, pull request or commit when the source tool gives one, and a one-click `claude --resume` command for a session.
 - **Meeting prep**: before a meeting, who it is with, what came out of the last occurrence (what you owe, what they owe, what was done since), what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
-- **MCP server** with 23 tools, so any Claude Code session can use the cockpit.
+- **MCP server** with 24 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
 - **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review and, if you turn it on, an evening nudge to close the day. A click opens the cockpit.
 - **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
@@ -195,7 +195,11 @@ Once the MCP server is registered for your user, any session can use the cockpit
 
 > "What's on today?" · "Add a task to website: ship the pricing page, due Friday" · "What did we decide about the pricing calculator?" · "What's going on with Anna?" · "Mark the Stripe task done, it shipped in a1b2c3d"
 
-Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `get_triage_feedback`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `begin_sync`, `record_sync`.
+Tools: `get_today`, `list_tasks`, `create_task`, `update_task`, `get_task`, `get_task_history`, `get_triage_feedback`, `list_projects`, `get_project`, `upsert_project`, `push_context`, `tag_context`, `list_entities`, `get_entity`, `upsert_entity`, `merge_entities`, `get_audit`, `search_context`, `set_events`, `get_meeting_prep`, `write_brief`, `get_last_sync`, `begin_sync`, `record_sync`.
+
+### Tidy the data: `/audit`
+
+Over months a cockpit collects clutter: the same person under two spellings, topics nobody mentions any more, active projects you stopped working on, tasks that sat undated for months, waiting tasks nobody followed up. `/audit` in Claude Code checks for these, explains what it found grouped by kind and proposes a fix for each: merge two people or topics, pause a project, give a task a date or drop it. It applies a fix only after you say yes to it in the conversation, never in a headless run, and it never deletes anything (a dropped task stays, a merged name stays findable). `npm run audit:data` prints the same report without Claude (`-- --json` for scripts); it opens the database read-only. A merge proposed only because two names are spelled alike needs its own yes. The checks and their thresholds (90 days for people and topics, 30 for projects, 60 for undated tasks, 14 for waiting ones) are in [`lib/audit.ts`](lib/audit.ts).
 
 ### How Claude creates tasks
 
@@ -276,7 +280,7 @@ The notifications come from **Cockpit Notifier**, `~/Applications/Cockpit Notifi
 
 ## Configuration
 
-Open **Settings** in the app (foot of the sidebar, `G` then `S`, or "Settings" in the ⌘K palette; on a phone the palette or the link at the foot of the page) to change most of this without touching the file: your name, addresses, language and timezone, the projects folder and the exclude list, when Today offers "Close the day", notifications, sources and `syncTools`, the "Work on it" command, backups and the update check. Changes apply right away: the app, the MCP server and the notifier read the file again when it changes, so nothing needs a restart.
+Open **Settings** in the app (foot of the sidebar, `G` then `S`, or "Settings" in the ⌘K palette; on a phone the palette or the link at the foot of the page) to change most of this without touching the file: your name, addresses, language and timezone, the projects folder and the exclude list, when Today offers "Close the day", your working day, notifications, sources and `syncTools`, the "Work on it" command, backups and the update check. Changes apply right away: the app, the MCP server and the notifier read the file again when it changes, so nothing needs a restart.
 
 ![Settings page with demo data](docs/screenshots/settings.png)
 
@@ -294,6 +298,7 @@ Or edit `cockpit.config.json` by hand; it is git-ignored, and [`cockpit.config.e
 | `sources` | `{}` | Which tool `/sync` reads `calendar`, `meetings` and `chat` with: a name as a hint, `false` for off, left out for any connected tool (see [Sources](#sources)) |
 | `syncTools` | `[]` | Tool names the headless `/sync` and `/backfill` runs may call besides the known connectors: `"mcp__<server>__<tool>"` or `"mcp__<server>"`, e.g. `"mcp__my-notes-mcp__list_notes"`. Anything else is ignored (doctor lists it) |
 | `closeDayFrom` | `"16:00"` | From this time Today offers "Close the day"; `null` never offers it (the command palette always has it) |
+| `workday` | `{ "start": "09:00", "end": "17:00" }` | Your working day. Today's day load counts free time between these times, around your meetings ("3 h 30 min free", from now once the day has started); the end must come after the start |
 | `notifications.enabled` | `false` | macOS notifications; `npm run notify:install` turns them on (see [Notifications](#notifications)) |
 | `notifications.newTasks` | `true` | Tasks Claude added or closed, and the "sync done" summary |
 | `notifications.morningAt` / `afternoonAt` | `"08:30"` / `"16:00"` | Morning summary with follow-ups, afternoon reminder; `null` turns one off |
@@ -322,12 +327,15 @@ Environment variables:
 |---|---|
 | `npm run setup` | Guided install, safe to re-run |
 | `npm run doctor` | Checks config, database, backups, MCP, hook, app, notifications and git guard (on, which databases it reads, whether it requires one) |
+| `npm run audit:data` | Read-only data audit: likely duplicate people and topics, quiet projects, old undated and forgotten waiting tasks, broken project links, context without a source (`-- --json` for scripts). `/audit` walks through it with Claude |
 | `npm run backup` | Saves today's database backup now and lists the backups |
+| `npm run export -- --format json\|csv\|md` | Exports your data to standard output or `--out <file>` (see [Export](#export)) |
 | `npm run guard` | Scans every tracked file for names, home paths, e-mails and secrets |
 | `npm run demo` | Sample data on http://localhost:3335 |
 | `npm run demo:empty` | An empty cockpit, as right after install, on http://localhost:3335 |
 | `npm run dev` | Development server on http://localhost:3334 |
 | `npm test` | Tests: quick add, task rules, MCP server, collector, guard |
+| `npm run test:pages` | Smoke tests for every page on the production build (run `npm run build` first): demo data and an empty cockpit, English and Czech |
 | `npm run seed` | Adds a project for every new folder in the projects root |
 | `npm run app:install` / `app:update` / `app:uninstall` | Always-on app (macOS) |
 | `npm run notify:install` / `notify:uninstall` | macOS notifications on or off |
@@ -370,6 +378,26 @@ npm run app:install                                 # start the app again
 
 The database as it was before the restore stays in `data/before-restore/`.
 
+## Export
+
+Your data is yours to take along. **Settings → Export** downloads it, and `npm run export` writes the same files from the command line:
+
+- **JSON** (`cockpit-YYYY-MM-DD.json`): everything, as one document: projects, tasks of every status with their history, context items, people and topics with their links, meetings, briefs and sync runs. Keys in a fixed order, timestamps in UTC ISO 8601, and the app `version` at the top.
+- **CSV** (`cockpit-YYYY-MM-DD.csv`): the tasks, one row each, for a spreadsheet. UTF-8 with a BOM so accents show correctly, quoted as RFC 4180 says. A cell that a spreadsheet would run as a formula (`=`, `+`, `-`, `@`) starts with an apostrophe.
+- **Markdown** (`cockpit-YYYY-MM-DD.md`): a readable snapshot. Each project with its status, where you left off and the next step, its open tasks as `- [ ]` and what was done in the last 30 days as `- [x]`; tasks without a project at the end.
+
+```bash
+npm run export -- --format csv --out tasks.csv    # written to the folder you run npm in
+npm run export -- --format md --dropped --out ~/Desktop/snapshot.md
+npm run -s export > ~/Desktop/cockpit.json        # standard output: -s keeps npm's own lines out of the file
+```
+
+Prefer `--out`: the file is written readable by you only, and a relative name means the folder you ran `npm` in, never the repository. Files under the download names (`cockpit-*.json`, `.csv`, `.md`) are git-ignored, in case one lands in the cockpit folder anyway.
+
+CSV and Markdown include done tasks and leave dropped ones out; `--no-done` and `--dropped` change that (`done=0` and `dropped=1` on `/api/export`). Context hidden by an undone sync is left out, as everywhere in the app. Only the database is read: nothing from `cockpit.config.json` goes into an export. The download is answered like every other request of the app: only under `localhost`, `127.0.0.1` or `[::1]` on the app's port, plus any name you put in `allowedHosts`, so with `allowedHosts` set, the devices that can open the app under those names can download the export too.
+
+The JSON holds everything, including local paths such as each project's folder. Read it before you share it.
+
 ## Uninstall
 
 ```bash
@@ -388,7 +416,7 @@ components/   UI
 lib/          db.ts (schema and data access, shared by the app, the MCP server and the scripts), config, i18n
 mcp/          MCP server (stdio)
 scripts/      setup, doctor, guard, demo, collect (read-only digest), seed, headless runners, hooks/, git-hooks/, app/ (launchd)
-.claude/      /setup, /sync and /backfill skills
+.claude/      /setup, /sync, /backfill and /audit skills
 docs/         architecture, design notes, prior art, screenshots
 ```
 
@@ -397,7 +425,7 @@ Design notes: [`docs/architecture.md`](docs/architecture.md), [`docs/design.md`]
 ## Contributing
 
 Issues and pull requests are welcome.
-- Run `npm test`, `npm run typecheck` and `npm run build` before you open a pull request; CI runs them too.
+- Run `npm test`, `npm run typecheck`, `npm run build` and then `npm run test:pages` before you open a pull request; CI runs them too.
 - Add a line to [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
 - Use `npm run demo` for UI work, so screenshots never show real data.
 - Never hard-code paths or names; read them from the config.

@@ -41,7 +41,14 @@ export function FollowUpActions({
         <form key={action} action={followUp} onSubmit={action === "giveup" ? announce : undefined}>
           <input type="hidden" name="id" value={task.id} />
           <input type="hidden" name="action" value={action} />
-          <button data-act={action} title={`${label} (${key})`} aria-label={`${label}: ${task.title}`} className={cls}>
+          <button
+            data-act={action}
+            // The default action: accent label, filled only on the row the keyboard is on (app/globals.css).
+            data-default={action === "reply" ? "" : undefined}
+            title={`${label} (${key})`}
+            aria-label={`${label}: ${task.title}`}
+            className={cls}
+          >
             {label}
           </button>
         </form>

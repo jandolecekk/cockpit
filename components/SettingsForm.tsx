@@ -8,6 +8,7 @@ import { saveSettingsForm, type SaveSettingsResult } from "@/app/settings-action
 import type { Key } from "@/lib/i18n";
 import { setLeaveGuard } from "@/lib/leave-guard";
 import type { SettingsField, SettingsValues, SettingsView, SourceValue } from "@/lib/settings";
+import { ExportLinks } from "./ExportLinks";
 import { useI18n } from "./I18n";
 import { quietButton } from "./styles";
 
@@ -28,6 +29,7 @@ const ERROR_TEXT: Record<Exclude<SaveSettingsResult, { ok: true }>["error"], Key
   tooMany: "setErrTooMany",
   badChars: "setErrChars",
   badTime: "setErrTime",
+  badWorkday: "setErrWorkday",
   badTimezone: "setErrTimezone",
   badEmail: "setErrEmail",
   badTool: "setErrTool",
@@ -533,62 +535,94 @@ export function SettingsForm({ view }: { view: SettingsView }) {
           onChange={(v) => set("closeDayFrom", v)}
           invalid={invalid("closeDayFrom")}
         />
-      </Section>
-
-      <Section title={t("setNotifications")} note={t("setNotifyNote")}>
-        <div className="flex flex-col gap-1">
-          <Toggle id={domId("notifications.enabled")} title={t("setNotifyEnabled")} checked={form["notifications.enabled"]} onChange={(v) => set("notifications.enabled", v)} />
-          <Toggle id={domId("notifications.newTasks")} title={t("setNotifyNewTasks")} checked={form["notifications.newTasks"]} onChange={(v) => set("notifications.newTasks", v)} />
-          <Toggle
-            id={domId("notifications.dueChanges")}
-            title={t("setNotifyDueChanges")}
-            checked={form["notifications.dueChanges"]}
-            onChange={(v) => set("notifications.dueChanges", v)}
-          />
-          <Toggle id={domId("notifications.weekends")} title={t("setNotifyWeekends")} checked={form["notifications.weekends"]} onChange={(v) => set("notifications.weekends", v)} />
-        </div>
-        <div className="flex flex-col gap-1">
-          {(
-            [
-              ["notifications.morningAt", "setMorningAt"],
-              ["notifications.afternoonAt", "setAfternoonAt"],
-              ["notifications.syncCheckAt", "setSyncCheckAt"],
-              ["notifications.weeklyReviewAt", "setWeeklyReviewAt"],
-              ["notifications.closeDayAt", "setCloseDayAt"],
-            ] as const
-          ).map(([f, key]) => (
-            <TimeField key={f} id={domId(f)} title={t(key)} value={form[f]} fallback={view.defaults.times[f]} onChange={(v) => set(f, v)} invalid={invalid(f)} />
-          ))}
+        {/* The working day: always on, two times (start, end) as in the quiet hours. */}
+        <div>
           <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 pointer-coarse:min-h-10">
-            <label htmlFor={domId("notifications.quietHours")} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-[14px] leading-5 text-ink">
-              <input
-                id={domId("notifications.quietHours")}
-                type="checkbox"
-                checked={quiet !== null}
-                onChange={(e) => set("notifications.quietHours", e.target.checked ? lastQuiet.current : null)}
-                className={check}
-              />
-              <span>{t("setQuietHours")}</span>
+            <label htmlFor={domId("workday")} className="min-w-0 flex-1 text-[14px] leading-5 text-ink">
+              {t("setWorkday")}
             </label>
             <span className="flex shrink-0 items-center gap-1.5">
-              {([0, 1] as const).map((i) => (
+              {(["start", "end"] as const).map((k) => (
                 <input
-                  key={i}
+                  key={k}
+                  id={k === "start" ? domId("workday") : undefined}
                   type="time"
-                  value={(quiet ?? lastQuiet.current)[i]}
-                  disabled={quiet === null}
-                  onChange={(e) => {
-                    if (!e.target.value || !quiet) return;
-                    set("notifications.quietHours", i === 0 ? [e.target.value, quiet[1]] : [quiet[0], e.target.value]);
-                  }}
-                  aria-label={t(i === 0 ? "setQuietFrom" : "setQuietTo")}
-                  aria-invalid={invalid("notifications.quietHours") || undefined}
+                  value={form.workday[k]}
+                  // An emptied time field is not a value: the last one stays until a whole time is typed.
+                  onChange={(e) => e.target.value && set("workday", { ...form.workday, [k]: e.target.value })}
+                  aria-label={t(k === "start" ? "setWorkdayStart" : "setWorkdayEnd")}
+                  aria-invalid={invalid("workday") || undefined}
                   className={clsx(field, "h-8 w-auto! tabular-nums pointer-coarse:h-10")}
                 />
               ))}
             </span>
           </div>
+          <p className={hintText}>{t("setWorkdayHint")}</p>
         </div>
+      </Section>
+
+      <Section title={t("setNotifications")} note={t("setNotifyNote")}>
+        <div className="flex flex-col gap-1">
+          <Toggle id={domId("notifications.enabled")} title={t("setNotifyEnabled")} checked={form["notifications.enabled"]} onChange={(v) => set("notifications.enabled", v)} />
+        </div>
+        {/* What and when only matter while notifications are on: off, the rest stays as it was but is disabled and dimmed. */}
+        <fieldset
+          disabled={!form["notifications.enabled"]}
+          className={clsx("m-0 flex min-w-0 flex-col gap-4 border-0 p-0", !form["notifications.enabled"] && "opacity-50")}
+        >
+          <div className="flex flex-col gap-1">
+            <Toggle id={domId("notifications.newTasks")} title={t("setNotifyNewTasks")} checked={form["notifications.newTasks"]} onChange={(v) => set("notifications.newTasks", v)} />
+            <Toggle
+              id={domId("notifications.dueChanges")}
+              title={t("setNotifyDueChanges")}
+              checked={form["notifications.dueChanges"]}
+              onChange={(v) => set("notifications.dueChanges", v)}
+            />
+            <Toggle id={domId("notifications.weekends")} title={t("setNotifyWeekends")} checked={form["notifications.weekends"]} onChange={(v) => set("notifications.weekends", v)} />
+          </div>
+          <div className="flex flex-col gap-1">
+            {(
+              [
+                ["notifications.morningAt", "setMorningAt"],
+                ["notifications.afternoonAt", "setAfternoonAt"],
+                ["notifications.syncCheckAt", "setSyncCheckAt"],
+                ["notifications.weeklyReviewAt", "setWeeklyReviewAt"],
+                ["notifications.closeDayAt", "setCloseDayAt"],
+              ] as const
+            ).map(([f, key]) => (
+              <TimeField key={f} id={domId(f)} title={t(key)} value={form[f]} fallback={view.defaults.times[f]} onChange={(v) => set(f, v)} invalid={invalid(f)} />
+            ))}
+            <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 pointer-coarse:min-h-10">
+              <label htmlFor={domId("notifications.quietHours")} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-[14px] leading-5 text-ink">
+                <input
+                  id={domId("notifications.quietHours")}
+                  type="checkbox"
+                  checked={quiet !== null}
+                  onChange={(e) => set("notifications.quietHours", e.target.checked ? lastQuiet.current : null)}
+                  className={check}
+                />
+                <span>{t("setQuietHours")}</span>
+              </label>
+              <span className="flex shrink-0 items-center gap-1.5">
+                {([0, 1] as const).map((i) => (
+                  <input
+                    key={i}
+                    type="time"
+                    value={(quiet ?? lastQuiet.current)[i]}
+                    disabled={quiet === null}
+                    onChange={(e) => {
+                      if (!e.target.value || !quiet) return;
+                      set("notifications.quietHours", i === 0 ? [e.target.value, quiet[1]] : [quiet[0], e.target.value]);
+                    }}
+                    aria-label={t(i === 0 ? "setQuietFrom" : "setQuietTo")}
+                    aria-invalid={invalid("notifications.quietHours") || undefined}
+                    className={clsx(field, "h-8 w-auto! tabular-nums pointer-coarse:h-10")}
+                  />
+                ))}
+              </span>
+            </div>
+          </div>
+        </fieldset>
       </Section>
 
       <Section title={t("setSources")} note={t("setSourcesHint")}>
@@ -657,6 +691,10 @@ export function SettingsForm({ view }: { view: SettingsView }) {
           </p>
         </div>
         <Toggle id={domId("updateCheck")} title={t("setUpdateCheck")} checked={form.updateCheck} onChange={(v) => set("updateCheck", v)} />
+      </Section>
+
+      <Section title={t("setExport")} note={t("setExportHint")}>
+        <ExportLinks />
       </Section>
 
       <Section title={t("setFile")}>

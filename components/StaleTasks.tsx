@@ -7,7 +7,7 @@ import type { StaleTask } from "@/lib/stale-tasks";
 import { DropAllStale } from "./StaleDrop";
 import { TaskRow } from "./TaskRow";
 import { TriageKeys } from "./TriageKeys";
-import { ProjectDot, SectionTitle } from "./ui";
+import { KeyHint, ProjectDot, SectionTitle } from "./ui";
 
 const fill = (text: string, n: number) => text.replace("{n}", String(n));
 
@@ -68,7 +68,7 @@ export function StaleTasks({ tasks, today, projectNames }: { tasks: StaleTask[];
           })}
         </div>
       </TriageKeys>
-      <p className="hidden pt-1.5 text-[11px] text-ink-3 pointer-fine:block">{shortcutHint("stale", t)}</p>
+      <KeyHint>{shortcutHint("stale", t)}</KeyHint>
     </section>
   );
 }
