@@ -48,7 +48,8 @@ test("every way out of a page in the app shell asks the guard", () => {
   const palette = read("components/CommandPalette.tsx");
   assert.equal(palette.split("router.push(").length - 1, 1, "router.push only inside go()");
   assert.ok(palette.includes("if (!leaveBlocked(href)) router.push(href"));
-  // The form warns on tab close and reload too, and only while something is unsaved.
-  const form = read("components/SettingsForm.tsx");
-  assert.ok(form.includes('"beforeunload"') && form.includes("setLeaveGuard("));
+  // Settings saves each change at once, so it holds nothing back: a change still waiting (a time
+  // being typed) is saved when the page goes away, and leaving is never asked about.
+  const pane = read("components/settings/SettingsPane.tsx");
+  assert.ok(pane.includes("void flush();") && !pane.includes("setLeaveGuard("));
 });

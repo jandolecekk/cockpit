@@ -1,21 +1,15 @@
 import type { Metadata } from "next";
 import { t } from "@/lib/i18n";
 import { phoneView } from "@/lib/phone-view";
+import { FIRST_SECTION } from "@/lib/settings-sections";
 import { settingsView } from "@/lib/settings";
-import { PageTitle } from "@/components/ui";
-import { SettingsForm } from "@/components/SettingsForm";
+import { SettingsPane } from "@/components/settings/SettingsPane";
 
 export function generateMetadata(): Metadata {
   return { title: t("settings") };
 }
 
-/** Everything in cockpit.config.json a person may want to change, as a form (lib/settings.ts). */
+/** /settings: on a phone the list of categories alone (SettingsShell); on a wide screen the first category beside it. */
 export default function SettingsPage() {
-  return (
-    <div className="max-w-[680px]">
-      <PageTitle>{t("settings")}</PageTitle>
-      <p className="mt-1 text-[13px] leading-[18px] text-ink-3">{t("setIntro")}</p>
-      <SettingsForm view={settingsView()} phone={phoneView()} />
-    </div>
-  );
+  return <SettingsPane section={FIRST_SECTION} view={settingsView()} phone={phoneView()} />;
 }

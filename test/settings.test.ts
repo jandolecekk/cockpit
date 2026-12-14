@@ -454,7 +454,17 @@ test("every language has every dictionary key", () => {
 });
 
 test("the settings code names no calendar, meeting-notes or chat product", () => {
-  const files = ["lib/settings.ts", "app/settings/page.tsx", "app/settings-actions.ts", "components/SettingsForm.tsx"];
+  const files = [
+    "lib/settings.ts",
+    "lib/settings-sections.ts",
+    "app/settings/page.tsx",
+    "app/settings/layout.tsx",
+    "app/settings/[section]/page.tsx",
+    "app/settings-actions.ts",
+    "components/settings/SettingsPane.tsx",
+    "components/settings/SettingsShell.tsx",
+    "components/settings/parts.tsx",
+  ];
   const product = /google|outlook|slack|zoom|fyxer|granola|fireflies|discord|gmail/i;
   for (const f of files) assert.doesNotMatch(fs.readFileSync(path.join(REPO, f), "utf8"), product, f);
   const en = dictionaryOf("en");
