@@ -201,6 +201,11 @@ function isSelf(a: ReturnType<typeof parseAttendee>, raw: string, self: Self): b
   return !!local && !a.name && (local === full || local === first);
 }
 
+/** Whether anyone but the user is on an event: a meeting with others, not a block the user put in their own calendar. */
+export function hasOthers(attendees: string | null | undefined, self: Self = {}): boolean {
+  return splitAttendees(attendees).some((raw) => !isSelf(parseAttendee(raw), raw, self));
+}
+
 /**
  * Who a meeting is with. Each attendee is matched by display name first, then by address (an
  * exact alias), then by the address read as a full name; the user is left out. An event without

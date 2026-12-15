@@ -39,13 +39,14 @@ Already cloned? Open Claude Code in the folder and type `/setup`.
 - **Projects**: where you left off and the next step for every project, plus a GitHub-style activity heatmap, overall and per project. Each project has its own colour; name, colour, status and notes can be edited on its page, and "New project" creates one that has no folder yet.
 - **Close the day**: in the evening, two minutes: what got done, move or drop what is left over, an optional line about the day.
 - **Week**: a weekly review per project, with the old tasks that never got a date to plan or drop.
+- **Where the time went**: your week as a time line, per day and per project, with the meetings beside it: how many hours went into each project, how much into meetings and how much into your own work. An estimate without any time tracking: it is read from the prompts you type in Claude Code (prompts at most 20 minutes apart make one block) and from the meetings with others in your calendar. `npm run worktime -- --days 30` fills in the weeks before you installed it.
 - **People & topics** and **Graph**: who and what comes up across projects, linked through shared context. Rename an entry, describe it, turn a person into a topic or merge a duplicate into the right one; the list filters as you type.
 - **Timeline**: every context item with its source: an "Open source" link to the meeting notes, message, pull request or commit when the source tool gives one, and a one-click `claude --resume` command for a session.
 - **Meeting prep**: before a meeting, who it is with, what came out of the last occurrence (what you owe, what they owe, what was done since), what you last discussed with them and what is open on both sides, in the day strip and as a "Next meeting" card.
-- **MCP server** with 24 tools, so any Claude Code session can use the cockpit.
+- **MCP server** with 25 tools, so any Claude Code session can use the cockpit.
 - **SessionStart hook**: every Claude Code session starts with the project's status, open tasks, recent timeline and how the previous session there ended.
 - **Notifications** (macOS), under the cockpit's name and icon: a summary when a sync finishes, new tasks from Claude, the morning summary with follow-ups, what is still due in the afternoon, a missed morning sync, the Friday weekly review and, if you turn it on, an evening nudge to close the day. A click opens the cockpit.
-- **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
+- **Stop hook**: when Claude stops, cockpit saves where the session ended (Claude's last reply, branch, uncommitted files, unpushed commits) and the session's blocks of work for the time view right away, without a model call. Projects show their last sessions with a one-click `claude --resume` command.
 - English and Czech UI.
 
 ![Projects page with the activity heatmap](docs/screenshots/projects.png)

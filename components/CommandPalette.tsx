@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { CheckSquare, CornerDownLeft, FolderKanban, Hash, History, Keyboard, Plus, Search, Settings, Sunset, User } from "lucide-react";
+import { CheckSquare, Clock, CornerDownLeft, FolderKanban, Hash, History, Keyboard, Plus, Search, Settings, Sunset, User } from "lucide-react";
 import { quickAdd, search } from "@/app/actions";
 import type { SearchHit } from "@/lib/db";
 import { parseQuickAdd } from "@/lib/parse";
@@ -110,8 +110,9 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
     const closeDay: Item = { kind: "go", label: t("closeDay"), href: "/close" };
     const shortcuts: Item = { kind: "go", label: t("kbTitle") };
     const settings: Item = { kind: "go", label: t("settings"), href: "/settings" };
-    if (!needle) list.unshift(closeDay, shortcuts, settings);
-    else for (const cmd of [closeDay, shortcuts, settings]) if (cmd.label.toLowerCase().includes(needle)) list.push(cmd);
+    const time: Item = { kind: "go", label: t("timeOpen"), href: "/time" };
+    if (!needle) list.unshift(closeDay, time, shortcuts, settings);
+    else for (const cmd of [closeDay, time, shortcuts, settings]) if (cmd.label.toLowerCase().includes(needle)) list.push(cmd);
     // Enter opens the best match; creating is the fallback (or Cmd/Ctrl+Enter).
     if (q.trim().length >= 2) list.push({ kind: "create", label: q.trim() });
     // Under group headers (Projects, Tasks, People & topics, Timeline, Commands), in the order of
@@ -186,7 +187,7 @@ export function CommandPalette({ projects }: { projects: { slug: string; name: s
       );
     }
     if (item.kind === "go") {
-      const Icon = item.href === "/settings" ? Settings : item.href ? Sunset : Keyboard;
+      const Icon = item.href === "/settings" ? Settings : item.href === "/time" ? Clock : item.href ? Sunset : Keyboard;
       return (
         <li key={item.href ?? "shortcuts"} {...option(i, "items-center gap-3 py-1.5")}>
           <Icon className={icon(active)} aria-hidden />

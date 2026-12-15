@@ -386,6 +386,16 @@ for (const v of variants) {
 
     test("/review", page("/review", { title: new RegExp(`^${d.week} \\d{1,2} · Cockpit$`), h1: d.weekReview }));
 
+    test("/time", async () => {
+      // Last week is whole in the demo (this week may not have started yet when the test runs).
+      const lastWeek = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+      if (!demo) {
+        await expectPage(v, "/time", { title: d.timeTitle, h1: d.timeTitle, text: [d.timeEmpty, d.timeHowTo], absent: [d.timeShare] });
+        return;
+      }
+      await expectPage(v, `/time?w=${lastWeek}`, { title: d.timeTitle, h1: d.timeTitle, text: [d.timeShare, d.timeDays, d.timeMeetingLabel, DEMO.project, d.timeHowTo] });
+    });
+
     test(
       "/close",
       page("/close", { title: d.closeDay, h1: d.closeDay, text: demo ? [d.closeDone] : [d.closeDoneNone, d.closeLeftNone] }),

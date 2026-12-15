@@ -38,6 +38,7 @@ const GO: Shortcut[] = [
   { keys: ["T"], label: "tasks", go: "/tasks" },
   { keys: ["P"], label: "projects", go: "/projects" },
   { keys: ["W"], label: "week", go: "/review" },
+  { keys: ["M"], label: "time", go: "/time" },
   { keys: ["L"], label: "people", go: "/people" },
   { keys: ["F"], label: "graph", go: "/graph" },
   { keys: ["H"], label: "timeline", go: "/timeline" },

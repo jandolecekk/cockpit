@@ -49,6 +49,8 @@ const COLUMNS = {
   events: ["id", "date", "start", "end", "title", "attendees", "location", "source_ref"],
   briefs: ["date", "markdown", "created_at"],
   sync_runs: ["id", "started_at", "window_start", "window_end", "summary", "begun_at", "finished_at", "undone_at"],
+  // Already UTC ISO 8601; not in TIMESTAMPS, where "start" and "end" would also catch events' times of day.
+  work_blocks: ["id", "session_id", "project", "start", "end", "prompts"],
 } as const;
 
 type Table = keyof typeof COLUMNS;
@@ -120,6 +122,7 @@ export type CockpitExport = {
   events: Row[];
   briefs: Row[];
   sync_runs: Row[];
+  work_blocks: Row[];
 };
 
 /** Everything in the database a person would call their data, as plain objects in a stable order. */
@@ -146,6 +149,7 @@ export function exportData(opts: Pick<ExportOptions, "now"> = {}): CockpitExport
     events: rows("events", "SELECT * FROM events ORDER BY date, start, id"),
     briefs: rows("briefs", "SELECT * FROM briefs ORDER BY date"),
     sync_runs: rows("sync_runs", "SELECT * FROM sync_runs ORDER BY id"),
+    work_blocks: rows("work_blocks", "SELECT * FROM work_blocks ORDER BY start, id"),
   }));
 }
 

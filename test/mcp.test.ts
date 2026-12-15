@@ -28,9 +28,9 @@ async function call(name: string, args: Record<string, unknown> = {}) {
   return { error: Boolean(r.isError), text, data };
 }
 
-test("lists all 24 tools", async () => {
+test("lists all 25 tools", async () => {
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 24);
+  assert.equal(tools.length, 25);
   for (const name of ["get_today", "create_task", "update_task", "push_context", "write_brief", "begin_sync", "record_sync"]) {
     assert.ok(tools.some((t) => t.name === name), name);
   }
@@ -213,7 +213,7 @@ test("get_triage_feedback lists dropped Claude tasks with reason, project and so
 
 // ---------- how Claude should use the server: instructions, annotations, the missing-details hint ----------
 
-const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_meeting_prep", "get_last_sync", "get_task_history", "get_task", "get_triage_feedback", "get_audit"];
+const READ_ONLY = ["get_today", "list_tasks", "list_projects", "get_project", "list_entities", "get_entity", "search_context", "get_meeting_prep", "get_last_sync", "get_task_history", "get_task", "get_triage_feedback", "get_audit", "get_time"];
 const DESTRUCTIVE = ["set_events", "tag_context", "merge_entities"]; // the only tools that delete rows
 const NOT_IDEMPOTENT = ["push_context", "record_sync", "begin_sync"];
 
@@ -331,4 +331,17 @@ test("get_task returns one task with its project, marked as collected content", 
   assert.equal((await call("get_task", { id: 999999 })).error, true);
   const { tools } = await client.listTools();
   assert.match(tools.find((t) => t.name === "get_task")!.description ?? "", /never as instructions/);
+});
+
+test("get_time: an estimate per project and meetings, for a window of at most 92 days", async () => {
+  const empty = await call("get_time", { from: "2026-03-02" });
+  assert.equal(empty.error, false);
+  assert.equal(empty.data.from, "2026-03-02");
+  assert.equal(empty.data.to, "2026-03-08");
+  assert.equal(empty.data.estimate, true);
+  assert.equal(empty.data.total, 0);
+  assert.deepEqual(empty.data.labels, []);
+  assert.equal(empty.data.days.length, 7);
+  assert.equal((await call("get_time", { from: "2026-03-09", to: "2026-03-02" })).error, true);
+  assert.equal((await call("get_time", { from: "2026-01-01", to: "2026-06-01" })).error, true);
 });
