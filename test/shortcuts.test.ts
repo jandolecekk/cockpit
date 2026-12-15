@@ -58,9 +58,9 @@ test("every row action has a button somewhere in the components", () => {
 });
 
 test("the go-to table is the one the sheet lists", () => {
-  assert.deepEqual(GO_KEYS, { d: "/", t: "/tasks", p: "/projects", w: "/review", l: "/people", f: "/graph", h: "/timeline", s: "/settings" });
+  assert.deepEqual(GO_KEYS, { d: "/", t: "/tasks", p: "/projects", w: "/review", m: "/time", l: "/people", f: "/graph", h: "/timeline", s: "/settings" });
   const listed = SHORTCUTS.find((s) => s.id === "global")!.items.filter((s) => s.go).map((s) => s.keys[0]);
-  assert.deepEqual(listed, ["G D", "G T", "G P", "G W", "G L", "G F", "G H", "G S"]);
+  assert.deepEqual(listed, ["G D", "G T", "G P", "G W", "G M", "G L", "G F", "G H", "G S"]);
 });
 
 test("the hints under the lists are generated from the list", () => {
@@ -69,7 +69,7 @@ test("the hints under the lists are generated from the list", () => {
   assert.equal(shortcutHint("stale", t), "J/K move · T today · S tomorrow · W by Friday · X drop · Enter open");
   assert.equal(shortcutHint("close", t), "J/K move · S tomorrow · P pick a date · U no date · X drop · Enter open");
   assert.equal(shortcutHint("followUp", t), "J/K move · R got a reply · N nudge again (+3 working days) · Q give up");
-  assert.equal(paletteHint(t), "Enter open · ⌘Enter create task · C new task · G then D/T/P/W/L/F/H/S navigate · Esc close");
+  assert.equal(paletteHint(t), "Enter open · ⌘Enter create task · C new task · G then D/T/P/W/M/L/F/H/S navigate · Esc close");
 });
 
 // Which global keys stand aside while a modal is open (lib/keys.ts).

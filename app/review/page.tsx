@@ -16,6 +16,8 @@ import { TaskRow } from "@/components/TaskRow";
 import { ShowMore } from "@/components/ShowMore";
 import { GROUP_LIMIT, hiddenCount } from "@/lib/today-view";
 import { StaleTasks } from "@/components/StaleTasks";
+import { weekTime } from "@/lib/worktime-store";
+import { durationLabel } from "@/lib/ui-format";
 import { staleTasks } from "@/lib/stale-tasks";
 import { Empty, KIND_ICON, Markdown, PageTitle, ProjectChip, ProjectDot, SectionTitle } from "@/components/ui";
 
@@ -45,6 +47,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const hasNext = next <= thisMonday;
 
   const data = weekActivity(monday);
+  const time = weekTime(monday);
   const days = activityByDay({ from: monday, to: sunday });
   const projects = listProjects({ includeDone: true });
   const byslug = new Map(projects.map((p) => [p.slug, p]));
@@ -154,6 +157,16 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
                 <dd className="ml-auto font-semibold tabular-nums">{s.value}</dd>
               </div>
             ))}
+            {time.total > 0 && (
+              <div className="flex items-baseline gap-2 border-b border-line py-1.5 last:border-0">
+                <dt className="text-ink-2">{t("timeInReview")}</dt>
+                <dd className="ml-auto font-semibold tabular-nums">
+                  <Link href={isCurrent ? "/time" : `/time?w=${monday}`} className="text-accent hover:underline hover:underline-offset-4">
+                    {durationLabel(time.total)}
+                  </Link>
+                </dd>
+              </div>
+            )}
           </dl>
           <div className="flex min-w-0 flex-col gap-2">
             <span className="text-[12px] text-ink-3">{t("perDay")}</span>

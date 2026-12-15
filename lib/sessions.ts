@@ -55,3 +55,42 @@ export function firstPrompt(transcript: string, maxBytes = 256 * 1024): string |
   }
   return null;
 }
+
+/**
+ * What the time view needs from a transcript: the session's working folder, its first prompt (to
+ * leave out cockpit's own runs) and the times of the prompts the user typed. Reads the file as a
+ * stream; lines that are not user lines are skipped before parsing, so long sessions stay cheap.
+ */
+export async function readPromptTimes(transcript: string): Promise<{ cwd: string | null; first: string | null; times: string[] }> {
+  const readline = await import("node:readline");
+  const out = { cwd: null as string | null, first: null as string | null, times: [] as string[] };
+  let input: fs.ReadStream;
+  try {
+    input = fs.createReadStream(transcript);
+  } catch {
+    return out;
+  }
+  const rl = readline.createInterface({ input, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) {
+      if (!line.includes('"user"')) continue;
+      let m: any;
+      try {
+        m = JSON.parse(line);
+      } catch {
+        continue; // a partial last line or a format we don't know
+      }
+      const text = promptText(m);
+      if (!text) continue;
+      out.first ??= text;
+      if (!out.cwd && typeof m.cwd === "string") out.cwd = m.cwd;
+      if (typeof m.timestamp === "string") out.times.push(m.timestamp);
+    }
+  } catch {
+    // unreadable: whatever was read so far
+  } finally {
+    rl.close();
+    input.destroy();
+  }
+  return out;
+}

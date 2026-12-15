@@ -33,7 +33,8 @@ Read-only on every source: never send a message, never create or change an event
 
 1. `begin_sync`, before anything else is written. It opens this run and returns `sync_id` and `last_sync`: the window starts at `last_sync.window_end` (`last_sync` null → 24 hours ago) and ends now. From here until `record_sync`, the cockpit links every task you create or change and every context item you push to this run, so the user can take the whole run back in the app ("Undo this sync" on Today). Call it once per run (a second call in the same run returns the same run); you never undo a run yourself. Limits: a run stays open for 6 hours at most. After that nothing more is linked to it and `record_sync` records a run that cannot be undone, so finish a sync in one go. A task created with `created_by: "me"` and a change the user asked for (`user_confirmed`, or evidence "user asked in this session") are the user's, not the run's: an undo leaves them.
 2. Run `node --no-warnings scripts/collect.ts`. It uses the same window and prints, per project: Claude Code sessions (title, time, the user's prompts, Claude's last replies), git commits, and CLAUDE.md status sections that changed.
-3. `list_projects`, `list_tasks` (open tasks) and `list_entities` (people and topics) so you know what already exists and reuse the same names.
+3. Run `node --no-warnings scripts/worktime.ts`. It stores the blocks of work from the Claude Code sessions for "Where the time went" (the Stop hook does it after every turn; this catches the rest). It prints one line; mention it in the sync summary only when it fails.
+4. `list_projects`, `list_tasks` (open tasks) and `list_entities` (people and topics) so you know what already exists and reuse the same names.
 
 ## Tagging: the context graph
 

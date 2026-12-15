@@ -90,7 +90,7 @@ Ask: "Run the first sync now? It reads the last 24 hours of your Claude Code ses
 
 ## 6. History (optional)
 
-Ask: "Import the last 30 days too? It runs in the background, one week at a time, and can take 10–30 minutes." On yes, start `cd <repo> && scripts/run_backfill.sh 30` in the background and tell them the log is in `<repo>/logs/backfill_*.log`.
+Ask: "Import the last 30 days too? It runs in the background, one week at a time, and can take 10–30 minutes." On yes, start `cd <repo> && scripts/run_backfill.sh 30` in the background and tell them the log is in `<repo>/logs/backfill_*.log`. Either way, run `cd <repo> && npm run worktime -- --days 30` (a few seconds, no model): it fills "Where the time went" with the last 30 days of Claude Code sessions.
 
 ## 7. Morning sync
 

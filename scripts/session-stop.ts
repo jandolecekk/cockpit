@@ -1,6 +1,7 @@
 // Stop hook: after every Claude Code turn, remember where the session ended (Claude's last reply)
 // and the state of its git folder (branch, uncommitted files, unpushed commits), so cockpit knows
 // "where I left off" right away instead of at the next morning sync. No model call, one row per session.
+// It also stores the session's work blocks for the time view (lib/worktime-store.ts).
 // Input (stdin JSON): session_id, cwd, transcript_path, last_assistant_message.
 // Skips folders in the config's `exclude` and cockpit's own /sync and /backfill runs. Never fails a session.
 import fs from "node:fs";
@@ -9,6 +10,9 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 process.env.COCKPIT_HOME ||= path.resolve(import.meta.dirname, "..");
+
+/** Transcripts above this size are read by `npm run worktime` (in /sync) instead of after every turn. */
+const TRANSCRIPT_MAX_BYTES = 30 * 1024 * 1024;
 
 type Input = { session_id?: string; cwd?: string; transcript_path?: string; last_assistant_message?: string };
 
@@ -52,6 +56,14 @@ async function main() {
     // "Work on it" opens the session with "This is cockpit task #N": link the session to that task.
     task_id: taskIdOfPrompt(first),
   });
+
+  // Where the time went: this session's work blocks, from the whole transcript (lib/worktime.ts).
+  // Very long transcripts are left to `npm run worktime` in /sync, so a turn never waits on them.
+  const size = input.transcript_path ? (fs.statSync(input.transcript_path, { throwIfNoEntry: false })?.size ?? Infinity) : Infinity;
+  if (input.transcript_path && size < TRANSCRIPT_MAX_BYTES) {
+    const { recordTranscript } = await import("../lib/worktime-read.ts");
+    await recordTranscript(input.transcript_path);
+  }
 }
 
 main().catch(() => {}).finally(() => process.exit(0));

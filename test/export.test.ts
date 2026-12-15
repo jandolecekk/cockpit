@@ -64,6 +64,7 @@ test("JSON: version, time of export and every table, keys in a stable order", ()
     "events",
     "briefs",
     "sync_runs",
+    "work_blocks",
   ]);
   assert.equal(data.format, "cockpit-export");
   assert.equal(data.version, VERSION);

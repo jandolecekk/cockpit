@@ -3,6 +3,14 @@
 What changed for people who use cockpit. `npm run update` brings your copy up to date and lists what is new.
 Versions follow [semantic versioning](https://semver.org): a new minor version adds features, a patch fixes bugs.
 
+## Unreleased
+
+**New**
+- Where the time went (`/time`, "Time" in the sidebar, `G` `M`, or the ⌘K palette): your week as a time line per day, with the hours per project, in meetings and in your own work, and a bar for the whole week. It is an estimate with no timer to start: it is read from the prompts you type in Claude Code (prompts at most 20 minutes apart make one block, plus 5 minutes to read the answer) and from the meetings with others in your calendar. When two things run at once, their time is shared, so the parts add up to the total. The weekly review shows the week's total with a link to it.
+- The Stop hook stores each session's blocks of work after every turn; `/sync` runs `npm run worktime` for the rest. Run `npm run worktime -- --days 30` once to fill in the last 30 days.
+- MCP: `get_time` (read-only) answers "how much time went into X this week", as an estimate.
+- The JSON export includes the time blocks.
+
 ## 0.9.0 — 2026-12-14
 
 **New**

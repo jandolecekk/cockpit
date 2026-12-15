@@ -343,6 +343,41 @@ for (const s of demoSessions) {
   for (let i = 1; i < s.turns; i++) db.recordSessionTurn({ ...s, cwd: `~/projects/${s.project}`, at: t });
 }
 
+// Where the time went: three weeks of work blocks (as the Stop hook stores them from the prompts
+// typed in Claude Code) and the daily standup plus a few meetings with others in the calendar.
+{
+  const plans: [string, number, number][][] = [
+    // [project, start hour, length in hours] per weekday pattern
+    [["website", 9.9, 1.6], ["pricing-calc", 13.2, 2.1], ["data-pipeline", 15.5, 0.9]],
+    [["data-pipeline", 8.4, 1.0], ["website", 10.1, 2.3], ["onboarding", 14.9, 1.2], ["scratch", 17.1, 0.5]],
+    [["pricing-calc", 9.8, 1.4], ["website", 12.9, 1.1], ["hiring", 16.6, 0.8]],
+    [["website", 8.9, 0.5], ["onboarding", 10.2, 1.5], ["pricing-calc", 13.4, 2.4], ["website", 15.0, 1.0]],
+    [["data-pipeline", 9.9, 1.8], ["website", 13.1, 1.6]],
+  ];
+  const extra: Record<number, { start: string; end: string; title: string; attendees: string[] }[]> = {
+    0: [{ start: "14:00", end: "15:00", title: "Pipeline review", attendees: ["Ben Carter"] }],
+    2: [{ start: "11:00", end: "12:00", title: "Website sync", attendees: ["Chloe Martin", "Anna"] }, { start: "15:00", end: "16:00", title: "Candidate interview", attendees: ["Eva", "Ben"] }],
+    3: [{ start: "16:30", end: "17:00", title: "Hiring debrief", attendees: ["Eva", "Ben"] }],
+    4: [{ start: "11:30", end: "12:30", title: "Pricing workshop", attendees: ["David Kim", "Chloe Martin"] }],
+  };
+  const keep = new Set([today, localDate(new Date(now - 7 * DAY))]); // days whose calendar is set above
+  let n = 0;
+  for (let back = 20; back >= 0; back--) {
+    const day = new Date(now - back * DAY);
+    const wd = day.getDay();
+    if (wd === 0 || wd === 6) continue;
+    const date = localDate(day);
+    if (!keep.has(date)) db.setEvents(date, [{ start: "09:30", end: "09:45", title: "Team standup", attendees: ["Ben", "Anna", "David"] }, ...(extra[wd - 1] ?? [])]);
+    for (const [project, hour, len] of plans[wd - 1]) {
+      const start = new Date(day);
+      start.setHours(Math.floor(hour), Math.round((hour % 1) * 60) + Math.floor(rand() * 10), 0, 0);
+      const end = new Date(start.getTime() + (len + (rand() - 0.5) * 0.4) * 3600e3);
+      if (end.getTime() > now) continue; // nothing from the future
+      db.replaceWorkBlocks(`demo-time-${n++}`, project, [{ start: start.toISOString(), end: end.toISOString(), prompts: 3 + Math.floor(rand() * 12) }]);
+    }
+  }
+}
+
 const syncEnd = new Date(now - 2 * 3600e3).toISOString();
 // Make the last sync consistent with its summary: context items were written when they happened,
 // except the 17 newest, which this sync added; the new (untriaged) tasks were created by this sync.

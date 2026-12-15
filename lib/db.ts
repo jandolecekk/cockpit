@@ -314,6 +314,16 @@ CREATE TABLE IF NOT EXISTS task_events (
 );
 CREATE INDEX IF NOT EXISTS task_events_task ON task_events(task_id, id);
 CREATE INDEX IF NOT EXISTS task_events_ts ON task_events(ts);
+CREATE TABLE IF NOT EXISTS work_blocks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL,
+  project TEXT NOT NULL,
+  start TEXT NOT NULL,
+  "end" TEXT NOT NULL,
+  prompts INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS work_blocks_session ON work_blocks(session_id);
+CREATE INDEX IF NOT EXISTS work_blocks_start ON work_blocks(start);
 CREATE TABLE IF NOT EXISTS app_state (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -2462,4 +2472,41 @@ function bumpContextRev(db: DatabaseSync) {
     `INSERT INTO app_state (key, value, updated_at) VALUES (?, '1', ?)
      ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1, updated_at = excluded.updated_at`,
   ).run(CONTEXT_REV, now());
+}
+
+export type WorkBlockRow = { id: number; session_id: string; project: string; start: string; end: string; prompts: number };
+
+/**
+ * Sets the work blocks of one Claude Code session (lib/worktime.ts), replacing what it had: the
+ * Stop hook and `npm run worktime` read the whole transcript each time, so a rerun never doubles.
+ */
+export function replaceWorkBlocks(sessionId: string, project: string, blocks: { start: string; end: string; prompts: number }[]): number {
+  const db = getDb();
+  db.exec("BEGIN");
+  try {
+    db.prepare("DELETE FROM work_blocks WHERE session_id = ?").run(sessionId);
+    const add = db.prepare(`INSERT INTO work_blocks (session_id, project, start, "end", prompts) VALUES (?, ?, ?, ?, ?)`);
+    for (const b of blocks) add.run(sessionId, project, b.start, b.end, b.prompts);
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+  return blocks.length;
+}
+
+/** Work blocks that overlap [from, to) (UTC ISO), oldest first. */
+export function listWorkBlocks(o: { from: string; to: string; project?: string }): WorkBlockRow[] {
+  const proj = o.project ? " AND project = ?" : "";
+  const args = o.project ? [o.to, o.from, o.project] : [o.to, o.from];
+  return getDb()
+    .prepare(`SELECT * FROM work_blocks WHERE start < ? AND "end" > ?${proj} ORDER BY start, id`)
+    .all(...args)
+    .map((r) => ({ ...(r as object) }) as WorkBlockRow);
+}
+
+/** The earliest work block's start, or null when none was recorded. */
+export function firstWorkBlock(): string | null {
+  const r = getDb().prepare("SELECT MIN(start) AS s FROM work_blocks").get() as { s: string | null } | undefined;
+  return r?.s ?? null;
 }

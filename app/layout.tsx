@@ -52,6 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     { href: "/", label: t("today"), badge: fresh },
                     { href: "/tasks", label: t("tasks") },
                     { href: "/review", label: t("week") },
+                    { href: "/time", label: t("time") },
                   ],
                 },
                 {

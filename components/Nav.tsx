@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { CalendarRange, CheckCircle2, FolderClosed, History, Network, Search, Settings, Sun, Users } from "lucide-react";
+import { CalendarRange, CheckCircle2, Clock, FolderClosed, History, Network, Search, Settings, Sun, Users } from "lucide-react";
 import { leaveBlocked } from "@/lib/leave-guard";
 import { projectColor } from "@/lib/ui-format";
 import type { Theme } from "@/lib/theme";
@@ -16,6 +16,7 @@ const ICONS = {
   "/tasks": CheckCircle2,
   "/projects": FolderClosed,
   "/review": CalendarRange,
+  "/time": Clock,
   "/people": Users,
   "/graph": Network,
   "/timeline": History,
