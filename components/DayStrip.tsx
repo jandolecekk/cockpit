@@ -114,6 +114,15 @@ export function DayStrip({
             const past = end <= now;
             const live = s <= now && now < end;
             const shown = open === e.id;
+            // The tinted box covers only the meeting's own time; a label longer than that runs on past
+            // its end as plain text, so the strip never shows a meeting longer than it is.
+            const boxPct = Math.min(100, ((end - s) / (Math.min(reserve, to) - s)) * 100);
+            const label = (time: boolean, clock: string) => (
+              <span className="flex min-w-0 items-baseline gap-1.5 pr-2 pl-2.5 text-[12px] leading-4">
+                <span className={clsx("clock shrink-0 text-[11px]", clock, !time && "sr-only")}>{fmt(s)}</span>
+                <span className="truncate font-medium">{e.title}</span>
+              </span>
+            );
             return (
               <li
                 key={e.id}
@@ -128,24 +137,35 @@ export function DayStrip({
                   aria-controls="day-strip-detail"
                   title={`${fmt(s)}–${fmt(end)} ${e.title}${e.attendees ? `\n${attendeeLine(e.attendees)}` : ""}`}
                   className={clsx(
-                    "relative flex size-full cursor-pointer items-center overflow-hidden rounded-md text-left",
-                    live ? "bg-accent-fill text-accent-ink" : past ? "bg-panel-3/50 text-ink-3" : "bg-accent-soft text-ink",
-                    shown && "ring-2 ring-accent/70",
+                    "group relative flex size-full cursor-pointer items-center overflow-hidden rounded-md text-left",
+                    past ? "text-ink-3" : "text-ink",
                   )}
                 >
-                  {/* the true duration, under the label */}
+                  {/* the meeting's own time: a tint with a bar on the leading edge */}
                   <span
                     aria-hidden
-                    className={clsx("absolute inset-y-0 left-0", live ? "bg-white/15" : past ? "bg-ink-3/10" : "bg-accent/12")}
-                    style={{ width: `max(4px, ${((end - s) / (Math.min(reserve, to) - s)) * 100}%)` }}
-                  />
-                  <span aria-hidden className={clsx("absolute inset-y-0 left-0 w-[3px]", live ? "bg-white/70" : past ? "bg-ink-3/50" : "bg-accent")} />
-                  <span className="relative flex min-w-0 items-baseline gap-1.5 pr-2 pl-2.5 text-[12px] leading-4">
-                    <span className={clsx("clock shrink-0 text-[11px]", live ? "text-accent-ink/85" : "text-ink-3", !showTime && "sr-only")}>
-                      {fmt(s)}
-                    </span>
-                    <span className="truncate font-medium">{e.title}</span>
+                    className={clsx(
+                      "absolute inset-y-0 left-0 overflow-hidden rounded-md",
+                      live ? "bg-accent-fill" : past ? "bg-ink-3/25" : "bg-accent/25 group-hover:bg-accent/35",
+                      shown && "ring-2 ring-accent/70 ring-inset",
+                    )}
+                    style={{ width: `max(6px, ${boxPct}%)` }}
+                  >
+                    <span className={clsx("absolute inset-y-0 left-0 w-[3px]", live ? "bg-white/70" : past ? "bg-ink-3/50" : "bg-accent")} />
                   </span>
+                  <span className="relative flex min-w-0">{label(showTime, "text-ink-3")}</span>
+                  {/* on a running meeting, the part of the label over the filled box is drawn white */}
+                  {live && (
+                    <span
+                      aria-hidden
+                      className="absolute inset-y-0 left-0 flex items-center overflow-hidden text-accent-ink"
+                      style={{ width: `max(6px, ${boxPct}%)` }}
+                    >
+                      <span className="flex min-w-0 shrink-0" style={{ width: `${10000 / Math.max(boxPct, 0.01)}%` }}>
+                        {label(showTime, "text-accent-ink/85")}
+                      </span>
+                    </span>
+                  )}
                 </button>
               </li>
             );
